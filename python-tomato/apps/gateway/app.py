@@ -12,8 +12,10 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel
 from sqlalchemy.exc import SQLAlchemyError
 
+from apps.gateway.cache import SemanticCache
 from apps.gateway.completions import create_chat_completion
 from apps.gateway.directory import TeamContext, TeamDirectory
+from apps.gateway.encoder import EncoderPool
 from apps.gateway.errors import (
     GatewayError,
     install_error_handlers,
@@ -86,7 +88,11 @@ def create_app(settings: GatewaySettings) -> FastAPI:
             pending_seconds=settings.billing_pending_seconds,
         )
         app.state.billing = billing = Billing(ledger, catalog, settings)
+        encoder = EncoderPool(settings.encoder_folder, settings.cache_encoder_threads)
+        app.state.cache = cache = SemanticCache(deps.engine, encoder, settings)
         background = [
+            asyncio.create_task(encoder.warm_up()),
+            asyncio.create_task(cache.run_forever()),
             asyncio.create_task(app.state.directory.listen()),
             asyncio.create_task(billing.reconcile_forever()),
         ]
@@ -97,6 +103,8 @@ def create_app(settings: GatewaySettings) -> FastAPI:
                 task.cancel()
             await asyncio.gather(*background, return_exceptions=True)
             await billing.drain()
+            await cache.drain()
+            encoder.close()
             for provider in providers.values():
                 await provider.close()
 
@@ -118,6 +126,7 @@ def create_app(settings: GatewaySettings) -> FastAPI:
                 providers=providers,
                 health=request.app.state.health,
                 billing=request.app.state.billing,
+                cache=request.app.state.cache,
             )
         except GatewayError as error:
             error.headers = turn.headers() | (error.headers or {})

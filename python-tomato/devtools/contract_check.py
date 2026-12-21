@@ -1,4 +1,4 @@
-"""Black-box checks of teams, keys, hooks, routing, guardrails and limits. Public URL only."""
+"""Black-box checks of teams, keys, routing, guardrails, limits and cache. Public URL only."""
 
 import argparse
 import os
@@ -254,6 +254,59 @@ def check_limits(client: httpx.Client, admin_token: str, hooks: bool) -> None:
         check("an evaluator team's zero budget applies", seen == (429, "budget_exceeded"), seen)
 
 
+def check_cache(client: httpx.Client, admin_token: str) -> None:
+    admin = httpx.Client(base_url=client.base_url, headers=bearer(admin_token), trust_env=False)
+
+    def team() -> tuple[str, str]:
+        created = admin.post("/api/admin/teams", json={"name": "cache check"}).raise_for_status()
+        url = f"/api/admin/teams/{created.json()['id']}"
+        return url, admin.post(f"{url}/keys").raise_for_status().json()["api_key"]
+
+    def ask(key: str, question: str, **body: Any) -> httpx.Response:
+        messages = [{"role": "user", "content": question}]
+        return client.post(CHAT, headers=bearer(key), json={"messages": messages} | body)
+
+    def result(reply: httpx.Response) -> str:
+        return str(reply.headers.get("x-tomato-cache", "missing"))
+
+    with admin:
+        url, key = team()
+        deadline = time.monotonic() + 30
+        while "warming_up" in (first := result(ask(key, "What is osmosis?"))):
+            if time.monotonic() > deadline:
+                break
+            time.sleep(0.5)
+        check("a new question misses", first == "miss; reason=no_match", first)
+        wait("the answer is stored", lambda: admin.get(f"{url}/cache").json()["entries"] == 1)
+        hit = ask(key, "Can you explain what osmosis is?")
+        check("a paraphrase hits", result(hit).startswith("hit; similarity="), result(hit))
+        check("a hit uses no tokens", hit.json()["usage"]["total_tokens"] == 0, hit.json()["usage"])
+        streamed = ask(key, "What is osmosis?", stream=True)
+        complete = streamed.text.endswith("data: [DONE]\n\n")
+        check("a hit can be streamed", result(streamed).startswith("hit") and complete)
+        rows = admin.get(f"{url}/ledger").json()
+        check("hits are not in the ledger", len(rows) == 2, len(rows))
+        _, other = team()
+        seen = result(ask(other, "What is osmosis?"))
+        check("another team misses", seen == "miss; reason=no_match", seen)
+
+        ask(key, "How do I convert km to miles?")
+        wait("a second answer is stored", lambda: admin.get(f"{url}/cache").json()["entries"] == 2)
+        seen = result(ask(key, "How do I convert miles to km?"))
+        check("the opposite question misses", seen.startswith("miss; reason=wording"), seen)
+        seen = result(ask(key, "What is the refund policy?"))
+        check("refunds bypass the cache", seen == "bypass; reason=transaction", seen)
+        wait("hits are counted", lambda: admin.get(f"{url}/cache").json()["hits"] == 2, limit=15)
+        view = admin.get(f"{url}/cache").json()
+        rate = view["hits"] / (view["hits"] + view["misses"])
+        check("the hit rate is hits / (hits + misses)", view["hit_rate"] == rate, view)
+        wait("a third is stored", lambda: admin.get(f"{url}/cache").json()["entries"] == 3)
+        removed = admin.delete(f"{url}/cache").json()["removed"]
+        check("an admin can clear a team's cache", removed == 3, removed)
+        seen = result(ask(key, "What is osmosis?"))
+        check("nothing hits after that", seen == "miss; reason=no_match", seen)
+
+
 def wait(name: str, condition: Any, limit: float = 5) -> None:
     started = time.monotonic()
     while not (passed := condition()) and time.monotonic() - started < limit:
@@ -277,8 +330,9 @@ def main() -> int:
             check_routing(client, admin_token, args.hooks == "on")
             check_guardrails(client, admin_token)
             check_limits(client, admin_token, args.hooks == "on")
+            check_cache(client, admin_token)
         else:
-            print("SKIP  routing, chaos, guardrails and limits: these would send paid requests")
+            print("SKIP  routing, chaos, guardrails, limits and cache: they send paid requests")
     print(f"{failures} contract check(s) failed" if failures else "Contract checks passed")
     return 1 if failures else 0
 

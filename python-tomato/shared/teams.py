@@ -56,7 +56,8 @@ class TeamConfig(BaseModel):
     allowed_models: AllowedModels = Field(default=[], description="Empty: every configured model")
     cache_enabled: bool = True
     cache_ttl_seconds: CacheTtl = 3600
-    cache_similarity_threshold: Similarity = Decimal("0.95")
+    # Chosen from measurements: docs/architecture.md, "Semantic cache".
+    cache_similarity_threshold: Similarity = Decimal("0.85")
     blocked_topics: BlockedTopics = []
 
 

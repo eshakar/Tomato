@@ -6,12 +6,15 @@ WORKDIR /app
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
 COPY pyproject.toml uv.lock .python-version ./
 RUN uv sync --frozen --no-default-groups
+COPY apps/gateway/encoder_files.py ./
+RUN .venv/bin/python encoder_files.py /app/encoder
 
 FROM python:3.12-slim-bookworm
 WORKDIR /app
 ENV PATH=/app/.venv/bin:$PATH PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 RUN useradd --system --uid 10001 --no-create-home tomato
 COPY --from=build /app/.venv ./.venv
+COPY --from=build /app/encoder ./encoder
 COPY alembic.ini ./
 COPY migrations ./migrations
 COPY shared ./shared

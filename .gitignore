@@ -20,3 +20,6 @@ node_modules/
 .next/
 next-env.d.ts
 *.tsbuildinfo
+
+# Sentence encoder, downloaded by scripts/setup.ps1
+python-tomato/encoder/

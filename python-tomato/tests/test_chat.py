@@ -14,10 +14,13 @@ import httpx
 import pytest
 from openai import APIError, OpenAI
 from redis.asyncio import Redis
+from sqlalchemy.ext.asyncio import create_async_engine
 from starlette.responses import JSONResponse, Response
 
 from apps.gateway.app import authenticate, create_app
+from apps.gateway.cache import SemanticCache
 from apps.gateway.directory import TeamContext
+from apps.gateway.encoder import EncoderPool
 from apps.gateway.health import ProviderHealth
 from apps.gateway.metering import Billing
 from apps.gateway.ratelimit import RateLimiter
@@ -49,6 +52,11 @@ def start(monkeypatch: pytest.MonkeyPatch, redis_url: str) -> Iterator[Start]:
         prefix = f"test:{uuid.uuid4().hex}"
         app.state.health = ProviderHealth(redis, settings, prefix=prefix)
         app.state.limiter = RateLimiter(redis, settings, prefix=prefix)
+        app.state.cache = SemanticCache(
+            create_async_engine(defaults["TOMATO_DATABASE_URL"]),
+            EncoderPool(settings.encoder_folder, 1),
+            settings,
+        )
         app.state.billing = Billing(FreeLedger(), load_catalog(), settings)
         team = TeamContext(
             team_id=uuid.uuid4(),

@@ -16,14 +16,22 @@ from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
 import asyncpg
+import httpx
 import pytest
 import uvicorn
 from fakeredis import TcpFakeServer
 from fastapi import FastAPI, Request
+from sqlalchemy import insert, select
+from sqlalchemy.ext.asyncio import create_async_engine
 from starlette.responses import JSONResponse, Response, StreamingResponse
 
+from apps.gateway.app import create_app
 from devtools.embedded_postgres import embedded_postgres
-from shared.billing import Limit, OverLimitError, Period, Reservation, TokenUsage
+from shared.billing import Limit, OverLimitError, Period, Reservation, TokenUsage, find_mismatches
+from shared.config import GatewaySettings
+from shared.keys import generate_key
+from shared.models import ApiKey, Base, Team, UsageEntry
+from shared.teams import TeamConfig
 
 BACKEND = Path(__file__).resolve().parent.parent
 
@@ -218,3 +226,132 @@ class FreeLedger:
 
     async def reconcile(self) -> dict[str, int]:
         return {}
+
+
+USAGE = {
+    "prompt_tokens": 1_000,
+    "completion_tokens": 50,
+    "total_tokens": 1_050,
+    "prompt_tokens_details": {"cached_tokens": 600, "cache_write_tokens": 300},
+    "completion_tokens_details": {"reasoning_tokens": 20},
+}
+
+
+def answer(text: str = "ok", usage: Any = USAGE) -> Callable[[], Response]:
+    choice = {"message": {"content": text}, "finish_reason": "stop"}
+    return lambda: JSONResponse({"choices": [choice], "usage": usage})
+
+
+def delta(text: str) -> dict[str, Any]:
+    return {"choices": [{"delta": {"content": text}}]}
+
+
+STOP = {"choices": [{"delta": {}, "finish_reason": "stop"}]}
+
+
+@dataclass
+class Gateway:
+    url: str
+    app: FastAPI
+    database: str
+
+    def _query(self, work: Callable[[Any], Any]) -> Any:
+        async def run() -> Any:
+            engine = create_async_engine(self.database)
+            try:
+                async with engine.begin() as db:
+                    return await work(db)
+            finally:
+                await engine.dispose()
+
+        return asyncio.run(run())
+
+    def team(self, keys: int = 1, **config: Any) -> list[str]:
+        """Returns the keys of a new team."""
+        values = TeamConfig(**config).model_dump()
+
+        async def create(db: Any) -> list[str]:
+            row = insert(Team).values(name="t", kind="standard", **values).returning(Team.id)
+            team_id = (await db.execute(row)).scalar_one()
+            new = [generate_key() for _ in range(keys)]
+            for key in new:
+                fields = {"team_id": team_id, "prefix": key.prefix, "key_hash": key.key_hash}
+                await db.execute(insert(ApiKey).values(**fields))
+            return [key.secret for key in new]
+
+        return list(self._query(create))
+
+    def rows(self, model: type[Base]) -> list[Any]:
+        table = model.__table__
+
+        async def read(db: Any) -> list[Any]:
+            query = select(table)
+            if "id" in table.c:
+                query = query.order_by(table.c.id)
+            return list((await db.execute(query)).all())
+
+        return list(self._query(read))
+
+    def entries(self, *expected: str) -> list[Any]:
+        """The ledger, once it has these entries. A client that left does not wait for it."""
+        deadline = time.monotonic() + 8
+        while True:
+            rows = self.rows(UsageEntry)
+            if [row.entry for row in rows] == list(expected) or time.monotonic() > deadline:
+                assert [row.entry for row in rows] == list(expected)
+                return rows
+            time.sleep(0.05)
+
+    def post(self, key: str, *, headers: Any = None, **body: Any) -> httpx.Response:
+        body = {"model": "gpt-6-luna", "messages": [{"role": "user", "content": "hello"}]} | body
+        headers = {"Authorization": f"Bearer {key}"} | (headers or {})
+        path = f"{self.url}/v1/chat/completions"
+        return httpx.post(path, json=body, headers=headers, timeout=20, trust_env=False)
+
+
+def code(reply: httpx.Response) -> tuple[int, str]:
+    return reply.status_code, reply.json()["error"]["code"]
+
+
+@pytest.fixture
+def start(
+    monkeypatch: pytest.MonkeyPatch, migrated_database: str, redis_url: str, upstream: Upstream
+) -> Iterator[Callable[..., Gateway]]:
+    servers = []
+
+    def run(**env: str) -> Gateway:
+        defaults = real_mode(upstream) | {
+            "TOMATO_DATABASE_URL": migrated_database,
+            "TOMATO_REDIS_URL": redis_url,
+            "TOMATO_PORT": "8000",
+            # Slow test machines must not be mistaken for an unavailable Redis or database.
+            "TOMATO_HEALTH_TIMEOUT_SECONDS": "5",
+            "TOMATO_DEPENDENCY_TIMEOUT_SECONDS": "8",
+            "TOMATO_CACHE_TIMEOUT_SECONDS": "5",
+            "TOMATO_BREAKER_FAILURE_THRESHOLD": "1000",
+        }
+        for name, value in (defaults | env).items():
+            monkeypatch.setenv(name, value)
+        app = create_app(GatewaySettings())
+        server, url = serve(app)
+        servers.append(server)
+        return Gateway(url, app, migrated_database)
+
+    yield run
+
+    async def compare() -> list[Any]:
+        engine = create_async_engine(migrated_database)
+        try:
+            return list(await find_mismatches(engine))
+        finally:
+            await engine.dispose()
+
+    mismatches = asyncio.run(compare())
+    for server in servers:
+        server.should_exit = True
+    assert mismatches == [], "totals must always equal the ledger"
+
+
+@pytest.fixture
+def gateway(start: Callable[..., Gateway]) -> Gateway:
+    return start()

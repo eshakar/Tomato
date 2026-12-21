@@ -6,17 +6,21 @@ import time
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import asyncpg
 import httpx
 import pytest
 from fastapi import FastAPI
+from sqlalchemy import insert
+from sqlalchemy.ext.asyncio import create_async_engine
 
 from apps.control.app import create_app as create_control
 from apps.gateway.app import create_app as create_gateway
 from apps.gateway.directory import TeamDirectory
 from shared.config import ControlSettings, GatewaySettings
+from shared.models import CacheCount, CacheEntry
 
 pytestmark = pytest.mark.integration
 ADMIN_TOKEN = "test-admin-token-" + "a" * 32
@@ -232,6 +236,8 @@ async def test_every_admin_route_needs_the_token(platform: Platform, token: str 
         ("DELETE", key),
         ("GET", f"{team}/usage"),
         ("GET", f"{team}/ledger"),
+        ("GET", f"{team}/cache"),
+        ("DELETE", f"{team}/cache"),
         ("GET", "/api/admin/audit"),
     ):
         reply = await platform.public.request(method, path, headers=headers)
@@ -495,3 +501,39 @@ async def test_admins_can_see_spending_and_the_ledger(platform: Platform) -> Non
     older = (await platform.admin.get(f"{url}/ledger?before_id={rows[0]['id']}")).json()
     assert older == rows[1:]
     assert (await platform.admin.get(f"{other}/ledger")).json() == []
+
+
+async def test_admins_can_see_and_clear_a_teams_cache(
+    platform: Platform, migrated_database: str
+) -> None:
+    url, _ = await platform.team(cache_ttl_seconds=60)
+    empty = (await platform.admin.get(f"{url}/cache")).json()
+    assert (empty["entries"], empty["hits"], empty["hit_rate"]) == (0, 0, None)
+    now, team_id = datetime.now(UTC), uuid.UUID(url.rsplit("/", 1)[1])
+
+    def entry(name: str, age: int) -> dict[str, Any]:
+        moment = now - timedelta(seconds=age)
+        text = {"model": "m", "question": name, "answer": "a", "embedding": [1.0] * 384}
+        times = {"created_at": moment, "expires_at": moment + timedelta(hours=1)}
+        return {"team_id": team_id, "scope": b"s", "question_hash": name.encode(), **text, **times}
+
+    counts = [("hit", "", 0, 3), ("miss", "numbers", 0, 1), ("bypass", "chaos", 1, 5)]
+    counts.append(("hit", "", 30, 100))
+    engine = create_async_engine(migrated_database)
+    async with engine.begin() as db:
+        await db.execute(insert(CacheEntry), [entry("new", 5), entry("too old", 90)])
+        for result, reason, days, count in counts:
+            day = now.date() - timedelta(days=days)
+            values = {"day": day, "result": result, "reason": reason, "count": count}
+            await db.execute(insert(CacheCount).values(team_id=team_id, **values))
+    await engine.dispose()
+
+    view = (await platform.admin.get(f"{url}/cache")).json()
+    assert (view["entries"], view["hits"], view["misses"], view["hit_rate"]) == (1, 3, 1, 0.75)
+    assert (view["miss_reasons"], view["bypass_reasons"]) == ({"numbers": 1}, {"chaos": 5})
+    assert (await platform.admin.get(f"{url}/cache?days=31")).json()["hits"] == 103
+    other, _ = await platform.team()
+    assert (await platform.admin.delete(f"{other}/cache")).json() == {"removed": 0}
+    assert (await platform.admin.delete(f"{url}/cache")).json() == {"removed": 2}
+    audit = (await platform.admin.get(f"/api/admin/audit?team_id={team_id}")).json()
+    assert (audit[0]["action"], audit[0]["detail"]) == ("cache.cleared", {"removed": 2})

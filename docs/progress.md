@@ -6,7 +6,7 @@
 - [x] Phase 03: Routing and outage recovery (offline checks passed; live provider checks pending)
 - [x] Phase 04: Guardrails and safe output (offline checks passed; live provider checks pending)
 - [x] Phase 05: RPM, token budgets and rupee accounting (offline checks passed; live provider checks pending)
-- [ ] Phase 06: Semantic cache
+- [x] Phase 06: Semantic cache (offline checks passed; image build pending in CI)
 - [ ] Phase 07: Traces and dashboard APIs
 - [ ] Phase 08: Prompt registry and asynchronous evals
 - [ ] Phase 09: Refund-resolution agent
@@ -14,6 +14,34 @@
 - [ ] Phase 11: Contract audit and performance
 - [ ] Phase 12: Deployment and evaluator walkthrough
 - [ ] Phase 13: Optional extensions
+
+## Phase 06 evidence, 21 December 2026
+
+Same machine. The encoder and pgvector are real. Provider replies came from fixtures or scripted providers. **No live provider call has been made.**
+
+### Passed
+
+| Check | Result |
+|---|---|
+| `scripts\check.ps1 -Only python` | Lockfile, format, lint and strict types clean; 555 tests passed |
+| `scripts\check.ps1 -Only web` | Lint, types and production build clean |
+| `scripts\smoke.ps1` | 18 of 18, with hooks on and with hooks off |
+| `scripts\contract.ps1` | 76 of 76 with hooks on, 49 of 49 with hooks off, now including the cache |
+| `scripts\sdk.ps1` | 22 of 22, fixture mode |
+| Service logs from both runs | No team key, admin token or test personal detail found |
+
+- `tests/test_cache.py`, over HTTP: paraphrase hits as JSON and as streams, expiry, changed thresholds, two teams, opposite questions, changed amounts, system prompts and models, eight questions missing at once, chaos, and a slow, missing or broken cache.
+- `tests/test_questions.py`: the 110 labelled pairs. No false hits. 21 of 25 paraphrases found in the tuning set and 16 of 20 in the held-out set.
+- The measurements behind the 0.85 default and the exact search are in [architecture.md](architecture.md#measurements).
+
+### Found on the way and fixed
+
+- The rules first treated "What do cats have?" as "What are cats?", and let "What time is it?" into the cache.
+
+### Pending
+
+- CI on this phase, which builds the image with the encoder inside. That cannot run here without Docker.
+- Hit rates and false hits on real traffic.
 
 ## Phase 05 evidence, 21 December 2026
 
@@ -44,7 +72,7 @@ One-off measurement on this machine with embedded PostgreSQL: with one caller, r
 ### Pending
 
 - Live provider checks, now also comparing our cost with a provider's own usage page.
-- CI on this phase, which runs the rate limit scripts on real Redis.
+- ~~CI on this phase.~~ Passed on commit `64bee6a`: [run 50743885220](https://github.com/eshakar/Tomato/actions/runs/50743885220), including the rate limit scripts on real Redis.
 - Whether OpenAI bills requests that end in an error or are cancelled. We assume errors are free and cancelled calls may not be.
 
 ## Phase 04 evidence, 21 December 2026

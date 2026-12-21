@@ -4,20 +4,20 @@ import hashlib
 import hmac
 import uuid
 from collections.abc import Callable
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
-from sqlalchemy import select
+from sqlalchemy import delete, func, select
 
 from apps.control import teams
 from shared.billing import Ledger
 from shared.catalog import Catalog
 from shared.dependencies import Dependencies
-from shared.models import ApiKey, AuditEntry, Team, UsageEntry
+from shared.models import ApiKey, AuditEntry, CacheCount, CacheEntry, Team, UsageEntry
 from shared.service import get_dependencies
 from shared.teams import TeamConfig, TeamConfigPatch, TeamKind
 
@@ -136,6 +136,22 @@ class LedgerView(FromRow):
     output_tokens: int | None
     reasoning_tokens: int | None
     reason: str | None
+
+
+class CacheView(BaseModel):
+    """Counted per UTC day, a few seconds late. Bypassed requests never looked in the cache."""
+
+    since: date
+    entries: int = Field(description="Answers that can still be used")
+    hits: int
+    misses: int
+    hit_rate: float | None = Field(description="hits / (hits + misses). null without either")
+    miss_reasons: dict[str, int]
+    bypass_reasons: dict[str, int]
+
+
+class CacheCleared(BaseModel):
+    removed: int
 
 
 def _digest(value: str) -> bytes:
@@ -279,6 +295,56 @@ def create_admin_router(
             await teams.get_team(session, team_id)
             rows = await session.scalars(query.order_by(UsageEntry.id.desc()).limit(limit))
             return [LedgerView.model_validate(row) for row in rows]
+
+    @router.get("/teams/{team_id}/cache")
+    async def get_cache(
+        team_id: uuid.UUID, deps: Deps, days: Annotated[int, Query(ge=1, le=366)] = 7
+    ) -> CacheView:
+        now = datetime.now(UTC)
+        since = now.date() - timedelta(days=days - 1)
+        async with deps.sessions() as session:
+            team = await teams.get_team(session, team_id)
+            lifetime = timedelta(seconds=team.cache_ttl_seconds)
+            entries = await session.scalar(
+                select(func.count())
+                .select_from(CacheEntry)
+                .where(
+                    CacheEntry.team_id == team_id,
+                    CacheEntry.expires_at > now,
+                    CacheEntry.created_at > now - lifetime,
+                )
+            )
+            rows = await session.execute(
+                select(CacheCount.result, CacheCount.reason, func.sum(CacheCount.count))
+                .where(CacheCount.team_id == team_id, CacheCount.day >= since)
+                .group_by(CacheCount.result, CacheCount.reason)
+                .order_by(CacheCount.result, CacheCount.reason)
+            )
+            counts: dict[str, dict[str, int]] = {"hit": {}, "miss": {}, "bypass": {}}
+            for result, reason, count in rows:
+                counts[result][reason] = int(count)
+        hits, misses = sum(counts["hit"].values()), sum(counts["miss"].values())
+        return CacheView(
+            since=since,
+            entries=entries or 0,
+            hits=hits,
+            misses=misses,
+            hit_rate=hits / (hits + misses) if hits + misses else None,
+            miss_reasons=counts["miss"],
+            bypass_reasons=counts["bypass"],
+        )
+
+    @router.delete("/teams/{team_id}/cache")
+    async def clear_cache(team_id: uuid.UUID, deps: Deps) -> CacheCleared:
+        """For when a cached answer turns out to be wrong."""
+        async with deps.sessions.begin() as session:
+            await teams.get_team(session, team_id)
+            removed = await session.scalars(
+                delete(CacheEntry).where(CacheEntry.team_id == team_id).returning(CacheEntry.id)
+            )
+            count = len(removed.all())
+            teams.record(session, ACTOR, "cache.cleared", team_id, removed=count)
+            return CacheCleared(removed=count)
 
     @router.get("/audit")
     async def list_audit(

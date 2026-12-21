@@ -12,6 +12,7 @@ if (-not (Get-Pnpm)) {
     Invoke-Step 'Install pnpm' $Repo $npm @('install', '--prefix', (Join-Path $tools 'node'), "pnpm@$PnpmVersion", '--no-audit', '--no-fund')
 }
 Invoke-Step 'Backend dependencies' $Backend (Get-Uv) @('sync', '--locked')
+Invoke-Step 'Sentence encoder (91 MB, once)' $Backend (Get-Uv) @('run', '--frozen', 'python', '-m', 'apps.gateway.encoder_files')
 Invoke-Step 'Frontend dependencies' $Web (Get-Pnpm) @('install', '--frozen-lockfile')
 Invoke-Step 'Frontend build' $Web (Get-Pnpm) @('build')
 Write-Host 'Ready. Start the platform with scripts\dev.ps1' -ForegroundColor Green

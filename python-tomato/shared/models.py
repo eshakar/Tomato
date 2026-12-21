@@ -5,6 +5,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 
+from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     BigInteger,
     CheckConstraint,
@@ -179,3 +180,38 @@ class UsageEntry(AttemptFacts, Base):
     output_tokens: Mapped[int | None] = mapped_column(BigInteger)
     reasoning_tokens: Mapped[int | None] = mapped_column(BigInteger)
     reason: Mapped[str | None] = mapped_column(String(32))
+
+
+class CacheEntry(Base):
+    """One question and its answer. `scope` is a digest of everything else that must be equal."""
+
+    __tablename__ = "cache_entries"
+    __table_args__ = (
+        UniqueConstraint(
+            "team_id", "scope", "question_hash", name="uq_cache_entries_team_scope_question"
+        ),
+        Index("ix_cache_entries_expires_at", "expires_at"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    team_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("teams.id"))
+    scope: Mapped[bytes]
+    question_hash: Mapped[bytes]
+    model: Mapped[str] = mapped_column(String(200))
+    question: Mapped[str] = mapped_column(Text)
+    answer: Mapped[str] = mapped_column(Text)
+    embedding: Mapped[Any] = mapped_column(Vector(384))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class CacheCount(Base):
+    """How many of a team's requests had each cache result, per UTC day."""
+
+    __tablename__ = "cache_counts"
+
+    team_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    day: Mapped[date] = mapped_column(primary_key=True)
+    result: Mapped[str] = mapped_column(String(16), primary_key=True)
+    reason: Mapped[str] = mapped_column(String(32), primary_key=True)
+    count: Mapped[int] = mapped_column(BigInteger)

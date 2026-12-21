@@ -42,6 +42,9 @@ jobs:
         with: { version: "0.14.0" }
       - run: uv sync --locked
         working-directory: python-tomato
+      - name: Download the pinned sentence encoder
+        run: uv run --frozen python -m apps.gateway.encoder_files
+        working-directory: python-tomato
       - run: ./scripts/check.ps1 -Only python
         shell: pwsh
 

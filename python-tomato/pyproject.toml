@@ -10,11 +10,14 @@ dependencies = [
   "google-re2==1.1.20261208",
   "httpx==0.29.0",
   "jsonschema==4.26.0",
+  "numpy==2.5.5",
+  "onnxruntime==1.32.0",
   "pgvector==0.5.1",
   "pydantic==2.14.4",
   "pydantic-settings==2.16.4",
   "redis==8.2.1",
   "sqlalchemy[asyncio]==2.1.10",
+  "tokenizers==1.0.0",
   "tzdata==2026.6",
   "uvicorn==0.58.0",
 ]
@@ -58,7 +61,7 @@ plugins = ["pydantic.mypy"]
 packages = ["apps", "shared", "devtools", "tests"]
 
 [[tool.mypy.overrides]]
-module = ["pixeltable_pgserver.*", "asyncpg.*", "fakeredis.*", "jsonschema.*", "re2"]
+module = ["pixeltable_pgserver.*", "asyncpg.*", "fakeredis.*", "jsonschema.*", "onnxruntime.*", "re2"]
 ignore_missing_imports = true
 follow_imports = "skip"
 

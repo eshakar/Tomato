@@ -72,6 +72,8 @@ All under `/api/admin`, with `Authorization: Bearer <TOMATO_ADMIN_TOKEN>`.
 | `DELETE /teams/{id}/keys/{key_id}` | Revoke a key |
 | `GET /teams/{id}/usage` | This month's spending, holds and what is left |
 | `GET /teams/{id}/ledger?before_id=&limit=` | Ledger entries, newest first |
+| `GET /teams/{id}/cache?days=` | Hits, misses, hit rate and bypass reasons |
+| `DELETE /teams/{id}/cache` | Forget every cached answer of a team, for example a wrong one |
 | `GET /audit?team_id=&before_id=&limit=` | Read the audit trail |
 
 `GET /v1/tomato/probe` shows a team key its own team and settings. It uses the same key check as chat completions.
@@ -84,7 +86,7 @@ All under `/api/admin`, with `Authorization: Bearer <TOMATO_ADMIN_TOKEN>`.
 
 ### Defaults for a new team
 
-60 requests a minute, 2,000,000 tokens and 500 INR a month, cheapest route, every model, cache on for 1 hour at 0.95 similarity, no blocked topics. Cache settings are stored but do nothing until Phase 06.
+60 requests a minute, 2,000,000 tokens and 500 INR a month, cheapest route, every model, cache on for 1 hour at 0.85 similarity, no blocked topics.
 
 ## Chat completions
 
@@ -122,7 +124,7 @@ A single failure is normally invisible to the client, because another model answ
 
 ## Guardrails
 
-Every chat request is redacted, then checked for blocked topics, before a model is chosen. Later phases put the cache and traces after this step too. Only this step can create the request type that the dispatcher accepts, so the type checker refuses code that skips it.
+Every chat request is redacted, then checked for blocked topics, before a model is chosen. The cache comes after this step too, and so will traces. Only this step can create the request type that the dispatcher accepts, so the type checker refuses code that skips it.
 
 ### Personal details
 
@@ -256,6 +258,72 @@ Each attempt reserves 2,000 × 1.25 + 1,000 × 4 = 6,500 millionths of a dollar,
 
 Totals: INR 0.80 spent, nothing reserved, INR 9.20 left.
 
+## Semantic cache
+
+A simple question that was already answered gets the same answer again, even when it is worded differently. That costs nothing and calls no provider. The cache would rather miss than be wrong: a miss costs one normal call.
+
+**Order.** Key, requests a minute, redaction and blocked topics come first, then the cache. So a hit still counts as a request and never gets around a policy. The monthly budget is not checked, because a hit spends nothing.
+
+Every reply says what happened in `X-Tomato-Cache`:
+
+| Value | Meaning |
+|---|---|
+| `hit; similarity=0.935` | Answered from the cache. `usage` is zero, ids are new, and there is no ledger entry |
+| `miss; reason=no_match` | Nothing similar enough is stored |
+| `miss; reason=negation; similarity=0.956` | Something similar is stored, but it asks something else. Also `numbers`, `names` and `wording` |
+| `bypass; reason=tools` | This request never uses the cache |
+
+The hit rate is hits / (hits + misses). Bypasses are counted apart, by reason. Counts reach the database every 5 seconds, so a crash can lose the last few.
+
+### Which requests may use it
+
+Only a single English question that starts like one ("what", "how", "why", "explain"), has at most 400 characters and one sentence. These always bypass it:
+
+- tools, JSON output, earlier turns, a temperature above 0, chaos tests, and `Cache-Control: no-cache` or `no-store`
+- anything redacted, and questions about "my", "this" or "it"
+- refunds, orders, payments and accounts
+- live facts such as prices, weather, office holders and records
+- health treatment, law, money advice, safety, and opinions
+
+Leaving `temperature` out does not count as asking for variety.
+
+### When two questions are the same
+
+1. **Same scope.** Team, chosen model, fixture or real mode, route settings, blocked topics, system instructions, generation settings, `Accept-Language`, encoder revision and rules version must be identical. Prompt versions join in Phase 08. Each scope is searched on its own.
+2. **Similar meaning.** A small encoder on the gateway's own CPU turns the question into 384 numbers, and pgvector finds the five closest. They must reach the team's threshold.
+3. **Same question.** Both are rewritten into plain words, where common phrasings become equal: "What does X mean?" and "Explain X." Then numbers, negation, names and the remaining words must match in the same order. Any difference the rules cannot explain is a miss.
+
+Step 3 is needed because similar is not the same. "Convert kilometres to miles" and "convert miles to kilometres" score 0.998, while the true pair "What is the boiling point of water?" and "At what temperature does water boil?" scores 0.841.
+
+### Measurements
+
+`tests/data/cache_pairs.json` holds 110 hand-written pairs: 45 that share an answer and 65 traps. The rules were tuned on the first set. The second was scored for the first time after that. One later fix, which only made the rules stricter, did not change either result.
+
+| | Tuning set | Held-out set |
+|---|---|---|
+| False hits with similarity 0.85 alone | 14 of 35 | 14 of 30 |
+| False hits with the word rules, at any threshold | 0 of 35 | 0 of 30 |
+| Paraphrases found with the rules, at 0.80 | 23 of 25 | 18 of 20 |
+| **At 0.85, the default** | **21 of 25** | **16 of 20** |
+| At 0.95 | 6 of 25 | 6 of 20 |
+
+We then searched for pairs that fool the rules, such as "What is a hop?" and "What is a hoping?". The worst scored 0.74, so 0.85 leaves a margin. The set is small and written by the same author as the rules, so real traffic will differ.
+
+**Speed**, on this machine with embedded PostgreSQL: encoding takes 8 ms (median), and an exact search takes 1.6 ms with 100 answers in a scope, 2.5 ms with 1,000 and 10 ms with 10,000. That is fast enough without an approximate index, which would also miss some matches.
+
+### What is stored, and for how long
+
+- The question, its answer and the vector, per team. Nothing that needed redaction is stored, on either side.
+- Only complete answers from the chosen model. Never errors, cut-off or refused answers, broken streams or a fallback's answer.
+- For the team's lifetime setting, 1 hour by default. Shortening it applies at once. Each team keeps its newest 10,000 answers.
+- Questions that miss at the same moment each call the provider, and one answer is kept.
+
+### If something breaks
+
+The encoder loads after the gateway starts, and requests bypass the cache until it is ready. A lookup may take 250 ms (`TOMATO_CACHE_TIMEOUT_SECONDS`), then the request goes to a model. Two threads (`TOMATO_CACHE_ENCODER_THREADS`) bound the CPU it uses. A missing encoder or a failing database turns the cache off, not the gateway.
+
+The encoder is `all-MiniLM-L6-v2` (Apache 2.0), pinned to one revision and checked by SHA-256. `scripts/setup.ps1`, CI and the image build download it. Serving never does.
+
 ## Decisions
 
 | Decision | Reason | Cost |
@@ -277,11 +345,15 @@ Totals: INR 0.80 spent, nothing reserved, INR 9.20 left.
 | Breakers fail open without Redis | An outage of a helper must not stop requests | No protection during that time |
 | Placeholders are not swapped back in replies | The gateway keeps no personal data, even in memory | Clients see `[EMAIL_1]` in answers that quote it |
 | Our own patterns for redaction | Few dependencies, and Indian formats need care anyway | We maintain them. The tests are the specification |
-| A word list for topics, not a model | Fast, predictable and explainable | Misses unusual paraphrases. Phase 06's encoder could add a second check |
+| A word list for topics, not a model | Fast, predictable and explainable | Misses unusual paraphrases. The cache's encoder could add a second check |
 | Charge the full hold when usage is unknown | A budget can never be exceeded unnoticed | A client that often disconnects pays too much |
 | A default output limit of 8,192 tokens | Without one, each call would reserve up to 128,000 | Long replies need an explicit `max_tokens` |
 | Running totals beside the ledger | A reservation is one guarded row update, not a sum over history | Two places to keep equal, in one transaction |
 | Budgets fail closed, rate limits fall back to local counting | Money needs certainty; a rate limit only needs to be close | A database outage stops chat requests |
+| Word rules after the vector search | No threshold separates "enable" from "disable" | Many true paraphrases are missed, and only English works |
+| Exact vector search | 10 ms at the largest size a team can have | Must be measured again if the share per team grows |
+| Zero `usage` on a hit | Adding up `usage` matches the ledger | Clients cannot see the original answer's size |
+| No waiting for an identical question already in progress | One slow call cannot hold up others | Several equal questions at once are each paid for |
 | One admin token | Enough until Phase 10 adds sessions | The audit trail cannot tell admins apart |
 | One route policy per team, stored on the team | The contract says "the team's current route policy" | A second named route would need a new table |
 | Readiness accepts a schema newer than the build | Old instances stay up during a rolling deploy | Migrations must be backward compatible |
@@ -295,3 +367,5 @@ Totals: INR 0.80 spent, nothing reserved, INR 9.20 left.
 - `X-Tomato-Service` response headers reveal which process answered. Smoke tests use this to prove routing.
 - Compose uses one PostgreSQL superuser for everything. Phase 12 should split migration and application roles.
 - Image tags are pinned by version, not by digest.
+- A wrong cache hit is still possible when two questions differ in a way the rules do not know. Shorten the lifetime, raise the threshold, or clear the team's cache.
+- The encoder and the word rules know English only. Questions in other languages always go to a model.

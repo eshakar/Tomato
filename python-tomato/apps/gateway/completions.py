@@ -1,4 +1,4 @@
-"""POST /v1/chat/completions: choose a model, call its provider, answer in OpenAI's format."""
+"""POST /v1/chat/completions: from the cache or a model, always in OpenAI's format."""
 
 import asyncio
 import json
@@ -14,13 +14,14 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.types import Receive, Scope, Send
 
+from apps.gateway.cache import Draft, SemanticCache
 from apps.gateway.chat_request import read_chat_request
 from apps.gateway.directory import TeamContext
 from apps.gateway.dispatch import Dispatcher
 from apps.gateway.errors import GatewayError
-from apps.gateway.guardrails import guard
+from apps.gateway.guardrails import SafeChatRequest, guard
 from apps.gateway.health import Permit, ProviderHealth
-from apps.gateway.metering import Billing, MeteredStream
+from apps.gateway.metering import Billing
 from apps.gateway.providers.types import (
     Completion,
     Delta,
@@ -32,7 +33,7 @@ from apps.gateway.providers.types import (
 )
 from apps.gateway.routing import parse_chaos, plan_route
 from apps.gateway.structured import OutputContract, run_structured
-from shared.catalog import Catalog
+from shared.catalog import Catalog, ModelSpec
 from shared.config import GatewaySettings
 from shared.providers import ProviderName
 from shared.teams import RouteStrategy
@@ -237,6 +238,7 @@ async def _events(
     include_usage: bool,
     deadline: float,
     on_failure: Callable[[], Awaitable[None]],
+    on_success: Callable[[Completion], None],
 ) -> AsyncGenerator[str]:
     # With include_usage, OpenAI puts "usage": null on every chunk except the last.
     extra = {"usage": None} if include_usage else {}
@@ -245,10 +247,12 @@ async def _events(
         item = {"index": 0, "delta": delta, "logprobs": None, "finish_reason": finish}
         return reply.chunk([item], **extra)
 
+    draft = Draft()
     try:
         yield choice({"role": "assistant", "content": None if first.tool_calls else ""})
         delta: Delta | None = first
         while delta is not None:
+            draft.add(delta)
             body: dict[str, Any] = {}
             if delta.content is not None:
                 body["content"] = delta.content
@@ -282,7 +286,42 @@ async def _events(
         # finish_reason and no [DONE]: the answer must not look complete.
         yield _event({"error": to_gateway_error(failure).body()})
         return
+    on_success(draft.completion())
     yield "data: [DONE]\n\n"
+
+
+def _wants_fresh(request: Request) -> bool:
+    asked = request.headers.get("cache-control", "").lower()
+    return "no-cache" in asked or "no-store" in asked
+
+
+async def _respond(
+    chat: SafeChatRequest,
+    model: ModelSpec,
+    completion: Completion,
+    headers: dict[str, str],
+    deadline: float,
+) -> Response:
+    """Sends a reply that is already complete, as a stream if the client asked for one."""
+    reply = Reply(model.id)
+    if not chat.stream:
+        return JSONResponse(_completion_body(reply, completion), headers=headers)
+
+    async def nothing_to_report() -> None:
+        pass
+
+    source = _replay(completion)
+    events = _events(
+        reply,
+        await anext(source),
+        source,
+        provider=model.provider,
+        include_usage=chat.include_usage,
+        deadline=deadline,
+        on_failure=nothing_to_report,
+        on_success=lambda _: None,
+    )
+    return EventStream(events, headers, cleanup=source.aclose)
 
 
 async def create_chat_completion(
@@ -294,6 +333,7 @@ async def create_chat_completion(
     providers: dict[ProviderName, Provider],
     health: ProviderHealth,
     billing: Billing,
+    cache: SemanticCache,
 ) -> Response:
     deadline = asyncio.get_running_loop().time() + settings.request_deadline_seconds
     chaos = parse_chaos(request.headers.get("x-tomato-chaos"), enabled=settings.eval_enabled)
@@ -318,6 +358,22 @@ async def create_chat_completion(
     if redactor.counts:
         found = sorted(redactor.counts.items())
         mode["X-Tomato-Redactions"] = ", ".join(f"{kind}={count}" for kind, count in found)
+    seen = await cache.look_up(
+        chat,
+        team,
+        route,
+        personal_data=bool(redactor.counts),
+        declined=_wants_fresh(request),
+        locale=request.headers.get("accept-language", "").strip().lower()[:100],
+    )
+    mode["X-Tomato-Cache"] = seen.header()
+    # Until Phase 07 stores traces, this line is the record of the decision.
+    record = {"request_id": request.state.request_id, "cache": seen.record()}
+    if seen.completion:
+        log.info("route %s", json.dumps(record | route.record()))
+        model = route.ranked[0]
+        headers = {"X-Tomato-Provider": model.provider.value, **mode, **route.headers()}
+        return await _respond(chat, model, seen.completion, headers, deadline)
     meter = billing.meter(team, request.state.request_id)
     dispatcher = Dispatcher(providers, health, settings, meter)
     try:
@@ -340,37 +396,29 @@ async def create_chat_completion(
         error.headers = (error.headers or {}) | route.headers() | mode
         raise error from None
     finally:
-        # Until Phase 07 stores traces, this line is the record of the decision.
-        record = {"request_id": request.state.request_id, **route.record()}
-        log.info("route %s", json.dumps(record))
+        log.info("route %s", json.dumps(record | route.record()))
 
     model = answer.model
-    reply = Reply(model.id)
     headers = {"X-Tomato-Provider": model.provider.value, **mode, **route.headers()}
     if answer.dropped:
         headers["X-Tomato-Dropped-Params"] = ",".join(answer.dropped)
-    first, rest = answer.first, answer.rest
-    source: AsyncGenerator[Delta] | MeteredStream
     if answer.completion:
-        if not chat.stream:
-            return JSONResponse(_completion_body(reply, answer.completion), headers=headers)
-        source = _replay(answer.completion)
-        first = await anext(source)
-    elif first is None or rest is None:
+        cache.keep(seen, model, answer.completion)
+        return await _respond(chat, model, answer.completion, headers, deadline)
+    if answer.first is None or answer.rest is None:
         raise RuntimeError("a stream needs its first output")
-    else:
-        source = rest
 
     async def failed_midway() -> None:
         await health.failed(model, Permit(allowed=True))
 
     events = _events(
-        reply,
-        first,
-        source,
+        Reply(model.id),
+        answer.first,
+        answer.rest,
         provider=model.provider,
         include_usage=chat.include_usage,
         deadline=deadline,
         on_failure=failed_midway,
+        on_success=lambda completion: cache.keep(seen, model, completion),
     )
-    return EventStream(events, headers, cleanup=source.aclose)
+    return EventStream(events, headers, cleanup=answer.rest.aclose)

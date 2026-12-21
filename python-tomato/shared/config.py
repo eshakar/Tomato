@@ -105,6 +105,13 @@ class GatewaySettings(ServiceSettings):
     billing_pending_seconds: float = Field(default=900, ge=0)
     billing_reconcile_seconds: float = Field(default=60, gt=0)
 
+    # Finding a cached answer may take this long. After that the request goes to a model.
+    cache_timeout_seconds: float = Field(default=0.25, gt=0, le=5)
+    cache_encoder_threads: int = Field(default=2, ge=1, le=64)
+    cache_max_entries_per_team: int = Field(default=10_000, ge=0)
+    cache_purge_seconds: float = Field(default=300, gt=0)
+    encoder_folder: Path = Path(__file__).resolve().parent.parent / "encoder"
+
     provider_max_attempts: int = Field(default=4, ge=1, le=10)
     retry_base_seconds: float = Field(default=0.25, gt=0, le=10)
     retry_after_max_seconds: float = Field(default=5, ge=0, le=60)
