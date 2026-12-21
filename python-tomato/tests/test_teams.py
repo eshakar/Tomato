@@ -162,6 +162,7 @@ async def test_every_admin_route_needs_the_token(platform: Platform, token: str 
         ("POST", f"{team}/evals/{uuid.uuid4()}/cancel"),
         ("GET", f"{team}/evals/{uuid.uuid4()}/results"),
         ("GET", f"{team}/evals/{uuid.uuid4()}/export"),
+        ("POST", "/api/admin/refund-demo/customers"),
         ("GET", "/api/admin/audit"),
         ("GET", "/api/admin/traces"),
         ("GET", "/api/admin/traces/health"),

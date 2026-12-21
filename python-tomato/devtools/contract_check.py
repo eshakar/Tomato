@@ -8,6 +8,8 @@ from typing import Any
 
 import httpx
 
+from devtools import refund_demo
+
 PROBE = "/v1/tomato/probe"
 CHAT = "/v1/chat/completions"
 failures = 0
@@ -459,6 +461,7 @@ def main() -> int:
             check_cache(client, admin_token)
             check_traces(client, admin_token, args.hooks == "on")
             check_prompts_and_evals(client, admin_token)
+            refund_demo.run(args.base_url, admin_token, check, show=False)
         else:
             print("SKIP  everything that sends requests to a model: they cost money")
     print(f"{failures} contract check(s) failed" if failures else "Contract checks passed")

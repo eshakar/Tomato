@@ -1,14 +1,27 @@
 """Environment configuration. Invalid settings stop a process before it starts serving."""
 
+import os
 from decimal import Decimal
 from enum import StrEnum
 from pathlib import Path
-from typing import Self
+from typing import Annotated, Self
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
-from pydantic import Field, SecretStr, model_validator
+from pydantic import AfterValidator, Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from shared.keys import looks_like_key
+
+
+def _is_team_key(value: SecretStr) -> SecretStr:
+    if not looks_like_key(value.get_secret_value()):
+        raise ValueError("must be a Tomato team key, which starts with tmt_")
+    return value
+
+
+# Long enough that nobody can guess it, because it may have been made outside the platform.
+RefundKey = Annotated[SecretStr, Field(min_length=40), AfterValidator(_is_team_key)]
 
 
 class Environment(StrEnum):
@@ -109,6 +122,28 @@ class EvalWorkerSettings(ServiceSettings):
     # Another worker takes over a run this long after its worker was last heard from.
     eval_lease_seconds: float = Field(default=60, gt=0)
     eval_max_starts: int = Field(default=5, ge=1)
+
+
+class RefundSettings(ServiceSettings):
+    """The refund agent has one way to reach a model: the gateway, with its own team key."""
+
+    refund_api_key: RefundKey
+    refund_gateway_url: str = Field(pattern=r"^https?://")
+    refund_model: str = Field(default="auto", min_length=1, max_length=200)
+    refund_max_model_calls: int = Field(default=6, ge=1, le=20)  # in one turn
+    refund_max_output_tokens: int = Field(default=2048, ge=16)
+    refund_turn_seconds: float = Field(default=120, gt=0, le=900)
+    refund_max_turns: int = Field(default=20, ge=1, le=40)
+    refund_max_conversations: int = Field(default=20, ge=1)  # of one customer
+
+    @model_validator(mode="after")
+    def _cannot_reach_a_provider(self) -> Self:
+        if found := [n for n in ("OPENAI_API_KEY", "GEMINI_API_KEY") if os.environ.get(n)]:
+            raise ValueError(f"the refund agent must not be given {', '.join(found)}")
+        host = urlsplit(self.refund_gateway_url).hostname or ""
+        if f".{host}".endswith((".openai.com", ".googleapis.com")):
+            raise ValueError("TOMATO_REFUND_GATEWAY_URL must be the Tomato gateway")
+        return self
 
 
 class GatewaySettings(ServiceSettings):

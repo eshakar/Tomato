@@ -54,7 +54,7 @@ Assert-Route '/v1/tomato/probe' 401 'gateway'
 Assert-Route '/api/admin/teams' 401 'control'
 $hooks = Get-Reply '/api/eval/providers'
 Assert-That '/api/eval/providers answers 200 or 404 from control' ($hooks.Status -in 200, 404 -and $hooks.Service -eq 'control') "$($hooks.Status) from '$($hooks.Service)'"
-Assert-Route '/api/refunds/sessions' 404 'refund-agent'
+Assert-Route '/api/refunds/orders' 401 'refund-agent'
 Assert-Route '/api/unknown' 404 ''
 
 if ($script:failures -gt 0) {

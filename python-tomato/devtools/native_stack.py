@@ -31,9 +31,19 @@ SERVICES = {
 REDIS_PORT = 8106
 WEB_PORT = 8107
 ADMIN_TOKEN = "TOMATO_ADMIN_TOKEN"  # noqa: S105 - a variable name, not a token
+REFUND_KEY = "TOMATO_REFUND_API_KEY"
 # Which process may see which secret. Nothing else inherits them.
-SECRETS = {"gateway": ("OPENAI_API_KEY", "GEMINI_API_KEY"), "control": (ADMIN_TOKEN,)}
-TOKEN_FILE = REPO / ".local" / "admin-token"
+SECRETS = {
+    "gateway": ("OPENAI_API_KEY", "GEMINI_API_KEY"),
+    "control": (ADMIN_TOKEN,),
+    "refund-agent": (REFUND_KEY,),
+}
+GATEWAY_URLS = {
+    "eval-worker": "TOMATO_EVAL_GATEWAY_URL",
+    "refund-agent": "TOMATO_REFUND_GATEWAY_URL",
+}
+# Made once if the environment has none, and kept in git-ignored files.
+GENERATED = {ADMIN_TOKEN: ("admin-token", ""), REFUND_KEY: ("refund-key", "tmt_")}
 
 Process = subprocess.Popen[bytes]
 
@@ -79,15 +89,17 @@ def wait_for(url: str, process: Process, timeout: float = 60) -> None:
     raise SystemExit(f"[native] timed out waiting for {url}")
 
 
-def ensure_admin_token() -> None:
-    """Uses TOMATO_ADMIN_TOKEN when set, otherwise a random one kept in a git-ignored file."""
-    if os.environ.get(ADMIN_TOKEN):
-        return
-    if not TOKEN_FILE.exists():
-        TOKEN_FILE.parent.mkdir(exist_ok=True)
-        TOKEN_FILE.write_text(secrets.token_hex(24), encoding="utf-8")
-    os.environ[ADMIN_TOKEN] = TOKEN_FILE.read_text(encoding="utf-8").strip()
-    say(f"admin token is in {TOKEN_FILE}")
+def ensure_secrets() -> None:
+    """Uses what the environment sets, otherwise random values kept in git-ignored files."""
+    for variable, (name, start_with) in GENERATED.items():
+        if os.environ.get(variable):
+            continue
+        file = REPO / ".local" / name
+        if not file.exists():
+            file.parent.mkdir(exist_ok=True)
+            file.write_text(start_with + secrets.token_hex(24), encoding="utf-8")
+        os.environ[variable] = file.read_text(encoding="utf-8").strip()
+        say(f"{name} is in {file}")
 
 
 def launch(running: dict[str, Process], database_url: str, port: int, node: str) -> None:
@@ -103,11 +115,14 @@ def launch(running: dict[str, Process], database_url: str, port: int, node: str)
     running["redis"] = start([python, "-m", "devtools.fake_redis", f"--port={REDIS_PORT}"], base)
     subprocess.run([python, "-m", "alembic", "upgrade", "head"], env=env, cwd=BACKEND, check=True)
     say("migrations applied")
+    setup = [python, "-m", "apps.control.setup_refunds"]
+    key = {REFUND_KEY: os.environ[REFUND_KEY]}
+    subprocess.run(setup, env=env | key, cwd=BACKEND, check=True)
 
     for name, (module, service_port) in SERVICES.items():
         service_env = env | {"TOMATO_PORT": str(service_port)}
-        if name == "eval-worker":
-            service_env["TOMATO_EVAL_GATEWAY_URL"] = f"http://127.0.0.1:{SERVICES['gateway'][1]}"
+        if name in GATEWAY_URLS:
+            service_env[GATEWAY_URLS[name]] = f"http://127.0.0.1:{SERVICES['gateway'][1]}"
         service_env |= {k: os.environ[k] for k in SECRETS.get(name, ()) if k in os.environ}
         running[name] = start([python, "-m", module], service_env)
     next_cli = str(WEB / "node_modules" / "next" / "dist" / "bin" / "next")
@@ -144,7 +159,7 @@ def main() -> None:
     if sys.platform == "win32":
         signal.signal(signal.SIGBREAK, interrupt)
 
-    ensure_admin_token()
+    ensure_secrets()
     running: dict[str, Process] = {}
     with embedded_postgres(args.data_dir) as database_url:
         try:

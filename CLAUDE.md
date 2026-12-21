@@ -29,6 +29,8 @@ Work on one phase at a time. Read those three files and `git status` first, run 
 - Eval cases go through the gateway with `strict_model`, on the run's own temporary team. Never count a fallback or cached answer, and keep fixture and real results labelled.
 - Prompt versions and dataset versions are immutable. A change is a new version.
 - Traces hold no message, model output, unknown model name or key. A new field goes into `shared/traces.py`, `shared/models.py` and a migration. Spending figures come from the ledger, never from traces.
+- The refund agent's model only suggests. Ownership, policy, amounts and confirmation are decided in `shared/refunds.py` and `apps/refund_agent/store.py`, never by a prompt. A refund is issued only by the customer's confirm request.
+- The refund agent reaches models only through the gateway. It never gets a provider key.
 - `python-tomato/shared/catalog.json` is the only place model names and abilities live. Check official docs before changing it.
 
 ## Commands (PowerShell, repo root)
@@ -41,6 +43,7 @@ powershell -ExecutionPolicy Bypass -File scripts\smoke.ps1
 powershell -ExecutionPolicy Bypass -File scripts\contract.ps1 -Hooks on
 powershell -ExecutionPolicy Bypass -File scripts\sdk.ps1
 powershell -ExecutionPolicy Bypass -File scripts\evals.ps1
+powershell -ExecutionPolicy Bypass -File scripts\refunds.ps1
 ```
 
 ## Version constraints

@@ -79,9 +79,25 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
 
+  # Gives the refund agent its team, key and prompt. Changes nothing the second time.
+  setup-refunds:
+    image: tomato-python:local
+    build:
+      context: ../python-tomato
+    command: ["python", "-m", "apps.control.setup_refunds"]
+    restart: "no"
+    networks: [data]
+    environment:
+      TOMATO_DATABASE_URL: *database_url
+      TOMATO_REFUND_API_KEY: ${TOMATO_REFUND_API_KEY:?run scripts/init-env.ps1}
+    healthcheck: { disable: true }
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
   gateway:
     <<: *python
     command: ["python", "-m", "apps.gateway"]
+    networks: [data, edge, agents]
     environment:
       <<: *env
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
@@ -97,7 +113,18 @@ services:
   refund-agent:
     <<: *python
     command: ["python", "-m", "apps.refund_agent"]
-    environment: *env
+    # Not on edge, so it has no route to a provider or anything else on the internet.
+    networks: [data, agents]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      setup-refunds: { condition: service_completed_successfully }
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    environment:
+      <<: *env
+      TOMATO_REFUND_API_KEY: ${TOMATO_REFUND_API_KEY:?run scripts/init-env.ps1}
+      TOMATO_REFUND_GATEWAY_URL: http://gateway:8000
+      TOMATO_REFUND_MODEL: ${TOMATO_REFUND_MODEL:-auto}
 
   trace-worker:
     <<: *python
@@ -130,7 +157,7 @@ services:
   proxy:
     image: caddy:2.11.9-alpine
     restart: unless-stopped
-    networks: [edge]
+    networks: [edge, agents]
     ports: ["127.0.0.1:${TOMATO_PUBLIC_PORT:-8080}:8080"]
     volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro"]
     healthcheck:
@@ -149,6 +176,9 @@ networks:
   data:
     internal: true
   edge:
+  # The refund agent meets the gateway and the proxy here, without a route to the internet.
+  agents:
+    internal: true
 
 volumes:
   postgres-data:

@@ -1,15 +1,14 @@
-"""Refund agent process. Will own /api/refunds/* from Phase 09; today only health probes."""
+"""Refund agent process: a reference app that reaches models only through the gateway."""
 
-from shared.config import ServiceSettings
+from apps.refund_agent.app import create_app
+from shared.config import RefundSettings
 from shared.contracts import ServiceName
-from shared.service import create_service, run_service
+from shared.service import run_service
 
 
 def main() -> None:
-    settings = ServiceSettings()
-    run_service(
-        ServiceName.REFUND_AGENT, create_service(ServiceName.REFUND_AGENT, settings), settings
-    )
+    settings = RefundSettings()
+    run_service(ServiceName.REFUND_AGENT, create_app(settings), settings)
 
 
 if __name__ == "__main__":

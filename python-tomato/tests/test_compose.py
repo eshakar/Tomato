@@ -36,16 +36,23 @@ def test_every_service_waits_for_the_migration(compose: dict[str, Any]) -> None:
         assert condition == "service_completed_successfully"
 
 
+def test_the_refund_agent_has_no_route_to_the_internet(compose: dict[str, Any]) -> None:
+    networks = compose["services"]["refund-agent"]["networks"]
+    assert "agents" in networks
+    assert all(compose["networks"][name]["internal"] is True for name in networks)
+
+
 @pytest.mark.parametrize(
-    ("secret", "owner"),
+    ("secret", "owners"),
     [
-        ("OPENAI_API_KEY", "gateway"),
-        ("GEMINI_API_KEY", "gateway"),
-        ("TOMATO_ADMIN_TOKEN", "control"),
+        ("OPENAI_API_KEY", ["gateway"]),
+        ("GEMINI_API_KEY", ["gateway"]),
+        ("TOMATO_ADMIN_TOKEN", ["control"]),
+        ("TOMATO_REFUND_API_KEY", ["setup-refunds", "refund-agent"]),
     ],
 )
 def test_each_secret_reaches_only_its_owner(
-    compose: dict[str, Any], secret: str, owner: str
+    compose: dict[str, Any], secret: str, owners: list[str]
 ) -> None:
     services = compose["services"].items()
-    assert [n for n, s in services if secret in s.get("environment", {})] == [owner]
+    assert [n for n, s in services if secret in s.get("environment", {})] == owners

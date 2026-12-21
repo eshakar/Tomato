@@ -10,6 +10,7 @@ from apps.control.admin import create_admin_router
 from apps.control.evals import create_evals_router
 from apps.control.evaluator import create_evaluator_router
 from apps.control.prompts import create_prompts_router
+from apps.control.refund_demo import create_refund_demo_router
 from apps.control.reports import create_reports_router
 from apps.control.teams import ConflictError, NotFoundError
 from shared.billing import Ledger
@@ -53,6 +54,7 @@ def create_app(settings: ControlSettings) -> FastAPI:
             create_reports_router(settings, catalog),
             create_prompts_router(),
             create_evals_router(settings, catalog),
+            create_refund_demo_router(settings),
         )
     )
     if settings.eval_enabled:

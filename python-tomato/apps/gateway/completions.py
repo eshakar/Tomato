@@ -68,8 +68,23 @@ class Reply:
         return _event(body)
 
 
+def _json(body: dict[str, Any]) -> str:
+    """Readable text, or escaped if a model wrote half a character, which UTF-8 does not have."""
+    whole = json.dumps(body, ensure_ascii=False, separators=(",", ":"))
+    try:
+        whole.encode()
+    except UnicodeEncodeError:
+        return json.dumps(body, separators=(",", ":"))
+    return whole
+
+
 def _event(body: dict[str, Any]) -> str:
-    return f"data: {json.dumps(body, ensure_ascii=False, separators=(',', ':'))}\n\n"
+    return f"data: {_json(body)}\n\n"
+
+
+class CompletionResponse(JSONResponse):
+    def render(self, content: Any) -> bytes:
+        return _json(content).encode()
 
 
 def _usage(usage: Usage) -> dict[str, Any]:
@@ -311,7 +326,7 @@ async def _respond(
     """Sends a reply that is already complete, as a stream if the client asked for one."""
     reply = Reply(model.id)
     if not chat.stream:
-        return JSONResponse(_completion_body(reply, completion), headers=headers)
+        return CompletionResponse(_completion_body(reply, completion), headers=headers)
 
     async def nothing_to_report(failure: ProviderError, code: str) -> None:
         pass

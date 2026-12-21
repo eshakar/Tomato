@@ -27,7 +27,7 @@ from apps.gateway.ratelimit import RateLimiter
 from shared.catalog import load_catalog
 from shared.config import GatewaySettings
 from shared.teams import TeamConfig, TeamKind
-from tests.conftest import FreeLedger, Upstream, real_mode, serve
+from tests.conftest import USAGE, FreeLedger, Upstream, real_mode, serve
 
 HELLO: Any = [{"role": "user", "content": "canary-prompt hello"}]
 Start = Callable[..., str]
@@ -546,3 +546,21 @@ def test_an_unusable_schema_is_refused_before_any_provider(
 def test_chaos_still_applies_to_schema_requests(start: Start) -> None:
     reply = post(start(TOMATO_EVAL_ENABLED="true"), chaos="openai", response_format=AS_JSON)
     assert reply.status_code == 200 and reply.headers["x-tomato-provider"] == "gemini"
+
+
+@pytest.mark.parametrize("stream", [False, True])
+def test_half_a_character_from_a_model_is_escaped(
+    start: Start, upstream: Upstream, stream: bool
+) -> None:
+    """UTF-8 cannot hold it. The answer was paid for, so it must still arrive."""
+    broken = "half \ud83c"
+    event = {"choices": [{"delta": {"content": broken}, "finish_reason": "stop"}], "usage": USAGE}
+    whole = {"choices": [{"message": {"content": broken}, "finish_reason": "stop"}]}
+    if stream:
+        upstream.stream(event, "data: [DONE]\n\n")
+    else:
+        body = json.dumps(whole | {"usage": USAGE})
+        upstream.reply = lambda: Response(body, media_type="application/json")
+    reply = post(start(**real_mode(upstream)), stream=stream)
+    assert reply.status_code == 200, reply.text
+    assert r"half \ud83c" in reply.text

@@ -2,7 +2,7 @@
 
 An OpenAI-compatible gateway with routing, guardrails, rupee budgets, traces and evals, plus a refund agent built on it.
 
-**Status: Phase 08 of 12.** Teams can store versioned prompts, promote and roll them back, and compare them on labelled cases. Chat completions work through OpenAI and Gemini adapters, with streaming, tools, routing by cost, speed or quality, and automatic fallback. Personal details are redacted, blocked topics refused, and JSON schema replies checked. All of this is tested offline, not yet against the live providers. Requests a minute, monthly tokens and monthly rupees are limited, and every provider call is recorded in a ledger. Simple questions that were already answered come from a semantic cache. Every chat request leaves a trace without its content, and admin endpoints turn traces into latency, error and spending figures. See [docs/progress.md](docs/progress.md).
+**Status: Phase 09 of 12.** A refund agent looks up mock orders, applies a refund policy and issues a refund only after the customer confirms it. Teams can store versioned prompts, promote and roll them back, and compare them on labelled cases. Chat completions work through OpenAI and Gemini adapters, with streaming, tools, routing by cost, speed or quality, and automatic fallback. Personal details are redacted, blocked topics refused, and JSON schema replies checked. All of this is tested offline, not yet against the live providers. Requests a minute, monthly tokens and monthly rupees are limited, and every provider call is recorded in a ledger. Simple questions that were already answered come from a semantic cache. Every chat request leaves a trace without its content, and admin endpoints turn traces into latency, error and spending figures. See [docs/progress.md](docs/progress.md).
 
 ## Quickstart on Windows
 
@@ -54,9 +54,17 @@ Compare two example prompts on two models. In this mode the answers are made up,
 powershell -ExecutionPolicy Bypass -File scripts\evals.ps1
 ```
 
-Without a `.env` file, the admin token is generated into `.local\admin-token`, which Git ignores.
+Try the refund agent with an eligible order confirmed twice, a denied order, an unclear request and a hostile order note. All customers and orders are invented:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\refunds.ps1
+```
+
+Without a `.env` file, the admin token and the refund agent's key are generated into `.local`, which Git ignores.
 
 ### With Docker Desktop
+
+If you already have a `.env` from an earlier version, the first command only adds the refund agent's key to it.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\init-env.ps1
@@ -109,6 +117,14 @@ Then run it with a limit in rupees that you choose. This costs money:
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\evals.ps1 -Live -BudgetInr 25
 ```
+
+The refund agent can also run on real models. Its four conversations make about 15 calls, and its team can spend at most INR 200 a month. This costs money:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\refunds.ps1 -Live
+```
+
+To test one provider, set `TOMATO_REFUND_MODEL` in `.env` to one of its models and restart.
 
 ## Create a team and key
 

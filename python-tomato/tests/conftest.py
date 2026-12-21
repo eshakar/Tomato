@@ -19,7 +19,6 @@ import asyncpg
 import httpx
 import pytest
 import uvicorn
-from fakeredis import TcpFakeServer
 from fastapi import FastAPI, Request
 from sqlalchemy import insert, select
 from sqlalchemy.ext.asyncio import create_async_engine
@@ -27,6 +26,7 @@ from starlette.responses import JSONResponse, Response, StreamingResponse
 
 from apps.gateway.app import create_app
 from devtools.embedded_postgres import embedded_postgres
+from devtools.fake_redis import FakeRedisServer
 from shared.billing import Limit, OverLimitError, Period, Reservation, TokenUsage, find_mismatches
 from shared.config import GatewaySettings
 from shared.keys import generate_key
@@ -133,8 +133,7 @@ def redis_url(worker_id: str) -> Iterator[str]:
         number = int(worker_id.removeprefix("gw")) if worker_id.startswith("gw") else 0
         yield external.rsplit("/", 1)[0] + f"/{number}"
         return
-    server = TcpFakeServer(("127.0.0.1", 0), server_type="redis")
-    server.daemon_threads = True
+    server = FakeRedisServer(("127.0.0.1", 0), server_type="redis")
     threading.Thread(target=server.serve_forever, daemon=True).start()
     yield f"redis://127.0.0.1:{server.server_address[1]}/0"
     server.shutdown()

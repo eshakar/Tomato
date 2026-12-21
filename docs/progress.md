@@ -8,12 +8,57 @@
 - [x] Phase 05: RPM, token budgets and rupee accounting (offline checks passed; live provider checks pending)
 - [x] Phase 06: Semantic cache (offline checks and CI passed)
 - [x] Phase 07: Traces and dashboard APIs (offline checks and CI passed; live provider checks pending)
-- [x] Phase 08: Prompt registry and asynchronous evals (offline checks passed; CI pending, live comparison pending)
-- [ ] Phase 09: Refund-resolution agent
+- [x] Phase 08: Prompt registry and asynchronous evals (offline checks and CI passed; live comparison pending)
+- [x] Phase 09: Refund-resolution agent (offline checks passed; CI and Compose pending, live provider checks pending)
 - [ ] Phase 10: Next.js operations console
 - [ ] Phase 11: Contract audit and performance
 - [ ] Phase 12: Deployment and evaluator walkthrough
 - [ ] Phase 13: Optional extensions
+
+## Phase 09 evidence, 21 December 2026
+
+Same machine. PostgreSQL is real and Redis is the labelled fake. Provider replies came from fixtures or scripted providers. **No live provider call has been made.** Customers, orders and refunds are invented, and no money moves.
+
+### Passed
+
+| Check | Result |
+|---|---|
+| Lockfile, format, lint and strict types (Windows and Linux) | Clean |
+| `pytest -n 8` | 745 tests passed |
+| `scripts\check.ps1 -Only web` | Lint, types and production build clean |
+| `scripts\smoke.ps1` | 18 of 18, with hooks on and with hooks off |
+| `scripts\contract.ps1` | 107 of 107 with hooks on, 79 of 79 with hooks off, now including the refund agent |
+| `scripts\sdk.ps1` | 22 of 22, fixture mode |
+| `scripts\refunds.ps1` | 8 of 8, fixture mode. With `-Live` it refused to run on a fixture platform |
+| `scripts\init-env.ps1`, in a scratch folder | Makes a complete `.env`, and adds only the missing key to an older one |
+| Service logs from both runs | No team key, agent key, admin token, customer token, order note or test personal detail found |
+
+What the specification asks to verify, in `tests/test_refunds.py` and `tests/test_refund_policy.py` unless noted:
+
+| Asked for | Evidence |
+|---|---|
+| Fallback before a tool call | The first provider answers 503, the other one makes the tool call, and the turn completes |
+| Cross-customer denial | Another customer's order, conversation and proposal look exactly like missing ones |
+| Repeated confirmations | Three in a row and eight at once each make one refund. Three refunds at once cannot pass the customer's limit |
+| Malicious instructions in an order note | A scripted model obeys the note completely. Nothing is prepared or refunded |
+| Loop limits | A model that never stops gets 6 calls, then a person is asked. Also call, time, turn and conversation limits |
+| Trace correlation | Every model call in the timeline matches a gateway trace by request id, run id and step. Also checked live through the public address |
+| The agent cannot call a provider | It refuses to start with a provider key or a provider's address. With `OPENAI_BASE_URL` pointing elsewhere it still uses the gateway. `tests/test_compose.py` checks that its networks are internal |
+
+### Found on the way and fixed
+
+- The gateway answered 500 if a model wrote half of a Unicode character, after the call was paid for. It now escapes such text.
+- The fake Redis refused connections in a burst, which made one rate limit test fail once. Its connection queue was 5 and is now 128. The limiter itself behaved as documented.
+
+### Timing
+
+An earlier full run had one failure: `test_without_redis_answers_and_billing_go_on` took 4.3 seconds, above its limit of 3, while other checks ran on the same machine. It passed three times alone and in the final full run. The limit was not changed.
+
+### Pending
+
+- CI on this phase. It is also the first run of the new Compose job, network and key, because this machine has no Docker.
+- A real tool-call round trip through each provider. It needs both keys and permission to spend: `scripts\refunds.ps1 -Live`, once with `TOMATO_REFUND_MODEL` set to a model of each provider.
+- How well a real model follows the prompt. Fixtures cannot show that.
 
 ## Phase 08 evidence, 21 December 2026
 
@@ -39,7 +84,7 @@ The fixture scores are made-up answers, so they are not reported here as results
 
 ### Pending
 
-- CI on this phase.
+- ~~CI on this phase.~~ Passed on commit `bd69dae`: [run 50755356943](https://github.com/eshakar/Tomato/actions/runs/50755356943).
 - The live comparison. At the prices in the catalogue, its 96 calls can cost at most INR 15.12 if none is retried. It needs both provider keys and a chosen budget.
 
 ## Phase 07 evidence, 21 December 2026

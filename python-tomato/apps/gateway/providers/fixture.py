@@ -12,6 +12,7 @@ from collections.abc import AsyncIterator
 from typing import Any
 
 import httpx
+import re2
 
 from shared.providers import ProviderName
 
@@ -49,15 +50,12 @@ class FixtureTransport(httpx.AsyncBaseTransport):
     def _reply(self, body: dict[str, Any]) -> tuple[dict[str, Any], str]:
         choice = body.get("tool_choice", "auto")
         answered = body["messages"][-1]["role"] == "tool"
-        if body.get("tools") and choice != "none" and not answered:
-            wanted = choice["function"]["name"] if isinstance(choice, dict) else None
-            functions = [tool["function"] for tool in body["tools"]]
-            function = next((f for f in functions if f["name"] == wanted), functions[0])
-            arguments = json.dumps(example(function.get("parameters") or {"type": "object"}))
+        if body.get("tools") and (found := _next_call(body, choice)):
+            name, arguments = found[0], json.dumps(found[1])
             call: dict[str, Any] = {
                 "id": "call_fixture_1",
                 "type": "function",
-                "function": {"name": function["name"], "arguments": arguments},
+                "function": {"name": name, "arguments": arguments},
             }
             if self._provider is ProviderName.GEMINI:
                 # As Gemini may do: no usable id, a signature, and "stop" as the finish reason.
@@ -121,6 +119,61 @@ def _arbitrary_label(
     """Always the same for the same request, and otherwise meaningless: nothing is understood."""
     digest = hashlib.sha256(json.dumps([provider.value, messages]).encode()).digest()
     return labels[digest[0] % len(labels)]
+
+
+def _next_call(body: dict[str, Any], choice: Any) -> tuple[str, dict[str, Any]] | None:
+    """Goes through the tools in their order, once each per question. A tool is left out if an
+    argument with a pattern or a list of options does not appear in what the user wrote. This is
+    text matching, not understanding."""
+    functions = [tool["function"] for tool in body["tools"]]
+    messages = body["messages"]
+    if choice == "none":
+        return None
+    if choice != "auto":
+        if messages[-1]["role"] == "tool":
+            return None
+        wanted = choice["function"]["name"] if isinstance(choice, dict) else None
+        forced = next((f for f in functions if f["name"] == wanted), functions[0])
+        return forced["name"], example(forced.get("parameters") or {"type": "object"})
+    asked = max((i for i, m in enumerate(messages) if m["role"] == "user"), default=0)
+    called = {
+        call["function"]["name"]
+        for message in messages[asked:]
+        for call in message.get("tool_calls") or []
+    }
+    said = json.dumps([m["content"] for m in messages if m["role"] == "user"], ensure_ascii=False)
+    for function in functions:
+        if function["name"] not in called:
+            arguments = _arguments(function.get("parameters") or {"type": "object"}, said)
+            if arguments is not None:
+                return function["name"], arguments
+    return None
+
+
+def _arguments(schema: dict[str, Any], said: str) -> dict[str, Any] | None:
+    whole = example(schema)
+    if not isinstance(whole, dict):
+        return None
+    for name, rule in schema.get("properties", {}).items():
+        if not (rule.get("pattern") or rule.get("enum")):
+            continue
+        found = None
+        if rule.get("enum"):
+            words = {str(option): str(option).replace("_", " ") for option in rule["enum"]}
+            found = next((o for o, word in words.items() if word in said.casefold()), None)
+        else:
+            try:
+                match = re2.search(rule["pattern"].strip("^$"), said)
+            except re2.error:
+                match = None
+            found = match and match[0]
+        if found is not None:
+            whole[name] = found
+        elif name in schema.get("required", []):
+            return None
+        else:
+            del whole[name]
+    return whole
 
 
 def _missing_signature(messages: list[dict[str, Any]]) -> bool:

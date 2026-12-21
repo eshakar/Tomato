@@ -3,6 +3,5 @@
 from shared.contracts import PlannedCapability
 
 NOT_IMPLEMENTED: tuple[PlannedCapability, ...] = (
-    PlannedCapability(name="Refund agent", phase=9),
     PlannedCapability(name="Operations console", phase=10),
 )

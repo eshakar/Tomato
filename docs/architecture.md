@@ -2,7 +2,7 @@
 
 ## Request path and background workers
 
-Solid lines are synchronous. Dotted lines are background work that a response never waits for. Phase numbers mark links that do not exist yet.
+Solid lines are synchronous. Dotted lines are background work that a response never waits for.
 
 ```mermaid
 flowchart LR
@@ -20,7 +20,8 @@ flowchart LR
   proxy -->|everything else| web[Next.js UI]
   control --> pg
   control --> redis
-  refund -->|Phase 09| gateway
+  refund -->|/v1, like any client| gateway
+  refund --> pg
 
   subgraph background[Background workers]
     trace[Trace consumer]
@@ -36,8 +37,9 @@ flowchart LR
 
 1. PostgreSQL and Redis become healthy.
 2. The one-shot `migrate` job applies Alembic migrations under an advisory lock and exits.
-3. The five Python processes start. Each is ready only when both stores answer and the schema is current.
-4. The proxy opens once the gateway, control API, refund app and UI are healthy.
+3. `setup-refunds` gives the refund agent its team, key and prompt if they are missing, and exits.
+4. The five Python processes start. Each is ready only when both stores answer and the schema is current.
+5. The proxy opens once the gateway, control API, refund app and UI are healthy.
 
 ## Health
 
@@ -88,6 +90,7 @@ All under `/api/admin`, with `Authorization: Bearer <TOMATO_ADMIN_TOKEN>`.
 | `POST /teams/{id}/evals`, `GET /teams/{id}/evals` | Queue a run, list runs |
 | `GET .../evals/{run_id}`, `/results`, `/export?format=csv\|json` | Progress and the comparison, every case, a file |
 | `POST .../evals/{run_id}/cancel` | Stop a run |
+| `POST /refund-demo/customers` | Make an invented customer with six mock orders. Returns that customer's token once, valid for a day |
 | `GET /audit?team_id=&before_id=&limit=` | Read the audit trail |
 | `GET /traces`, `GET /traces/{request_id}` | List requests, or see one with its attempts and ledger lines |
 | `GET /traces/health` | How well traces are travelling: buffers, waiting entries, drops, retries |
@@ -451,6 +454,51 @@ Starting a run must name the platform's provider mode, so nobody starts paid cal
 
 The estimate is an upper bound: one token for each byte of input, and the longest allowed output. A budget below it is allowed. Cases that no longer fit then fail with `budget_exceeded`.
 
+## Refund agent
+
+A reference app that uses the platform like any other client. It holds one team key, for the gateway, and the OpenAI SDK points only there. It refuses to start if it finds a provider key or a provider's address, and in Compose its networks have no route to the internet. Customers, orders and refunds are invented. No money moves.
+
+### What the model may do
+
+| Tool | Effect |
+|---|---|
+| `lookup_order` | Shows one order of the signed-in customer |
+| `check_refund_eligibility` | Returns the policy's decision |
+| `issue_refund` | Prepares a refund. Offered only after an order was found eligible in this conversation |
+| `escalate_to_person` | Records that a person should take over |
+
+The model only suggests. `shared/refunds.py` decides from stored facts, and `apps/refund_agent/store.py` enforces it:
+
+- The customer comes from the token, never from the model. Someone else's order looks exactly like one that does not exist.
+- The amount is the order's price. The tools have no field for an amount, and unknown fields are refused.
+- Orders can be refunded for 30 days after delivery. Unwanted items must be unused and not on final sale. Above INR 10,000 for an order, or INR 20,000 for a customer in 30 days, a person decides.
+- The reason and whether an item was used are the customer's own claims, as the model understood them. They can make a refund possible, but never beyond the limits above.
+- Order notes go to the model marked as untrusted. The tests use a model that obeys a hostile note completely, and it still gets nothing.
+
+### Confirming
+
+Only `POST .../proposals/{id}/confirm`, sent with the customer's own token and the amount they saw, issues a refund. Writing "yes" in the chat does not. All rules are checked again at that moment. The offer lasts 30 minutes.
+
+The proposal's id is the idempotency key. `refunds` has a unique constraint on it and another on the order, and it refuses updates and deletes. Confirming again returns the first refund with `already_confirmed: true`. Every transaction about refunds locks the customer first, so two confirmations at once cannot pass the customer's limit together.
+
+### Conversations
+
+| Endpoint, all under `/api/refunds` | Purpose |
+|---|---|
+| `GET /orders` | The customer's orders |
+| `POST /conversations`, `GET /conversations/{id}` | Start one, or read its messages, open proposal and timeline |
+| `POST /conversations/{id}/messages` | Send `{"text": ...}`. Answers when the turn is done |
+| `POST .../proposals/{id}/confirm`, `/decline` | The customer's decision |
+
+- A turn has at most 6 model calls, 4 tool calls per reply and 120 seconds. At the call limit a person is asked. A conversation has at most 20 turns.
+- Only one turn runs at a time. It is saved as a whole, so the history never holds half a tool exchange. After a failure the customer can send the same message again.
+- Messages are redacted before they are stored or sent.
+- The timeline holds tool names, outcome codes, order numbers and gateway request ids. It holds no text or arguments. The conversation's id is the agent run id in the traces, so `GET /api/admin/traces?agent_run_id=` finds every call.
+- The agent's team has the cache switched off, and requests with tools bypass it anyway.
+- The prompt is `refund-agent` in the agent's own team. A new version can be promoted without a restart.
+
+`TOMATO_REFUND_MODEL` chooses a model, and `auto` follows the team's route. With fixture providers the stand-in goes through the tools by matching text. That tests the rules and the plumbing, not a model's judgement.
+
 ## Decisions
 
 | Decision | Reason | Cost |
@@ -489,6 +537,9 @@ The estimate is an upper bound: one token for each byte of input, and the longes
 | Prompts that write the user's message skip the cache | Two filled-in templates look alike even when their values differ | Repeated classifications are paid for each time |
 | PostgreSQL as the eval queue | The run and its results commit together, and nothing else has to be kept in step | Workers poll every 2 seconds |
 | A temporary team per run | The normal budget and key checks apply, and spending is easy to find | One more team row per run |
+| The agent's key is made before the platform starts | Compose and native runs need no manual step | The key is in `.env`, like the other local secrets |
+| Confirmation is an API call by the customer, not a tool | A model that is wrong or tricked cannot spend anything | One more click |
+| Conversation history in one JSON column | A turn is saved in one step | Rows grow, up to the turn limit |
 | One admin token | Enough until Phase 10 adds sessions | The audit trail cannot tell admins apart |
 | One route policy per team, stored on the team | The contract says "the team's current route policy" | A second named route would need a new table |
 | Readiness accepts a schema newer than the build | Old instances stay up during a rolling deploy | Migrations must be backward compatible |
@@ -496,6 +547,9 @@ The estimate is an upper bound: one token for each byte of input, and the longes
 
 ## Limitations today
 
+- A demo customer's token stands in for a shop's sign-in. Only an administrator can create one.
+- Requests for a person are only stored. Nobody is notified, and no screen lists them yet.
+- The refund agent has no streaming. A turn answers when it is complete.
 - An eval run's spending does not count against the owning team's monthly budget. It has its own budget instead.
 - A run that crosses midnight on the 1st of a month gets its budget again, because budgets are monthly.
 - An eval worker carries out one run at a time, with four cases at once. Start more workers for more runs.

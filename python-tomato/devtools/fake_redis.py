@@ -5,11 +5,17 @@ import argparse
 from fakeredis import TcpFakeServer
 
 
+class FakeRedisServer(TcpFakeServer):  # type: ignore[misc]
+    """The usual queue of 5 refuses connections in a burst, which looks like a Redis outage."""
+
+    request_queue_size = 128
+    daemon_threads = True
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, required=True)
-    server = TcpFakeServer(("127.0.0.1", parser.parse_args().port), server_type="redis")
-    server.daemon_threads = True
+    server = FakeRedisServer(("127.0.0.1", parser.parse_args().port), server_type="redis")
     server.serve_forever()
 
 

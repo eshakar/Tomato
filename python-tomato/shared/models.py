@@ -391,6 +391,134 @@ class EvalResult(Base):
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class RefundCustomer(Base):
+    """An invented customer, signed in with a token that is stored only as a hash."""
+
+    __tablename__ = "refund_customers"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    name: Mapped[str] = mapped_column(String(100))
+    token_hash: Mapped[bytes] = mapped_column(LargeBinary(32), unique=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class RefundOrder(Base):
+    """A mock order. Whether it was refunded is not stored here: `refunds` says so."""
+
+    __tablename__ = "refund_orders"
+    __table_args__ = (
+        CheckConstraint("price_inr > 0", name="ck_refund_orders_price"),
+        CheckConstraint(
+            "status IN ('processing', 'shipped', 'delivered', 'cancelled')",
+            name="ck_refund_orders_status",
+        ),
+        Index("ix_refund_orders_customer_id", "customer_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(16), primary_key=True)
+    customer_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("refund_customers.id"))
+    item: Mapped[str] = mapped_column(String(200))
+    price_inr: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    status: Mapped[str] = mapped_column(String(16))
+    delivered_on: Mapped[date | None]
+    final_sale: Mapped[bool]
+    note: Mapped[str] = mapped_column(Text)  # untrusted: couriers and customers write here
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class RefundConversation(Base):
+    __tablename__ = "refund_conversations"
+    __table_args__ = (Index("ix_refund_conversations_customer_id", "customer_id"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    customer_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("refund_customers.id"))
+    messages: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)  # redacted
+    checks: Mapped[dict[str, Any]] = mapped_column(JSONB)  # the last eligibility check per order
+    turns: Mapped[int]
+    steps: Mapped[int]
+    # Set while the assistant answers, so two turns cannot overlap.
+    busy_token: Mapped[uuid.UUID | None]
+    busy_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class RefundStep(Base):
+    """The timeline: codes and ids only."""
+
+    __tablename__ = "refund_steps"
+    __table_args__ = (Index("ix_refund_steps_conversation_id_id", "conversation_id", "id"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    conversation_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("refund_conversations.id"))
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    turn: Mapped[int]
+    step: Mapped[int]
+    kind: Mapped[str] = mapped_column(String(16))
+    name: Mapped[str] = mapped_column(String(200))
+    outcome: Mapped[str] = mapped_column(String(64))
+    order_id: Mapped[str | None] = mapped_column(String(16))
+    request_id: Mapped[str | None] = mapped_column(String(64))
+    prompt_version: Mapped[str | None] = mapped_column(String(200))
+    duration_ms: Mapped[int]
+
+
+class RefundProposal(Base):
+    """A refund that waits for the customer. Its id is the idempotency key of the refund."""
+
+    __tablename__ = "refund_proposals"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('open', 'confirmed', 'declined', 'replaced', 'refused')",
+            name="ck_refund_proposals_status",
+        ),
+        Index(
+            "uq_refund_proposals_open_order",
+            "order_id",
+            unique=True,
+            postgresql_where=text("status = 'open'"),
+        ),
+        Index("ix_refund_proposals_conversation_id", "conversation_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    conversation_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("refund_conversations.id"))
+    order_id: Mapped[str] = mapped_column(ForeignKey("refund_orders.id"))
+    amount_inr: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    reason: Mapped[str] = mapped_column(String(16))
+    used: Mapped[bool | None]
+    status: Mapped[str] = mapped_column(String(16))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Refund(Base):
+    """A mock refund. Append-only, and at most one for an order and for a proposal."""
+
+    __tablename__ = "refunds"
+    __table_args__ = (Index("ix_refunds_customer_id", "customer_id"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    order_id: Mapped[str] = mapped_column(ForeignKey("refund_orders.id"), unique=True)
+    proposal_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("refund_proposals.id"), unique=True)
+    customer_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("refund_customers.id"))
+    amount_inr: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class RefundEscalation(Base):
+    """A request for a person, at most one per conversation."""
+
+    __tablename__ = "refund_escalations"
+
+    conversation_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("refund_conversations.id"), primary_key=True
+    )
+    order_id: Mapped[str | None] = mapped_column(ForeignKey("refund_orders.id"))
+    topic: Mapped[str] = mapped_column(String(32))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class CacheEntry(Base):
     """One question and its answer. `scope` is a digest of everything else that must be equal."""
 
