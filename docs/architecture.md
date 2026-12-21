@@ -88,7 +88,7 @@ All under `/api/admin`, with `Authorization: Bearer <TOMATO_ADMIN_TOKEN>`.
 
 `POST /v1/chat/completions` checks the key, validates the body, picks a model, and calls that provider's adapter.
 
-**Choosing a model.** [catalog.json](../python-tomato/shared/catalog.json) lists models and what each can do. `TOMATO_CATALOG_PATH` replaces it, and must be set for both the gateway and the control API. A listed name is used if the team may use it and it can handle the request. Any other name, including `auto`, gets the first suitable model in catalogue order. Phase 03 replaces that order with the team's route strategy. The response's `model` is always the one that answered.
+**Choosing a model.** [catalog.json](../python-tomato/shared/catalog.json) lists models and what each can do. `TOMATO_CATALOG_PATH` replaces it, and must be set for both the gateway and the control API. A listed name is used if the team may use it and it can handle the request. Any other name, including `auto`, uses the team's route strategy. The response's `model` is always the one that answered.
 
 **Limits by model, from the providers' documentation on 21 December 2026:**
 
@@ -107,14 +107,50 @@ All under `/api/admin`, with `Authorization: Bearer <TOMATO_ADMIN_TOKEN>`.
 | What happened | Client sees |
 |---|---|
 | Provider refused the request | 400 `provider_rejected_request` |
-| Provider's own rate limit | 503 `provider_rate_limited` |
-| Too slow (60 s of silence or 300 s in total) | 504 `provider_timeout` |
-| Bad provider key or model | 502 `provider_misconfigured` |
-| Provider down, or connection or reply broken | 502 `provider_unavailable` |
+| Every usable model failed, is paused by its breaker, or is excluded by chaos | 503 `all_providers_unavailable`, with `Retry-After` when known |
+| 300 s passed in total | 504 `provider_timeout` |
+| Only bad provider keys or model names | 502 `provider_misconfigured` |
+| A stream broke after output began | An `error` event in the stream, such as `provider_unavailable` |
 
 Logs record the provider, kind of failure, status and short error code. They never include prompts, replies or the provider's error text.
 
+A single failure is normally invisible to the client, because another model answers. See below.
+
 **Fixture mode** replaces the network, not the adapters, and imitates each provider's quirks. Its text replies start with `[fixture:...]`, and every response carries `X-Tomato-Provider-Mode`.
+
+## Routing and outages
+
+**Filters first.** A model is left out if the team may not use it, or if it cannot handle the request's tools, reasoning effort or length. Length is estimated from the text, so a request near a limit can still be refused by the provider.
+
+**Then ranking by the team's strategy:**
+
+| Strategy | Ranks by | Then by |
+|---|---|---|
+| `cheapest` | Estimated rupees for this prompt plus 500 output tokens, or fewer if the request allows less | Quality, name |
+| `fastest` | Median time to first token over the last 10 minutes, in 25 ms steps | Cost, name |
+| `best_quality` | Versioned score in the catalogue | Cost, name |
+
+A known requested model goes first if it passes the filters. The rest stay as fallbacks.
+
+**What the numbers are.** Prices come from the providers' pages and carry start dates: Gemini 3.8 Flash doubles on 1 January 2027. Quality scores and starting speeds are operator settings, not measurements, because no published benchmark covering all four models was found. Measured speed takes over after five streams. Only streaming requests measure it.
+
+**When a call fails:**
+
+1. The next untried model is called at once, preferring another provider.
+2. When every model has failed, a retry waits about 0.25 s, then 0.5 s, 1 s and so on, with random variation. A provider's `Retry-After` is respected up to 5 s. If it asks for more, that model is not retried.
+3. It stops after 4 calls, or at the 300 s limit.
+
+Rate limits, server errors, timeouts, broken connections and malformed replies are handled this way. A bad key or unknown model moves on without a retry. A request the provider calls invalid is returned to the client at once.
+
+**No repeated output.** All of this happens before the first byte reaches the client. Once output has started, a failure ends the stream with an error event.
+
+**Circuit breaker.** Each model has one in Redis, shared by all gateways. Five transient failures in 30 seconds open it, and the model is skipped for 30 seconds. Then one request, holding a lease, tries it. Success closes the breaker and failure opens it again. A late result from an older request changes nothing. If Redis is slow or down, every model counts as healthy.
+
+**Chaos.** With `TOMATO_EVAL_ENABLED=true`, `X-Tomato-Chaos: fail-provider=<name>` excludes that provider from one request. It never touches the breaker. An unknown name gets a 400, so a typo cannot look like a passed test. With the flag off the header does nothing.
+
+**Seeing the decision.** `X-Tomato-Route` and `X-Tomato-Attempts` show the strategy and each attempt, for example `openai/gpt-6-luna=chaos, gemini/gemini-3.5-flash-lite=ok`. The gateway also logs one `route` line per request with every model's rank or reason for exclusion. Phase 07 will store it as a trace.
+
+Every limit above is a `TOMATO_` setting in [config.py](../python-tomato/shared/config.py).
 
 ## Decisions
 
@@ -132,6 +168,9 @@ Logs record the provider, kind of failure, status and short error code. They nev
 | Gemini through its OpenAI-compatible endpoint | One shared parser for both providers | Gemini-only features are out of reach |
 | Plain HTTP adapters, not the providers' SDKs | Full control of cancellation, retries and logging | We track API changes ourselves |
 | Plain ASGI code for response headers | Function middleware hides client disconnects from streams | None |
+| Fail over first, wait only when nothing is left | The client gets an answer sooner | A brief blip moves a request off its preferred model |
+| Breaker logic in Redis scripts, on Redis's clock | Counting and leasing are atomic across gateways | Tests need a Lua-capable fake |
+| Breakers fail open without Redis | An outage of a helper must not stop requests | No protection during that time |
 | One admin token | Enough until Phase 10 adds sessions | The audit trail cannot tell admins apart |
 | One route policy per team, stored on the team | The contract says "the team's current route policy" | A second named route would need a new table |
 | Readiness accepts a schema newer than the build | Old instances stay up during a rolling deploy | Migrations must be backward compatible |
@@ -139,7 +178,7 @@ Logs record the provider, kind of failure, status and short error code. They nev
 
 ## Limitations today
 
-- One provider failure fails the request until Phase 03 adds fallback.
+- A fallback after a timeout or broken reply may be billed twice by the providers. Phase 05 must account for each attempt.
 - In real mode nothing limits spending until Phase 05. The gateway logs a warning at startup.
 - Expired evaluator teams stop working but their rows stay. Phase 12 should document cleanup.
 - `X-Tomato-Service` response headers reveal which process answered. Smoke tests use this to prove routing.

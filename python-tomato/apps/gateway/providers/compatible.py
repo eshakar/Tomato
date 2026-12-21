@@ -130,8 +130,9 @@ def parse_finish(raw: Any, has_tool_calls: bool) -> str | None:
 class CompatibleProvider:
     name: ProviderName
 
-    def __init__(self, client: httpx.AsyncClient) -> None:
+    def __init__(self, client: httpx.AsyncClient, response_timeout: float = 150) -> None:
         self._client = client
+        self._response_timeout = httpx.Timeout(response_timeout, connect=5)
 
     async def close(self) -> None:
         await self._client.aclose()
@@ -142,7 +143,9 @@ class CompatibleProvider:
     async def complete(self, call: ProviderCall) -> Completion:
         body = self.prepare(call) | {"stream": False}
         try:
-            response = await self._client.post("chat/completions", json=body)
+            response = await self._client.post(
+                "chat/completions", json=body, timeout=self._response_timeout
+            )
         except httpx.HTTPError as error:
             raise self._transport_error(error) from None
         if response.status_code != 200:

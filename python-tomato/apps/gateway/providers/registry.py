@@ -38,5 +38,5 @@ def build_providers(settings: GatewaySettings) -> dict[ProviderName, Provider]:
                 limits=httpx.Limits(max_connections=200, max_keepalive_connections=50),
                 trust_env=False,
             )
-        providers[name] = adapter(client)
+        providers[name] = adapter(client, settings.provider_response_timeout_seconds)
     return providers

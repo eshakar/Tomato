@@ -17,10 +17,12 @@ import httpx
 import pytest
 from fastapi import FastAPI, Request
 from openai import APIError, OpenAI
+from redis.asyncio import Redis
 from starlette.responses import JSONResponse, Response, StreamingResponse
 
 from apps.gateway.app import authenticate, create_app
 from apps.gateway.directory import TeamContext
+from apps.gateway.health import ProviderHealth
 from shared.config import GatewaySettings
 from shared.teams import TeamConfig, TeamKind
 from tests.conftest import serve
@@ -30,18 +32,22 @@ Start = Callable[..., str]
 
 
 @pytest.fixture
-def start(monkeypatch: pytest.MonkeyPatch) -> Iterator[Start]:
+def start(monkeypatch: pytest.MonkeyPatch, redis_url: str) -> Iterator[Start]:
     servers = []
 
     def run(allowed: list[str] | None = None, **env: str) -> str:
         defaults = {
             "TOMATO_DATABASE_URL": "postgresql+asyncpg://nobody@127.0.0.1:1/none",
-            "TOMATO_REDIS_URL": "redis://127.0.0.1:1/0",
+            "TOMATO_REDIS_URL": redis_url,
             "TOMATO_PORT": "8000",
         }
         for name, value in (defaults | env).items():
             monkeypatch.setenv(name, value)
-        app = create_app(GatewaySettings())
+        settings = GatewaySettings()
+        app = create_app(settings)
+        # Its own keys, so one test's failures cannot open a breaker for another.
+        redis = Redis.from_url(redis_url, decode_responses=True)
+        app.state.health = ProviderHealth(redis, settings, prefix=f"test:{uuid.uuid4().hex}")
         team = TeamContext(
             team_id=uuid.uuid4(),
             team_name="t",
@@ -114,9 +120,11 @@ def real_mode(upstream: Upstream) -> dict[str, str]:
     }
 
 
-def post(url: str, **body: Any) -> httpx.Response:
+def post(url: str, *, chaos: Any = None, **body: Any) -> httpx.Response:
     body = {"model": "auto", "messages": HELLO} | body
-    return httpx.post(f"{url}/v1/chat/completions", json=body, timeout=20, trust_env=False)
+    headers = {"X-Tomato-Chaos": f"fail-provider={chaos}"} if chaos else {}
+    url = f"{url}/v1/chat/completions"
+    return httpx.post(url, json=body, headers=headers, timeout=20, trust_env=False)
 
 
 def content(text: str) -> dict[str, Any]:
@@ -227,8 +235,8 @@ def test_invalid_json_and_oversized_bodies(start: Start) -> None:
     [
         (400, 400, "provider_rejected_request"),
         (401, 502, "provider_misconfigured"),
-        (429, 503, "provider_rate_limited"),
-        (500, 502, "provider_unavailable"),
+        (429, 503, "all_providers_unavailable"),
+        (500, 503, "all_providers_unavailable"),
     ],
 )
 def test_failures_before_any_output_keep_their_status_and_hide_details(
@@ -322,3 +330,87 @@ def test_missing_usage_is_null_not_a_guess(start: Start, upstream: Upstream) -> 
     choice = {"message": {"content": "hi"}, "finish_reason": "stop"}
     upstream.reply = lambda: JSONResponse({"choices": [choice]})
     assert post(start(**real_mode(upstream))).json()["usage"] is None
+
+
+# Routing, end to end. tests/test_routing.py covers the details with a controlled clock.
+
+
+FINISH = {"choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]}
+
+
+@pytest.mark.parametrize("stream", [False, True])
+def test_chaos_falls_back_in_both_directions(start: Start, stream: bool) -> None:
+    url = start(TOMATO_EVAL_ENABLED="true")
+    for failed, model, answered in (
+        ("openai", "gpt-6-luna", "gemini"),
+        ("gemini", "gemini-3.8-flash", "openai"),
+    ):
+        reply = post(url, chaos=failed, model=model, stream=stream)
+        assert (reply.status_code, reply.headers["x-tomato-provider"]) == (200, answered)
+        first, second = reply.headers["x-tomato-attempts"].split(", ")
+        assert first == f"{failed}/{model}=chaos"
+        assert second.startswith(f"{answered}/") and second.endswith("=ok")
+    refused = post(url, chaos="azure")
+    assert (refused.status_code, refused.json()["error"]["code"]) == (400, "invalid_chaos_header")
+
+
+def test_chaos_has_no_effect_when_evaluation_is_off(start: Start) -> None:
+    url = start()
+    assert post(url, chaos="openai").headers["x-tomato-provider"] == "openai"
+    assert post(url, chaos="azure").status_code == 200
+
+
+def test_all_down_is_a_503_that_says_so(start: Start) -> None:
+    url = start(allowed=["gpt-6-luna"], TOMATO_EVAL_ENABLED="true")
+    reply = post(url, chaos="openai")
+    assert reply.status_code == 503
+    assert reply.json()["error"]["code"] == "all_providers_unavailable"
+    assert reply.headers["x-tomato-attempts"] == "openai/gpt-6-luna=chaos"
+
+
+@pytest.mark.parametrize("failure", ["empty stream", "error event", "status"])
+def test_a_stream_fails_over_before_output_without_repeating_any(
+    start: Start, upstream: Upstream, failure: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    replies: list[Callable[[], None]] = []
+
+    def broken() -> None:
+        if failure == "status":
+            upstream.reply = lambda: JSONResponse({}, 503)
+        elif failure == "error event":
+            upstream.stream({"error": {"code": "overloaded"}})
+        else:
+            upstream.stream({"choices": [{"index": 0, "delta": {"role": "assistant"}}]})
+
+    replies = [broken, lambda: upstream.stream(content("only once"), FINISH)]
+
+    def next_reply() -> Response:
+        replies.pop(0)()
+        made, upstream.reply = upstream.reply(), next_reply
+        return made
+
+    upstream.reply = next_reply
+    url = start(**real_mode(upstream))
+    with caplog.at_level(logging.INFO):
+        reply = post(url, stream=True)
+    assert [r["model"] for r in upstream.requests] == ["gpt-6-luna", "gemini-3.5-flash-lite"]
+    assert reply.text.count("only once") == 1 and reply.text.endswith("data: [DONE]\n\n")
+    chunks = [json.loads(e[6:]) for e in reply.text.strip().split("\n\n")[:-1]]
+    assert {chunk["model"] for chunk in chunks} == {"gemini-3.5-flash-lite"}
+    line = next(m for m in caplog.messages if m.startswith("route "))
+    record = json.loads(line.removeprefix("route "))
+    assert record["request_id"] == reply.headers["x-request-id"]
+    assert [a["outcome"] == "ok" for a in record["attempts"]] == [False, True]
+    assert "canary" not in line
+
+
+def test_streams_that_break_midway_open_the_breaker_but_are_never_replayed(
+    start: Start, upstream: Upstream
+) -> None:
+    upstream.stream(content("half"))
+    url = start(allowed=["gpt-6-luna"], **real_mode(upstream))
+    for _ in range(5):
+        assert "all_providers" not in post(url, stream=True).text
+    assert len(upstream.requests) == 5, "each broken stream was called once"
+    assert post(url, stream=True).status_code == 503
+    assert len(upstream.requests) == 5, "the open breaker prevented another call"

@@ -1,4 +1,4 @@
-"""Black-box checks of the Phase 01 contract. Uses only the public base URL."""
+"""Black-box checks of teams, keys, evaluator hooks, routing and chaos. Public base URL only."""
 
 import argparse
 import os
@@ -9,6 +9,7 @@ from typing import Any
 import httpx
 
 PROBE = "/v1/tomato/probe"
+CHAT = "/v1/chat/completions"
 failures = 0
 
 
@@ -120,6 +121,65 @@ def check_keys(client: httpx.Client, admin_token: str) -> None:
         admin.patch(team, json={"active": False}).raise_for_status()
 
 
+def chat(
+    client: httpx.Client, key: str, chaos: str | None = None, **body: Any
+) -> tuple[int, str, str]:
+    """Status, the provider that answered, and the attempts."""
+    headers = bearer(key) | ({"X-Tomato-Chaos": f"fail-provider={chaos}"} if chaos else {})
+    messages = [{"role": "user", "content": "Reply with OK"}]
+    reply = client.post(CHAT, headers=headers, json={"model": "auto", "messages": messages} | body)
+    seen = reply.headers
+    return reply.status_code, seen.get("x-tomato-provider", ""), seen.get("x-tomato-attempts", "")
+
+
+def check_routing(client: httpx.Client, admin_token: str, hooks: bool) -> None:
+    admin = httpx.Client(base_url=client.base_url, headers=bearer(admin_token), trust_env=False)
+    with admin:
+
+        def team(**config: Any) -> str:
+            body = {"name": "routing check", "config": config}
+            team_id = admin.post("/api/admin/teams", json=body).raise_for_status().json()["id"]
+            issued = admin.post(f"/api/admin/teams/{team_id}/keys").raise_for_status().json()
+            return str(issued["api_key"])
+
+        for strategy, first in (
+            ("cheapest", "openai/gpt-6-luna"),
+            ("best_quality", "openai/gpt-6.2-sol"),
+        ):
+            status, _, attempts = chat(client, team(route_strategy=strategy))
+            check(f"{strategy} picks {first}", (status, attempts) == (200, f"{first}=ok"), attempts)
+        status, _, attempts = chat(client, team(route_strategy="fastest"))
+        check(
+            "fastest answers at the first attempt", status == 200 and "," not in attempts, attempts
+        )
+        only_openai = team(allowed_models=["gpt-6-luna"])
+
+    if not hooks:
+        key = only_openai
+        for chaos in ("openai", "nonsense"):
+            seen = chat(client, key, chaos=chaos)
+            check(f"chaos {chaos} is ignored when off", seen[:2] == (200, "openai"), seen)
+        return
+
+    names = client.get("/api/eval/providers").json()["providers"]
+    models = {"openai": "gpt-6-luna", "gemini": "gemini-3.5-flash-lite"}
+    for name in names:
+        for stream in (False, True):
+            key = client.post("/api/eval/team").json()["api_key"]
+            status, provider, attempts = chat(
+                client, key, chaos=name, model=models[name], stream=stream
+            )
+            label = f"{name} down, stream={stream}: another provider answers"
+            passed = status == 200 and provider in set(names) - {name}
+            check(label, passed and attempts.startswith(f"{name}/{models[name]}=chaos, "), attempts)
+            after = chat(client, key, model=models[name])
+            check(f"{name} is used again without the header", after[:2] == (200, name), after)
+    seen = chat(client, only_openai, chaos="openai")
+    check("no provider left gives 503", seen[0] == 503, seen)
+    seen = chat(client, only_openai, chaos="nonsense")
+    check("an unknown chaos name gives 400", seen[0] == 400, seen)
+
+
 def wait(name: str, condition: Any, limit: float = 5) -> None:
     started = time.monotonic()
     while not (passed := condition()) and time.monotonic() - started < limit:
@@ -139,6 +199,10 @@ def main() -> int:
     with httpx.Client(base_url=args.base_url, timeout=15, trust_env=False) as client:
         (check_hooks_on if args.hooks == "on" else check_hooks_off)(client)
         check_keys(client, admin_token)
+        if client.get("/api/health").json()["provider_mode"] == "fixture":
+            check_routing(client, admin_token, args.hooks == "on")
+        else:
+            print("SKIP  routing and chaos: these would send paid requests in real mode")
     print(f"{failures} contract check(s) failed" if failures else "Contract checks passed")
     return 1 if failures else 0
 

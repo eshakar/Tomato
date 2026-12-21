@@ -29,7 +29,7 @@ dev = [
 ]
 # Docker-free local runtime: embedded PostgreSQL + pgvector, and a FAKE Redis server.
 native = [
-  "fakeredis==2.41.0",
+  "fakeredis[lua]==2.41.0",
   "pixeltable-pgserver==0.7.2",
 ]
 

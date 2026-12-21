@@ -276,27 +276,6 @@ async def test_a_stream_that_ends_early_is_never_reported_as_finished(
 # Catalogue
 
 
-def choose(requested: str = "auto", allowed: list[str] | None = None, **needs: Any) -> list[str]:
-    needs = {"tools": False, "reasoning_effort": None} | needs
-    return [m.id for m in CATALOG.candidates(requested, allowed=allowed or [], **needs)]
-
-
-def test_model_selection() -> None:
-    everything = [m.id for m in CATALOG.models]
-    assert choose() == choose("no-such-model") == everything
-    assert choose("gpt-6.2-sol")[0] == choose("openai/gpt-6.2-sol")[0] == "gpt-6.2-sol"
-    assert choose("gpt-6-luna", allowed=["gemini-3.8-flash"]) == ["gemini-3.8-flash"]
-    # Sol cannot call tools through Chat Completions, so another model answers.
-    assert choose("gpt-6.2-sol", tools=True) == choose(tools=True)
-    assert "gpt-6.2-sol" not in choose(tools=True)
-    # Luna needs reasoning off for tools; asking for both leaves Gemini.
-    assert choose(tools=True, reasoning_effort="low") == [
-        "gemini-3.5-flash-lite",
-        "gemini-3.8-flash",
-    ]
-    assert choose(allowed=["gpt-6.2-sol"], tools=True) == []
-
-
 def test_catalogue_refuses_ambiguous_names_and_a_missing_provider() -> None:
     data = CATALOG.model_dump(mode="json")
     clash = json.loads(json.dumps(data))

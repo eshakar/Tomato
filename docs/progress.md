@@ -3,7 +3,7 @@
 - [x] Phase 00: Repository and local runtime (native checks passed; Compose checks pending, see below)
 - [x] Phase 01: Control API, teams and test hooks (native checks passed; same Docker and CI checks pending)
 - [x] Phase 02: OpenAI contract and two providers (offline checks passed; live provider checks pending)
-- [ ] Phase 03: Routing and outage recovery
+- [x] Phase 03: Routing and outage recovery (offline checks passed; live provider checks pending)
 - [ ] Phase 04: Guardrails and safe output
 - [ ] Phase 05: RPM, token budgets and rupee accounting
 - [ ] Phase 06: Semantic cache
@@ -14,6 +14,33 @@
 - [ ] Phase 11: Contract audit and performance
 - [ ] Phase 12: Deployment and evaluator walkthrough
 - [ ] Phase 13: Optional extensions
+
+## Phase 03 evidence, 21 December 2026
+
+Same machine. Provider replies came from fixtures or scripted providers. **No live provider call has been made.**
+
+### Passed
+
+| Check | Result |
+|---|---|
+| `scripts\check.ps1 -Only python` | Lockfile, format, lint and strict types clean; 256 tests passed |
+| `scripts\check.ps1 -Only web` | Lint, types and production build clean |
+| `scripts\smoke.ps1` | 18 of 18, with hooks on and with hooks off |
+| `scripts\contract.ps1` | 45 of 45 with hooks on, 20 of 20 with hooks off, now including routing and chaos |
+| `scripts\sdk.ps1` | 18 of 18, fixture mode |
+
+`python-tomato/tests/test_routing.py` uses a controlled clock and scripted providers for each strategy, each failure class, both chaos directions, all-down 503, 20 simultaneous probes, recovery, reopening, lost probes, backoff, `Retry-After`, deadlines and loss of Redis. `test_chat.py` repeats the main cases over real connections and checks that text is never repeated.
+
+### Settings that are not measurements
+
+- Quality scores and starting speeds. See `assumptions` in `python-tomato/shared/catalog.json`.
+- The exchange rate, 92.213 rupees per dollar, is the 15 December reference rate as republished by [CEIC](https://www.ceicdata.com/en/india/foreign-exchange-rate-reserve-bank-of-india/foreign-exchange-rate-rbi-reference-rate-us-dollars). It does not change the ranking, because it applies to every model.
+
+### Pending
+
+- Live provider checks, as in Phase 02. Real outage behaviour, such as how each provider signals overload, is not yet observed.
+- CI on this phase, which runs the breaker tests on real Redis.
+- Real mode still has no spending limit until Phase 05, and fallbacks can add cost.
 
 ## Phase 02 evidence, 21 December 2026
 
@@ -41,7 +68,7 @@ Same machine. All provider replies came from fixtures or scripted test servers. 
 ### Pending
 
 - `scripts\sdk.ps1 -Live` for OpenAI and for Gemini. Needs both keys and costs money.
-- CI on this phase's code, including the backend tests on real Redis and streaming through the real Caddy.
+- ~~CI on this phase's code.~~ Passed on commit `5995bdc`: [run 50737777149](https://github.com/eshakar/Tomato/actions/runs/50737777149), including the backend tests on real Redis and the SDK checks through the real Caddy.
 
 ### Known risks
 

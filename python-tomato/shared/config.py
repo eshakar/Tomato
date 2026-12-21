@@ -85,6 +85,16 @@ class GatewaySettings(ServiceSettings):
     # One limit for the whole request, and one for silence: before the first byte or between two.
     request_deadline_seconds: float = Field(default=300, gt=0, le=3600)
     provider_idle_timeout_seconds: float = Field(default=60, gt=0, le=600)
+    # A non-streamed reply stays silent until it is complete, so it gets longer.
+    provider_response_timeout_seconds: float = Field(default=150, gt=0, le=3600)
+
+    provider_max_attempts: int = Field(default=4, ge=1, le=10)
+    retry_base_seconds: float = Field(default=0.25, gt=0, le=10)
+    retry_after_max_seconds: float = Field(default=5, ge=0, le=60)
+    breaker_failure_threshold: int = Field(default=5, ge=1, le=1000)
+    breaker_window_seconds: float = Field(default=30, gt=0, le=3600)
+    breaker_open_seconds: float = Field(default=30, gt=0, le=3600)
+    health_timeout_seconds: float = Field(default=0.25, gt=0, le=5)
     openai_base_url: str = "https://api.openai.com/v1/"
     gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai/"
 

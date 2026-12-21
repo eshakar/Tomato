@@ -16,6 +16,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from apps.gateway.completions import create_chat_completion
 from apps.gateway.directory import TeamContext, TeamDirectory
 from apps.gateway.errors import install_error_handlers, invalid_api_key, temporarily_unavailable
+from apps.gateway.health import ProviderHealth
 from apps.gateway.providers.registry import build_providers
 from shared.catalog import load_catalog
 from shared.config import GatewaySettings, ProviderMode
@@ -71,6 +72,7 @@ def create_app(settings: GatewaySettings) -> FastAPI:
             max_entries=settings.config_cache_max_entries,
             timeout_seconds=settings.dependency_timeout_seconds,
         )
+        app.state.health = ProviderHealth(deps.redis, settings)
         listener = asyncio.create_task(app.state.directory.listen())
         try:
             yield
@@ -87,7 +89,12 @@ def create_app(settings: GatewaySettings) -> FastAPI:
     @app.post("/v1/chat/completions", response_model=None)
     async def chat_completions(request: Request, team: AuthenticatedTeam) -> Response:
         return await create_chat_completion(
-            request, team, settings=settings, catalog=catalog, providers=providers
+            request,
+            team,
+            settings=settings,
+            catalog=catalog,
+            providers=providers,
+            health=request.app.state.health,
         )
 
     @app.get("/v1/tomato/probe")

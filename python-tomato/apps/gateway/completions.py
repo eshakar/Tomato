@@ -5,9 +5,10 @@ import json
 import logging
 import time
 import uuid
-from collections.abc import AsyncGenerator, Awaitable
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import aclosing
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from typing import Any
 
 from starlette.requests import Request
@@ -16,20 +17,23 @@ from starlette.types import Receive, Scope, Send
 
 from apps.gateway.chat_request import read_chat_request
 from apps.gateway.directory import TeamContext
+from apps.gateway.dispatch import Dispatcher
 from apps.gateway.errors import GatewayError
+from apps.gateway.health import Permit, ProviderHealth
 from apps.gateway.providers.types import (
     Completion,
     Delta,
     FailureKind,
     Provider,
-    ProviderCall,
     ProviderError,
     ToolCallDelta,
     Usage,
 )
+from apps.gateway.routing import parse_chaos, plan_route
 from shared.catalog import Catalog
 from shared.config import GatewaySettings
 from shared.providers import ProviderName
+from shared.teams import RouteStrategy
 
 log = logging.getLogger(__name__)
 CLIENT_CLOSED_REQUEST = 499
@@ -202,10 +206,6 @@ class EventStream(Response):
             await self._events.aclose()  # closes the upstream connection too
 
 
-async def _next(deltas: AsyncGenerator[Delta]) -> Delta | None:
-    return await anext(deltas, None)
-
-
 async def _events(
     reply: Reply,
     first: Delta,
@@ -214,6 +214,7 @@ async def _events(
     provider: ProviderName,
     include_usage: bool,
     deadline: float,
+    on_failure: Callable[[], Awaitable[None]],
 ) -> AsyncGenerator[str]:
     # With include_usage, OpenAI puts "usage": null on every chunk except the last.
     extra = {"usage": None} if include_usage else {}
@@ -241,30 +242,26 @@ async def _events(
                 if delta.usage and include_usage:
                     yield reply.chunk([], usage=_usage(delta.usage))
                 async with asyncio.timeout_at(deadline):
-                    delta = await _next(deltas)
+                    delta = await anext(deltas, None)
         except (ProviderError, TimeoutError) as error:
             failure = (
                 error
                 if isinstance(error, ProviderError)
                 else ProviderError(provider, FailureKind.TIMEOUT)
             )
-            _log_failure(failure, streaming=True)
+            log.warning(
+                "stream_failed provider=%s kind=%s code=%s",
+                failure.provider.value,
+                failure.kind.value,
+                failure.upstream_code,
+            )
+            if isinstance(error, ProviderError):  # our own deadline is not the provider's fault
+                await on_failure()
             # The 200 is already sent, so the stream itself reports the failure. There is no
             # finish_reason and no [DONE]: the answer must not look complete.
             yield _event({"error": to_gateway_error(failure).body()})
             return
     yield "data: [DONE]\n\n"
-
-
-def _log_failure(error: ProviderError, *, streaming: bool) -> None:
-    log.warning(
-        "provider_failed provider=%s kind=%s status=%s code=%s streaming=%s",
-        error.provider.value,
-        error.kind.value,
-        error.status,
-        error.upstream_code,
-        streaming,
-    )
 
 
 async def create_chat_completion(
@@ -274,64 +271,65 @@ async def create_chat_completion(
     settings: GatewaySettings,
     catalog: Catalog,
     providers: dict[ProviderName, Provider],
+    health: ProviderHealth,
 ) -> Response:
-    chat = await read_chat_request(request, settings.max_request_bytes)
-    candidates = catalog.candidates(
-        chat.model,
-        allowed=team.config.allowed_models,
-        tools=chat.uses_tools,
-        reasoning_effort=chat.reasoning_effort,
-    )
-    if not candidates:
-        raise GatewayError(
-            400,
-            "no_compatible_model",
-            "None of the models this team may use supports this combination of tools and "
-            "reasoning_effort.",
-        )
-    model = candidates[0]  # Phase 03 ranks and retries the rest
-    provider = providers[model.provider]
-    payload, dropped = chat.payload_for(model)
-    call = ProviderCall(model, payload)
-    reply = Reply(model.id)
-    headers = {
-        "X-Tomato-Provider": model.provider.value,
-        "X-Tomato-Provider-Mode": settings.provider_mode.value,
-    }
-    if dropped:
-        headers["X-Tomato-Dropped-Params"] = ",".join(dropped)
     deadline = asyncio.get_running_loop().time() + settings.request_deadline_seconds
-
+    chaos = parse_chaos(request.headers.get("x-tomato-chaos"), enabled=settings.eval_enabled)
+    chat = await read_chat_request(request, settings.max_request_bytes)
+    strategy = team.config.route_strategy
+    by_speed = strategy is RouteStrategy.FASTEST
+    route = plan_route(
+        catalog,
+        chat,
+        strategy=strategy,
+        allowed=team.config.allowed_models,
+        measured_ttft_ms=await health.first_token_ms(list(catalog.models)) if by_speed else {},
+        today=datetime.now(UTC).date(),
+        chaos=chaos,
+    )
+    mode = {"X-Tomato-Provider-Mode": settings.provider_mode.value}
+    dispatcher = Dispatcher(providers, health, settings)
     try:
-        if not chat.stream:
-            completion = await until_disconnect(request.receive, provider.complete(call), deadline)
-            return JSONResponse(_completion_body(reply, completion), headers=headers)
-
-        # Wait for real output before answering 200, so an early failure keeps its own status.
-        deltas = provider.stream(call)
-        try:
-            first = await until_disconnect(request.receive, _next(deltas), deadline)
-        except BaseException:
-            await deltas.aclose()
-            raise
-        if first is None:
-            raise ProviderError(model.provider, FailureKind.INVALID_RESPONSE)
-        events = _events(
-            reply,
-            first,
-            deltas,
-            provider=model.provider,
-            include_usage=chat.include_usage,
-            deadline=deadline,
+        answer = await until_disconnect(
+            request.receive, dispatcher.run(route, chat, deadline), deadline
         )
-        return EventStream(events, headers)
     except ClientDisconnectedError:
         log.info("client_disconnected streaming=%s", chat.stream)
         return Response(status_code=CLIENT_CLOSED_REQUEST)
-    except TimeoutError:
-        failure = ProviderError(model.provider, FailureKind.TIMEOUT)
-        _log_failure(failure, streaming=chat.stream)
-        raise to_gateway_error(failure) from None
-    except ProviderError as error:
-        _log_failure(error, streaming=chat.stream)
-        raise to_gateway_error(error) from None
+    except (TimeoutError, ProviderError, GatewayError) as error:
+        if isinstance(error, TimeoutError):
+            error = GatewayError(
+                504, "provider_timeout", "The model provider took too long.", type_="server_error"
+            )
+        elif isinstance(error, ProviderError):
+            error = to_gateway_error(error)
+        error.headers = (error.headers or {}) | route.headers() | mode
+        raise error from None
+    finally:
+        # Until Phase 07 stores traces, this line is the record of the decision.
+        record = {"request_id": request.state.request_id, **route.record()}
+        log.info("route %s", json.dumps(record))
+
+    model = answer.model
+    reply = Reply(model.id)
+    headers = {"X-Tomato-Provider": model.provider.value, **mode, **route.headers()}
+    if answer.dropped:
+        headers["X-Tomato-Dropped-Params"] = ",".join(answer.dropped)
+    if answer.completion:
+        return JSONResponse(_completion_body(reply, answer.completion), headers=headers)
+    if answer.first is None or answer.rest is None:
+        raise RuntimeError("a stream needs its first output")
+
+    async def failed_midway() -> None:
+        await health.failed(model, Permit(allowed=True))
+
+    events = _events(
+        reply,
+        answer.first,
+        answer.rest,
+        provider=model.provider,
+        include_usage=chat.include_usage,
+        deadline=deadline,
+        on_failure=failed_midway,
+    )
+    return EventStream(events, headers)

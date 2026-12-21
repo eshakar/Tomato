@@ -5,6 +5,7 @@ point at the field and never repeat its value.
 """
 
 import json
+from functools import cached_property
 from typing import Annotated, Any, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
@@ -213,6 +214,21 @@ class ChatRequest(Strict):
         called = any(isinstance(m, AssistantMessage) and m.tool_calls for m in self.messages)
         return bool(self.tools) or called
 
+    @property
+    def output_limit(self) -> int | None:
+        return self.max_completion_tokens or self.max_tokens
+
+    @cached_property
+    def estimated_input_tokens(self) -> int:
+        """Rough, for choosing a model and never for billing: about four letters per token in
+        English, and one or two characters in most other scripts."""
+        fields = {"messages", "tools", "response_format"}
+        text = json.dumps(
+            self.model_dump(mode="json", include=fields, exclude_none=True), ensure_ascii=False
+        )
+        ascii_count = len(text.encode("ascii", "ignore"))
+        return ascii_count // 4 + (len(text) - ascii_count) * 2 // 3 + 1
+
     def payload_for(self, model: ModelSpec) -> tuple[dict[str, Any], list[str]]:
         """The provider body, plus the names of optional hints this model does not accept."""
         payload = self.model_dump(
@@ -224,7 +240,7 @@ class ChatRequest(Strict):
         if not self.tools:
             for name in ("tools", "tool_choice", "parallel_tool_calls"):
                 payload.pop(name, None)
-        if limit := self.max_completion_tokens or self.max_tokens:
+        if limit := self.output_limit:
             payload["max_completion_tokens"] = min(limit, model.max_output_tokens)
         dropped = sorted(model.unsupported_params & payload.keys())
         for name in dropped:

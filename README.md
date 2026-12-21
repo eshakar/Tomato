@@ -2,7 +2,7 @@
 
 An OpenAI-compatible gateway with routing, guardrails, rupee budgets, traces and evals, plus a refund agent built on it.
 
-**Status: Phase 02 of 12.** Chat completions work through OpenAI and Gemini adapters, with streaming and tools. They are tested offline, not yet against the live providers. Limits are stored but not enforced yet. See [docs/progress.md](docs/progress.md).
+**Status: Phase 03 of 12.** Chat completions work through OpenAI and Gemini adapters, with streaming, tools, routing by cost, speed or quality, and automatic fallback. They are tested offline, not yet against the live providers. Limits are stored but not enforced yet. See [docs/progress.md](docs/progress.md).
 
 ## Quickstart on Windows
 
