@@ -3,7 +3,9 @@
 import hashlib
 import hmac
 import uuid
-from datetime import datetime, timedelta
+from collections.abc import Callable
+from datetime import date, datetime, timedelta
+from decimal import Decimal
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
@@ -12,9 +14,10 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy import select
 
 from apps.control import teams
+from shared.billing import Ledger
 from shared.catalog import Catalog
 from shared.dependencies import Dependencies
-from shared.models import ApiKey, AuditEntry, Team
+from shared.models import ApiKey, AuditEntry, Team, UsageEntry
 from shared.service import get_dependencies
 from shared.teams import TeamConfig, TeamConfigPatch, TeamKind
 
@@ -97,6 +100,44 @@ class AuditView(FromRow):
     detail: dict[str, Any]
 
 
+class UsageView(BaseModel):
+    """This month. `reserved` is held for calls in progress, or whose usage is not known yet."""
+
+    period: date
+    resets_at: datetime
+    budget_inr: Decimal
+    spent_inr: Decimal
+    reserved_inr: Decimal
+    remaining_inr: Decimal
+    token_cap: int | None
+    spent_tokens: int
+    reserved_tokens: int
+
+
+class LedgerView(FromRow):
+    id: int
+    at: datetime
+    entry: str
+    attempt_id: uuid.UUID
+    key_id: uuid.UUID
+    request_id: str
+    attempt: int
+    provider: str
+    model: str
+    provider_mode: str
+    period: date
+    hold_inr: Decimal
+    hold_tokens: int
+    spend_inr: Decimal
+    spend_tokens: int
+    input_tokens: int | None
+    cached_input_tokens: int | None
+    cache_write_tokens: int | None
+    output_tokens: int | None
+    reasoning_tokens: int | None
+    reason: str | None
+
+
 def _digest(value: str) -> bytes:
     return hashlib.sha256(value.encode()).digest()
 
@@ -110,7 +151,9 @@ def _canonical_models(catalog: Catalog, names: list[str]) -> list[str]:
     return list(dict.fromkeys(model.id for model in models if model))
 
 
-def create_admin_router(admin_token: str, catalog: Catalog) -> APIRouter:
+def create_admin_router(
+    admin_token: str, catalog: Catalog, ledger_for: Callable[[Dependencies], Ledger]
+) -> APIRouter:
     expected = _digest(admin_token)
     bearer = HTTPBearer(auto_error=False)
 
@@ -208,6 +251,34 @@ def create_admin_router(admin_token: str, catalog: Catalog) -> APIRouter:
         async with deps.sessions.begin() as session:
             key = await teams.revoke_key(session, team_id, key_id, actor=ACTOR)
             return KeyView.model_validate(key)
+
+    @router.get("/teams/{team_id}/usage")
+    async def get_usage(team_id: uuid.UUID, deps: Deps) -> UsageView:
+        async with deps.sessions() as session:
+            team = await teams.get_team(session, team_id)
+        ledger = ledger_for(deps)
+        period, seen = ledger.period(), await ledger.totals(team_id)
+        left = team.monthly_budget_inr - seen.spent_inr - seen.reserved_inr
+        return UsageView(
+            period=period.start,
+            resets_at=period.resets_at,
+            budget_inr=team.monthly_budget_inr,
+            remaining_inr=max(left, Decimal(0)),
+            token_cap=team.monthly_token_cap,
+            **vars(seen),
+        )
+
+    @router.get("/teams/{team_id}/ledger")
+    async def list_ledger(
+        team_id: uuid.UUID, deps: Deps, before_id: int | None = None, limit: Limit = 50
+    ) -> list[LedgerView]:
+        query = select(UsageEntry).where(UsageEntry.team_id == team_id)
+        if before_id is not None:
+            query = query.where(UsageEntry.id < before_id)
+        async with deps.sessions() as session:
+            await teams.get_team(session, team_id)
+            rows = await session.scalars(query.order_by(UsageEntry.id.desc()).limit(limit))
+            return [LedgerView.model_validate(row) for row in rows]
 
     @router.get("/audit")
     async def list_audit(

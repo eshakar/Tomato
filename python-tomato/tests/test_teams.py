@@ -230,6 +230,8 @@ async def test_every_admin_route_needs_the_token(platform: Platform, token: str 
         ("POST", f"{team}/keys"),
         ("POST", f"{key}/rotate"),
         ("DELETE", key),
+        ("GET", f"{team}/usage"),
+        ("GET", f"{team}/ledger"),
         ("GET", "/api/admin/audit"),
     ):
         reply = await platform.public.request(method, path, headers=headers)
@@ -473,3 +475,23 @@ async def test_chat_needs_a_valid_key_and_uses_the_teams_models(platform: Platfo
     assert (await platform.gateway.post(path, json=body)).status_code == 401
     reply = await platform.gateway.post(path, json=body, headers=bearer(issued["api_key"]))
     assert (reply.status_code, reply.json()["model"]) == (200, "gemini-3.8-flash")
+
+
+async def test_admins_can_see_spending_and_the_ledger(platform: Platform) -> None:
+    url, issued = await platform.team(monthly_budget_inr=5, monthly_token_cap=None)
+    other, _ = await platform.team()
+    body = {"messages": [{"role": "user", "content": "hi"}]}
+    headers = bearer(issued["api_key"])
+    reply = await platform.gateway.post("/v1/chat/completions", json=body, headers=headers)
+    assert reply.status_code == 200
+    usage = (await platform.admin.get(f"{url}/usage")).json()
+    assert usage["spent_tokens"] == reply.json()["usage"]["total_tokens"]
+    assert float(usage["spent_inr"]) > 0 == float(usage["reserved_inr"])
+    assert float(usage["remaining_inr"]) == pytest.approx(5 - float(usage["spent_inr"]))
+    assert (usage["token_cap"], usage["period"][-2:]) == (None, "01")
+    rows = (await platform.admin.get(f"{url}/ledger")).json()
+    assert [row["entry"] for row in rows] == ["settled", "reserved"], "newest first"
+    assert rows[0]["request_id"] == reply.headers["x-request-id"]
+    older = (await platform.admin.get(f"{url}/ledger?before_id={rows[0]['id']}")).json()
+    assert older == rows[1:]
+    assert (await platform.admin.get(f"{other}/ledger")).json() == []

@@ -1,4 +1,5 @@
 import asyncio
+import json
 import os
 import socket
 import subprocess
@@ -6,17 +7,23 @@ import sys
 import threading
 import time
 import uuid
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Callable, Iterator
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from decimal import Decimal
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
+from zoneinfo import ZoneInfo
 
 import asyncpg
 import pytest
 import uvicorn
 from fakeredis import TcpFakeServer
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from starlette.responses import JSONResponse, Response, StreamingResponse
 
 from devtools.embedded_postgres import embedded_postgres
+from shared.billing import Limit, OverLimitError, Period, Reservation, TokenUsage
 
 BACKEND = Path(__file__).resolve().parent.parent
 
@@ -122,3 +129,92 @@ def redis_url(worker_id: str) -> Iterator[str]:
     threading.Thread(target=server.serve_forever, daemon=True).start()
     yield f"redis://127.0.0.1:{server.server_address[1]}/0"
     server.shutdown()
+
+
+@dataclass
+class Upstream:
+    """A scripted provider that records what it received and whether we hung up on it."""
+
+    url: str = ""
+    requests: list[dict[str, Any]] = field(default_factory=list)
+    reply: Callable[[], Response] = lambda: JSONResponse({}, 500)
+    disconnected: threading.Event = field(default_factory=threading.Event)
+    gate: threading.Event | None = None  # replies wait for this, if set
+
+    def stream(self, *events: Any, then_hang: bool = False) -> None:
+        async def body() -> AsyncIterator[str]:
+            try:
+                for event in events:
+                    yield event if isinstance(event, str) else f"data: {json.dumps(event)}\n\n"
+                if then_hang:
+                    await asyncio.sleep(30)
+            except asyncio.CancelledError:
+                self.disconnected.set()
+                raise
+
+        self.reply = lambda: StreamingResponse(body(), media_type="text/event-stream")
+
+
+@pytest.fixture
+def upstream() -> Iterator[Upstream]:
+    app = FastAPI()
+    state = Upstream()
+
+    @app.post("/chat/completions", response_model=None)
+    async def completions(request: Request) -> Response:
+        state.requests.append(await request.json())
+        if state.requests[-1].get("stop") == "hang":
+            while not await request.is_disconnected():  # noqa: ASYNC110
+                await asyncio.sleep(0.02)
+            state.disconnected.set()
+        if state.gate:
+            await asyncio.to_thread(state.gate.wait, 20)
+        return state.reply()
+
+    server, state.url = serve(app)
+    yield state
+    server.should_exit = True
+
+
+def real_mode(upstream: Upstream) -> dict[str, str]:
+    return {
+        "TOMATO_PROVIDER_MODE": "real",
+        "TOMATO_OPENAI_BASE_URL": upstream.url,
+        "TOMATO_GEMINI_BASE_URL": upstream.url,
+        "OPENAI_API_KEY": "canary-openai-key",
+        "GEMINI_API_KEY": "canary-gemini-key",
+    }
+
+
+@dataclass
+class FreeLedger:
+    """Records attempts without a database, and refuses only the models it is told to."""
+
+    refuse: set[str] = field(default_factory=set)
+    events: list[tuple[str, str]] = field(default_factory=list)
+    models: dict[uuid.UUID, str] = field(default_factory=dict)
+    clock: Callable[[], datetime] = lambda: datetime.now(UTC)
+
+    def period(self) -> Period:
+        return Period.at(self.clock(), ZoneInfo("UTC"))
+
+    async def reserve(self, wanted: Reservation) -> None:
+        if wanted.model in self.refuse:
+            raise OverLimitError(Limit.BUDGET, cap=Decimal(5), left=Decimal(1), needed=Decimal(2))
+        self.models[wanted.id] = wanted.model
+        self.events.append((wanted.model, "reserved"))
+
+    async def settle(self, attempt_id: uuid.UUID, usage: TokenUsage) -> Decimal | None:
+        self.events.append((self.models[attempt_id], "settled"))
+        return Decimal(1)
+
+    async def release(self, attempt_id: uuid.UUID, reason: str) -> bool:
+        self.events.append((self.models[attempt_id], "released"))
+        return True
+
+    async def mark_pending(self, attempt_id: uuid.UUID, reason: str) -> bool:
+        self.events.append((self.models[attempt_id], "pending"))
+        return True
+
+    async def reconcile(self) -> dict[str, int]:
+        return {}

@@ -31,6 +31,7 @@ class ProviderError(Exception):
         status: int | None = None,
         upstream_code: str | None = None,
         retry_after: float | None = None,
+        unsent: bool = False,
     ) -> None:
         super().__init__(f"{provider.value}: {kind.value}")
         self.provider = provider
@@ -38,6 +39,13 @@ class ProviderError(Exception):
         self.status = status
         self.upstream_code = upstream_code
         self.retry_after = retry_after
+        self.unsent = unsent
+
+    @property
+    def may_be_billed(self) -> bool:
+        """An error status means no generation was billed. Google documents that, and we assume
+        the same for OpenAI. A lost connection or a timeout says nothing either way."""
+        return not self.unsent and self.status in (None, 200)
 
 
 @dataclass(frozen=True)
@@ -51,7 +59,8 @@ class ProviderCall:
 class Usage:
     prompt_tokens: int
     completion_tokens: int  # includes reasoning, because providers bill it as output
-    cached_tokens: int = 0
+    cached_tokens: int = 0  # part of prompt_tokens, as is the next one
+    cache_write_tokens: int = 0
     reasoning_tokens: int = 0
 
 

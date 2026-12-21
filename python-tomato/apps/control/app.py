@@ -9,6 +9,7 @@ from starlette.responses import JSONResponse
 from apps.control.admin import create_admin_router
 from apps.control.evaluator import create_evaluator_router
 from apps.control.teams import ConflictError, NotFoundError
+from shared.billing import Ledger
 from shared.capabilities import NOT_IMPLEMENTED
 from shared.catalog import load_catalog
 from shared.config import ControlSettings
@@ -36,7 +37,15 @@ def create_app(settings: ControlSettings) -> FastAPI:
     app = create_service(ServiceName.CONTROL, settings)
     app.include_router(
         create_admin_router(
-            settings.admin_token.get_secret_value(), load_catalog(settings.catalog_path)
+            settings.admin_token.get_secret_value(),
+            load_catalog(settings.catalog_path),
+            lambda deps: Ledger(
+                deps.engine,
+                mode=settings.provider_mode,
+                zone=settings.billing_timezone,
+                evaluator_budget_inr=settings.eval_monthly_budget_inr,
+                pending_seconds=0,  # the gateway reconciles; this service only reads
+            ),
         )
     )
     if settings.eval_enabled:

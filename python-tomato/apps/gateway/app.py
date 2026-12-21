@@ -2,7 +2,6 @@
 
 import asyncio
 import contextlib
-import logging
 import uuid
 from collections.abc import AsyncIterator
 from datetime import datetime
@@ -15,17 +14,24 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from apps.gateway.completions import create_chat_completion
 from apps.gateway.directory import TeamContext, TeamDirectory
-from apps.gateway.errors import install_error_handlers, invalid_api_key, temporarily_unavailable
+from apps.gateway.errors import (
+    GatewayError,
+    install_error_handlers,
+    invalid_api_key,
+    temporarily_unavailable,
+)
 from apps.gateway.health import ProviderHealth
+from apps.gateway.metering import Billing
 from apps.gateway.providers.registry import build_providers
+from apps.gateway.ratelimit import RateLimiter
+from shared.billing import Ledger
 from shared.catalog import load_catalog
-from shared.config import GatewaySettings, ProviderMode
+from shared.config import GatewaySettings
 from shared.contracts import ServiceName
 from shared.dependencies import Dependencies
 from shared.service import create_service
 from shared.teams import TeamConfig
 
-log = logging.getLogger(__name__)
 _bearer = HTTPBearer(auto_error=False)
 
 
@@ -61,8 +67,6 @@ class ProbeResponse(BaseModel):
 def create_app(settings: GatewaySettings) -> FastAPI:
     catalog = load_catalog(settings.catalog_path)
     providers = build_providers(settings)
-    if settings.provider_mode is ProviderMode.REAL:
-        log.warning("real_provider_mode budgets and rate limits are not enforced until Phase 05")
 
     @contextlib.asynccontextmanager
     async def directory(app: FastAPI, deps: Dependencies) -> AsyncIterator[None]:
@@ -73,13 +77,26 @@ def create_app(settings: GatewaySettings) -> FastAPI:
             timeout_seconds=settings.dependency_timeout_seconds,
         )
         app.state.health = ProviderHealth(deps.redis, settings)
-        listener = asyncio.create_task(app.state.directory.listen())
+        app.state.limiter = RateLimiter(deps.redis, settings)
+        ledger = Ledger(
+            deps.engine,
+            mode=settings.provider_mode,
+            zone=settings.billing_timezone,
+            evaluator_budget_inr=settings.eval_monthly_budget_inr,
+            pending_seconds=settings.billing_pending_seconds,
+        )
+        app.state.billing = billing = Billing(ledger, catalog, settings)
+        background = [
+            asyncio.create_task(app.state.directory.listen()),
+            asyncio.create_task(billing.reconcile_forever()),
+        ]
         try:
             yield
         finally:
-            listener.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await listener
+            for task in background:
+                task.cancel()
+            await asyncio.gather(*background, return_exceptions=True)
+            await billing.drain()
             for provider in providers.values():
                 await provider.close()
 
@@ -88,14 +105,25 @@ def create_app(settings: GatewaySettings) -> FastAPI:
 
     @app.post("/v1/chat/completions", response_model=None)
     async def chat_completions(request: Request, team: AuthenticatedTeam) -> Response:
-        return await create_chat_completion(
-            request,
-            team,
-            settings=settings,
-            catalog=catalog,
-            providers=providers,
-            health=request.app.state.health,
-        )
+        # First, so that every request with a valid key counts once, even one refused later.
+        turn = await request.app.state.limiter.take(team.key_id, team.config.rpm)
+        if not turn.allowed:
+            raise turn.refusal()
+        try:
+            response = await create_chat_completion(
+                request,
+                team,
+                settings=settings,
+                catalog=catalog,
+                providers=providers,
+                health=request.app.state.health,
+                billing=request.app.state.billing,
+            )
+        except GatewayError as error:
+            error.headers = turn.headers() | (error.headers or {})
+            raise
+        response.headers.update(turn.headers())
+        return response
 
     @app.get("/v1/tomato/probe")
     async def probe(team: AuthenticatedTeam, response: Response) -> ProbeResponse:

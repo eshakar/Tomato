@@ -1,31 +1,30 @@
 """POST /v1/chat/completions over real HTTP, with fixture and scripted upstreams.
 
-Authentication is replaced here to keep these tests off the database. The public SDK check and
-tests/test_teams.py cover the real key check.
+Authentication and the ledger are replaced here to keep these tests off the database.
+tests/test_metering.py and tests/test_teams.py cover the real ones.
 """
 
-import asyncio
 import json
 import logging
-import threading
 import uuid
-from collections.abc import AsyncIterator, Callable, Iterator
-from dataclasses import dataclass, field
+from collections.abc import Callable, Iterator
 from typing import Any
 
 import httpx
 import pytest
-from fastapi import FastAPI, Request
 from openai import APIError, OpenAI
 from redis.asyncio import Redis
-from starlette.responses import JSONResponse, Response, StreamingResponse
+from starlette.responses import JSONResponse, Response
 
 from apps.gateway.app import authenticate, create_app
 from apps.gateway.directory import TeamContext
 from apps.gateway.health import ProviderHealth
+from apps.gateway.metering import Billing
+from apps.gateway.ratelimit import RateLimiter
+from shared.catalog import load_catalog
 from shared.config import GatewaySettings
 from shared.teams import TeamConfig, TeamKind
-from tests.conftest import serve
+from tests.conftest import FreeLedger, Upstream, real_mode, serve
 
 HELLO: Any = [{"role": "user", "content": "canary-prompt hello"}]
 Start = Callable[..., str]
@@ -47,7 +46,10 @@ def start(monkeypatch: pytest.MonkeyPatch, redis_url: str) -> Iterator[Start]:
         app = create_app(settings)
         # Its own keys, so one test's failures cannot open a breaker for another.
         redis = Redis.from_url(redis_url, decode_responses=True)
-        app.state.health = ProviderHealth(redis, settings, prefix=f"test:{uuid.uuid4().hex}")
+        prefix = f"test:{uuid.uuid4().hex}"
+        app.state.health = ProviderHealth(redis, settings, prefix=prefix)
+        app.state.limiter = RateLimiter(redis, settings, prefix=prefix)
+        app.state.billing = Billing(FreeLedger(), load_catalog(), settings)
         team = TeamContext(
             team_id=uuid.uuid4(),
             team_name="t",
@@ -55,7 +57,7 @@ def start(monkeypatch: pytest.MonkeyPatch, redis_url: str) -> Iterator[Start]:
             key_id=uuid.uuid4(),
             key_prefix="tmt_test",
             config_version=1,
-            config=TeamConfig(allowed_models=allowed or [], blocked_topics=list(blocked)),
+            config=TeamConfig(rpm=1000, allowed_models=allowed or [], blocked_topics=list(blocked)),
             valid_until=None,
         )
         app.dependency_overrides[authenticate] = lambda: team
@@ -66,58 +68,6 @@ def start(monkeypatch: pytest.MonkeyPatch, redis_url: str) -> Iterator[Start]:
     yield run
     for server in servers:
         server.should_exit = True
-
-
-@dataclass
-class Upstream:
-    """A scripted provider that records what it received and whether we hung up on it."""
-
-    url: str = ""
-    requests: list[dict[str, Any]] = field(default_factory=list)
-    reply: Callable[[], Response] = lambda: JSONResponse({}, 500)
-    disconnected: threading.Event = field(default_factory=threading.Event)
-
-    def stream(self, *events: Any, then_hang: bool = False) -> None:
-        async def body() -> AsyncIterator[str]:
-            try:
-                for event in events:
-                    yield event if isinstance(event, str) else f"data: {json.dumps(event)}\n\n"
-                if then_hang:
-                    await asyncio.sleep(30)
-            except asyncio.CancelledError:
-                self.disconnected.set()
-                raise
-
-        self.reply = lambda: StreamingResponse(body(), media_type="text/event-stream")
-
-
-@pytest.fixture
-def upstream() -> Iterator[Upstream]:
-    app = FastAPI()
-    state = Upstream()
-
-    @app.post("/chat/completions", response_model=None)
-    async def completions(request: Request) -> Response:
-        state.requests.append(await request.json())
-        if state.requests[-1].get("stop") == "hang":
-            while not await request.is_disconnected():  # noqa: ASYNC110
-                await asyncio.sleep(0.02)
-            state.disconnected.set()
-        return state.reply()
-
-    server, state.url = serve(app)
-    yield state
-    server.should_exit = True
-
-
-def real_mode(upstream: Upstream) -> dict[str, str]:
-    return {
-        "TOMATO_PROVIDER_MODE": "real",
-        "TOMATO_OPENAI_BASE_URL": upstream.url,
-        "TOMATO_GEMINI_BASE_URL": upstream.url,
-        "OPENAI_API_KEY": "canary-openai-key",
-        "GEMINI_API_KEY": "canary-gemini-key",
-    }
 
 
 def post(url: str, *, chaos: Any = None, **body: Any) -> httpx.Response:

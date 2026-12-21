@@ -2,7 +2,7 @@
 
 An OpenAI-compatible gateway with routing, guardrails, rupee budgets, traces and evals, plus a refund agent built on it.
 
-**Status: Phase 04 of 12.** Chat completions work through OpenAI and Gemini adapters, with streaming, tools, routing by cost, speed or quality, and automatic fallback. Personal details are redacted, blocked topics refused, and JSON schema replies checked. All of this is tested offline, not yet against the live providers. Limits are stored but not enforced yet. See [docs/progress.md](docs/progress.md).
+**Status: Phase 05 of 12.** Chat completions work through OpenAI and Gemini adapters, with streaming, tools, routing by cost, speed or quality, and automatic fallback. Personal details are redacted, blocked topics refused, and JSON schema replies checked. All of this is tested offline, not yet against the live providers. Requests a minute, monthly tokens and monthly rupees are limited, and every provider call is recorded in a ledger. See [docs/progress.md](docs/progress.md).
 
 ## Quickstart on Windows
 
@@ -82,7 +82,7 @@ This runs lockfile, format, lint, type and test checks for Python, then lint, ty
 
 ## Use real providers
 
-This costs money, and nothing limits spending until Phase 05. Create `.env` with `scripts\init-env.ps1`, set `TOMATO_PROVIDER_MODE=real`, and add both keys. Restart, then run each provider's check. Each sends about 12 small requests.
+This costs money. Each team can spend up to its monthly budget, INR 500 by default, and evaluator teams share INR 1,000. Budgets rely on the prices in the catalogue, so also set a spending limit with each provider. Create `.env` with `scripts\init-env.ps1`, set `TOMATO_PROVIDER_MODE=real`, and add both keys. Restart, then run each provider's check. Each sends about 12 small requests.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\sdk.ps1 -Live -Provider openai

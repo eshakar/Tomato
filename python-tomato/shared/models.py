@@ -1,7 +1,7 @@
 """Database tables. tests/test_migrations.py fails if these drift from the migrations."""
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -16,7 +16,9 @@ from sqlalchemy import (
     Numeric,
     String,
     Text,
+    UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -86,3 +88,94 @@ class AuditEntry(Base):
     # No foreign key: history must outlive whatever it describes.
     team_id: Mapped[uuid.UUID | None]
     detail: Mapped[dict[str, Any]] = mapped_column(JSONB)
+
+
+MONEY = Numeric(24, 12)
+
+
+class SpendAccount(Base):
+    """Running totals for one team, or for all evaluator teams together, in one month."""
+
+    __tablename__ = "spend_accounts"
+    __table_args__ = (
+        CheckConstraint(
+            "reserved_inr >= 0 AND reserved_tokens >= 0 AND spent_inr >= 0 AND spent_tokens >= 0",
+            name="ck_spend_accounts_not_negative",
+        ),
+    )
+
+    account_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    provider_mode: Mapped[str] = mapped_column(String(16), primary_key=True)
+    period: Mapped[date] = mapped_column(primary_key=True)
+    reserved_inr: Mapped[Decimal] = mapped_column(MONEY)
+    reserved_tokens: Mapped[int] = mapped_column(BigInteger)
+    spent_inr: Mapped[Decimal] = mapped_column(MONEY)
+    spent_tokens: Mapped[int] = mapped_column(BigInteger)
+
+
+class AttemptFacts:
+    """No foreign keys: spending history must outlive the team and key."""
+
+    team_id: Mapped[uuid.UUID]
+    key_id: Mapped[uuid.UUID]
+    request_id: Mapped[str] = mapped_column(String(64))
+    attempt: Mapped[int]  # 1 for a request's first provider call, then 2, 3...
+    provider: Mapped[str] = mapped_column(String(32))
+    model: Mapped[str] = mapped_column(String(200))
+    provider_mode: Mapped[str] = mapped_column(String(16))
+    period: Mapped[date]
+
+
+class UsageAttempt(AttemptFacts, Base):
+    """The current state of one provider call. shared/billing.py explains the states."""
+
+    __tablename__ = "usage_attempts"
+    __table_args__ = (
+        CheckConstraint(
+            "state IN ('reserved', 'pending', 'settled', 'released', 'estimated')",
+            name="ck_usage_attempts_state",
+        ),
+        Index(
+            "ix_usage_attempts_open",
+            "review_at",
+            postgresql_where=text("state IN ('reserved', 'pending')"),
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    state: Mapped[str] = mapped_column(String(16))
+    pooled: Mapped[bool]  # also counted against the evaluator teams' shared budget
+    reserved_inr: Mapped[Decimal] = mapped_column(MONEY)
+    reserved_tokens: Mapped[int] = mapped_column(BigInteger)
+    rates: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    review_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class UsageEntry(AttemptFacts, Base):
+    """Append-only: a database trigger refuses updates and deletes.
+
+    Adding up hold_* gives what is reserved now, and adding up spend_* gives what was charged.
+    """
+
+    __tablename__ = "usage_ledger"
+    __table_args__ = (
+        UniqueConstraint("attempt_id", "entry", name="uq_usage_ledger_attempt_entry"),
+        Index("ix_usage_ledger_team_id_id", "team_id", "id"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    entry: Mapped[str] = mapped_column(String(16))
+    attempt_id: Mapped[uuid.UUID]
+    hold_inr: Mapped[Decimal] = mapped_column(MONEY)
+    hold_tokens: Mapped[int] = mapped_column(BigInteger)
+    spend_inr: Mapped[Decimal] = mapped_column(MONEY)
+    spend_tokens: Mapped[int] = mapped_column(BigInteger)
+    # Exactly what the provider reported. Empty when it reported nothing.
+    input_tokens: Mapped[int | None] = mapped_column(BigInteger)
+    cached_input_tokens: Mapped[int | None] = mapped_column(BigInteger)
+    cache_write_tokens: Mapped[int | None] = mapped_column(BigInteger)
+    output_tokens: Mapped[int | None] = mapped_column(BigInteger)
+    reasoning_tokens: Mapped[int | None] = mapped_column(BigInteger)
+    reason: Mapped[str | None] = mapped_column(String(32))

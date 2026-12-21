@@ -17,10 +17,12 @@ import pytest
 from redis.asyncio import Redis
 
 from apps.gateway.chat_request import parse_chat_request
+from apps.gateway.directory import TeamContext
 from apps.gateway.dispatch import TRANSIENT, Answer, Dispatcher
 from apps.gateway.errors import GatewayError
 from apps.gateway.guardrails import guard
 from apps.gateway.health import TTFT_MIN_SAMPLES, Permit, ProviderHealth
+from apps.gateway.metering import Billing
 from apps.gateway.providers.types import (
     Completion,
     Delta,
@@ -32,7 +34,8 @@ from apps.gateway.routing import Route, parse_chaos, plan_route
 from shared.catalog import ModelSpec, load_catalog
 from shared.config import GatewaySettings
 from shared.providers import ProviderName
-from shared.teams import RouteStrategy
+from shared.teams import RouteStrategy, TeamConfig, TeamKind
+from tests.conftest import FreeLedger
 
 CATALOG = load_catalog()
 LUNA, LITE, FLASH, SOL = (
@@ -45,6 +48,18 @@ OPENAI, GEMINI = ProviderName.OPENAI, ProviderName.GEMINI
 DECEMBER, JANUARY = date(2026, 12, 31), date(2027, 1, 1)
 CHEAPEST, FASTEST, BEST = RouteStrategy
 TOOLS = [{"type": "function", "function": {"name": "f"}}]
+
+
+TEAM = TeamContext(
+    team_id=uuid.uuid4(),
+    team_name="t",
+    team_kind=TeamKind.STANDARD,
+    key_id=uuid.uuid4(),
+    key_prefix="tmt_test",
+    config_version=1,
+    config=TeamConfig(),
+    valid_until=None,
+)
 
 
 def spec(name: str) -> ModelSpec:
@@ -91,15 +106,15 @@ def test_each_strategy_ranks_differently() -> None:
 
 
 def test_cost_is_estimated_in_rupees_from_dated_prices() -> None:
-    # 1,000 in and 500 out on 3.8 Flash: (1000 * 0.75 + 500 * 3.75) / 1e6 = 0.002625 USD
-    assert spec(FLASH).cost_usd(1000, 500, DECEMBER) == Decimal("0.002625")
-    assert spec(FLASH).cost_usd(1000, 500, JANUARY) == Decimal("0.00525")
-    # Above 272,000 input tokens the whole request costs more: 0.03 * 2 + 0.0005 * 1.5
-    assert spec(LUNA).cost_usd(300_000, 1000, DECEMBER) == Decimal("0.06075")
     note = plan(CHEAPEST, max_tokens=100).considered[0]
     tokens = parse_chat_request(b'{"messages":[{"role":"user","content":"hi"}]}')
-    expected = spec(LUNA).cost_usd(tokens.estimated_input_tokens, 100, DECEMBER) * CATALOG.usd_inr
-    assert note["estimated_inr"] == f"{expected:.6f}"
+    # Luna: 0.10 USD per million in and 0.50 out, at INR 92.213
+    usd = (tokens.estimated_input_tokens * Decimal("0.10") + 100 * Decimal("0.50")) / 1_000_000
+    assert note["estimated_inr"] == f"{usd * Decimal('92.213'):.6f}"
+    december, january = (plan(CHEAPEST, today=day).considered[2] for day in (DECEMBER, JANUARY))
+    assert float(january["estimated_inr"]) == pytest.approx(
+        2 * float(december["estimated_inr"]), abs=2e-6
+    )
 
 
 def test_measured_speed_replaces_the_assumed_one() -> None:
@@ -222,6 +237,7 @@ class Rig:
     settings: GatewaySettings
     redis: Redis
     prefix: str = field(default_factory=lambda: f"test:{uuid.uuid4().hex}")
+    ledger: FreeLedger = field(default_factory=FreeLedger)
 
     def gateway(self) -> ProviderHealth:
         """Another gateway process sharing the same Redis."""
@@ -234,6 +250,7 @@ class Rig:
             {name: provider for name in ProviderName},  # type: ignore[misc]
             self.gateway(),
             self.settings,
+            Billing(self.ledger, CATALOG, self.settings).meter(TEAM, "req_test"),
             clock=self.clock,
             sleep=self.clock.sleep,
             jitter=lambda: 1.0,
@@ -371,6 +388,46 @@ async def test_streams_that_fail_before_output_are_closed_before_the_next(rig: R
     assert provider.closed == 1
     assert answer.first == Delta(content="ok") and answer.rest
     assert [delta async for delta in answer.rest] == [Delta(finish_reason="stop")]
+
+
+# Money
+
+
+async def test_every_call_is_reserved_first_and_closed_once(rig: Rig) -> None:
+    refused = ProviderError(OPENAI, FailureKind.UNAVAILABLE, status=500)
+    unsent = ProviderError(GEMINI, FailureKind.CONNECTION, unsent=True)
+    provider = rig.scripted(luna=[refused], lite=[unsent], sol=[FailureKind.TIMEOUT])
+    await rig.run(provider, plan())  # Flash answers, without reporting usage
+    assert rig.ledger.events == [
+        (LUNA, "reserved"),
+        (LUNA, "released"),
+        (LITE, "reserved"),
+        (LITE, "released"),
+        (FLASH, "reserved"),
+        (FLASH, "pending"),
+    ]
+    rig.ledger.events.clear()
+    with pytest.raises(GatewayError):
+        await rig.run(provider, plan(allowed=[SOL]), deadline=0.1)
+    assert rig.ledger.events == [(SOL, "reserved"), (SOL, "pending")], "a timeout may be billed"
+
+
+async def test_a_retry_that_no_longer_fits_is_not_made(rig: Rig) -> None:
+    rig.ledger.refuse = {LITE, FLASH, SOL}
+    provider, route = rig.scripted(luna=[FailureKind.CREDENTIALS]), plan()
+    with pytest.raises(GatewayError) as caught:
+        await rig.run(provider, route)
+    assert (caught.value.status, caught.value.code) == (429, "budget_exceeded")
+    assert provider.calls == [LUNA] and route.record()["over_limit"] == [LITE, FLASH, SOL]
+
+
+async def test_a_probe_that_cannot_be_afforded_gives_its_lease_back(rig: Rig) -> None:
+    await fail(rig.gateway(), 5)
+    rig.clock.now += 30
+    rig.ledger.refuse = {LUNA}
+    with pytest.raises(GatewayError):
+        await rig.run(rig.scripted(), plan(allowed=[LUNA]))
+    assert (await rig.gateway().acquire(spec(LUNA))).probe
 
 
 # Circuit breaker

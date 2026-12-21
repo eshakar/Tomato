@@ -9,16 +9,14 @@ If Redis is unavailable every model counts as healthy: losing this must not stop
 
 import logging
 import statistics
-import time
 import uuid
-from asyncio import timeout
-from collections.abc import Awaitable, Callable
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
 from redis.asyncio import Redis
-from redis.exceptions import RedisError
 
+from apps.gateway.quick_redis import NOW, Args, QuickRedis
 from shared.catalog import ModelSpec
 from shared.config import GatewaySettings
 
@@ -26,22 +24,10 @@ log = logging.getLogger(__name__)
 TTFT_WINDOW_MS = 10 * 60 * 1000
 TTFT_MAX_SAMPLES = 50
 TTFT_MIN_SAMPLES = 5  # below this the catalogue's cold-start value is used
-Args = list[str | int | float]
-REDIS_PAUSE_SECONDS = 1.0  # after a Redis failure, do not wait on it again for this long
-
-# Every script takes the time as its first argument. 0 means Redis's own clock, so gateways
-# whose clocks differ still agree. Tests pass a controlled time.
-_NOW = """
-local now = tonumber(ARGV[1])
-if now == 0 then
-  local t = redis.call('TIME')
-  now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
-end
-"""
 
 # KEYS: state. ARGV: now, open_ms, lease_ms, token. Returns {verdict, ms until worth retrying}.
 _ACQUIRE = (
-    _NOW
+    NOW
     + """
 local opened = tonumber(redis.call('HGET', KEYS[1], 'opened_at'))
 if not opened then return {'closed', 0} end
@@ -57,7 +43,7 @@ return {'probe', 0}
 # KEYS: state, failures. ARGV: now, window_ms, threshold, open_ms, token, unique member.
 # A late failure from a request sent before the breaker opened changes nothing.
 _FAILURE = (
-    _NOW
+    NOW
     + """
 if redis.call('HEXISTS', KEYS[1], 'opened_at') == 1 then
   if ARGV[5] == '' or redis.call('HGET', KEYS[1], 'probe') ~= ARGV[5] then return 'ignored' end
@@ -84,7 +70,7 @@ return 'released'
 
 # KEYS: samples. ARGV: now, window_ms, max samples, unique id, milliseconds.
 _RECORD_TTFT = (
-    _NOW
+    NOW
     + """
 redis.call('ZADD', KEYS[1], now, ARGV[4] .. ':' .. ARGV[5])
 redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now - tonumber(ARGV[2]))
@@ -96,7 +82,7 @@ return 1
 
 # KEYS: samples for each model. ARGV: now, window_ms.
 _READ_TTFT = (
-    _NOW
+    NOW
     + """
 local found = {}
 for i, key in ipairs(KEYS) do
@@ -127,13 +113,12 @@ class ProviderHealth:
         self._clock_ms = clock_ms or (lambda: 0)
         # Fixture results must never influence real routing on a shared Redis.
         self._prefix = f"{prefix}:{settings.provider_mode.value}"
-        self._timeout = settings.health_timeout_seconds
+        self._redis = QuickRedis(settings.health_timeout_seconds, "provider_health_unavailable")
         self._threshold = settings.breaker_failure_threshold
         self._window_ms = int(settings.breaker_window_seconds * 1000)
         self._open_ms = int(settings.breaker_open_seconds * 1000)
         # Outlives any single attempt. If a gateway dies mid-probe, another probe follows.
         self._lease_ms = int((settings.provider_response_timeout_seconds + 10) * 1000)
-        self._paused_until = 0.0
         self._acquire = redis.register_script(_ACQUIRE)
         self._failure = redis.register_script(_FAILURE)
         self._settle = redis.register_script(_SETTLE)
@@ -143,23 +128,11 @@ class ProviderHealth:
     def _key(self, kind: str, model: ModelSpec) -> str:
         return f"{self._prefix}:{kind}:{model.provider.value}:{model.id}"
 
-    async def _run(self, call: Callable[[], Awaitable[Any]]) -> Any | None:
-        """The script's result, or None when Redis cannot answer quickly."""
-        if time.monotonic() < self._paused_until:
-            return None
-        try:
-            async with timeout(self._timeout):
-                return await call()
-        except (RedisError, OSError):  # TimeoutError is an OSError
-            self._paused_until = time.monotonic() + REDIS_PAUSE_SECONDS
-            log.warning("provider_health_unavailable", exc_info=True)
-            return None
-
     async def acquire(self, model: ModelSpec) -> Permit:
         """Ask before every call. A permit with a probe must be settled by one of the below."""
         token = uuid.uuid4().hex
         args: Args = [self._clock_ms(), self._open_ms, self._lease_ms, token]
-        result = await self._run(
+        result = await self._redis.run(
             lambda: self._acquire(keys=[self._key("breaker", model)], args=args)
         )
         if result is None or result[0] == "closed":
@@ -180,7 +153,7 @@ class ProviderHealth:
             permit.probe or "",
             uuid.uuid4().hex,
         ]
-        if await self._run(lambda: self._failure(keys=keys, args=args)) == "opened":
+        if await self._redis.run(lambda: self._failure(keys=keys, args=args)) == "opened":
             log.warning("breaker_opened provider=%s model=%s", model.provider.value, model.id)
 
     async def succeeded(self, model: ModelSpec, permit: Permit) -> None:
@@ -194,7 +167,9 @@ class ProviderHealth:
 
     async def _settle_probe(self, model: ModelSpec, token: str, *, close: bool) -> Any | None:
         args: Args = [token, int(close)]
-        return await self._run(lambda: self._settle(keys=[self._key("breaker", model)], args=args))
+        return await self._redis.run(
+            lambda: self._settle(keys=[self._key("breaker", model)], args=args)
+        )
 
     async def record_first_token(self, model: ModelSpec, milliseconds: float) -> None:
         args: Args = [
@@ -204,13 +179,15 @@ class ProviderHealth:
             uuid.uuid4().hex,
             round(milliseconds),
         ]
-        await self._run(lambda: self._record_ttft(keys=[self._key("ttft", model)], args=args))
+        await self._redis.run(lambda: self._record_ttft(keys=[self._key("ttft", model)], args=args))
 
     async def first_token_ms(self, models: list[ModelSpec]) -> dict[str, float]:
         """Median of recent streams, for the models that have enough of them."""
         args: Args = [self._clock_ms(), TTFT_WINDOW_MS]
         keys = [self._key("ttft", model) for model in models]
-        rows = await self._run(lambda: self._read_ttft(keys=keys, args=args)) if keys else None
+        rows = (
+            await self._redis.run(lambda: self._read_ttft(keys=keys, args=args)) if keys else None
+        )
         return {
             model.id: statistics.median(int(sample.rsplit(":", 1)[1]) for sample in samples)
             for model, samples in zip(models, rows or [[]] * len(models), strict=True)

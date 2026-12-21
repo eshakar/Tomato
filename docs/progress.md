@@ -5,7 +5,7 @@
 - [x] Phase 02: OpenAI contract and two providers (offline checks passed; live provider checks pending)
 - [x] Phase 03: Routing and outage recovery (offline checks passed; live provider checks pending)
 - [x] Phase 04: Guardrails and safe output (offline checks passed; live provider checks pending)
-- [ ] Phase 05: RPM, token budgets and rupee accounting
+- [x] Phase 05: RPM, token budgets and rupee accounting (offline checks passed; live provider checks pending)
 - [ ] Phase 06: Semantic cache
 - [ ] Phase 07: Traces and dashboard APIs
 - [ ] Phase 08: Prompt registry and asynchronous evals
@@ -14,6 +14,38 @@
 - [ ] Phase 11: Contract audit and performance
 - [ ] Phase 12: Deployment and evaluator walkthrough
 - [ ] Phase 13: Optional extensions
+
+## Phase 05 evidence, 21 December 2026
+
+Same machine. Provider replies came from fixtures or scripted providers. **No live provider call has been made.**
+
+### Passed
+
+| Check | Result |
+|---|---|
+| `scripts\check.ps1 -Only python` | Lockfile, format, lint and strict types clean; 470 tests passed |
+| `scripts\check.ps1 -Only web` | Lint, types and production build clean |
+| `scripts\smoke.ps1` | 18 of 18, with hooks on and with hooks off |
+| `scripts\contract.ps1` | 61 of 61 with hooks on, 34 of 34 with hooks off, now including limits |
+| `scripts\sdk.ps1` | 22 of 22, fixture mode |
+| Service logs from both runs | No team key, admin token or test personal detail found |
+
+- `tests/test_billing.py`, on real PostgreSQL: 40 reservations racing for the last 3 rupees, one settlement out of 15 competing closes, month boundaries, zero budget, dead gateways, the evaluator teams' shared budget, and the worked example. After every test the running totals are compared with the ledger.
+- `tests/test_metering.py`, over HTTP with a scripted provider: billing from the provider's counts for streams and complete replies, fallbacks, repairs, clients that leave, missing usage, a failing database, and two keys sharing one budget.
+- `tests/test_ratelimit.py`: the rolling window, with Redis and without it.
+
+One-off measurement on this machine with embedded PostgreSQL: with one caller, reserving took 3.5 ms and settling 2.9 ms (medians). Ten callers on one team managed about 200 calls a second.
+
+### Found on the way and fixed
+
+- Copying a request kept the size of the old text, so a repair would have reserved too little.
+- A client that left just before a stream started could leave the provider's connection open.
+
+### Pending
+
+- Live provider checks, now also comparing our cost with a provider's own usage page.
+- CI on this phase, which runs the rate limit scripts on real Redis.
+- Whether OpenAI bills requests that end in an error or are cancelled. We assume errors are free and cancelled calls may not be.
 
 ## Phase 04 evidence, 21 December 2026
 
@@ -43,7 +75,7 @@ One-off measurements on this machine: 4,000 random Indian mobile numbers in six 
 ### Pending
 
 - Live provider checks, now also covering how each provider follows a schema.
-- CI on this phase, including the changed proxy logging, which only CI can validate here.
+- ~~CI on this phase.~~ Passed on commit `e164c5b`: [run 50741572422](https://github.com/eshakar/Tomato/actions/runs/50741572422), including the changed proxy logging.
 - There is no cache or trace store yet. Phases 06 and 07 must repeat the personal data checks on them.
 - The topic lists and near-matches were written by hand, not taken from real traffic.
 
@@ -128,7 +160,7 @@ The acceptance list maps to tests in `python-tomato/tests/test_teams.py`: no bod
 
 - Everything listed as pending under Phase 00, plus the contract checks against Compose. CI is set up to run both.
 - Limits are stored only. Enforcement comes with routing (03), blocked topics (04), RPM and budgets (05) and cache (06).
-- Phase 05 must cap total spending by evaluator teams, because the hook honours any requested budget.
+- ~~Phase 05 must cap total spending by evaluator teams, because the hook honours any requested budget.~~ Done in Phase 05.
 
 ## Phase 00 evidence, 21 December 2026
 

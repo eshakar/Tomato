@@ -9,7 +9,7 @@ import asyncio
 import logging
 import random
 import time
-from collections.abc import AsyncGenerator, Awaitable, Callable
+from collections.abc import Awaitable, Callable
 from contextlib import suppress
 from dataclasses import dataclass
 from typing import Any
@@ -17,6 +17,7 @@ from typing import Any
 from apps.gateway.errors import GatewayError
 from apps.gateway.guardrails import SafeChatRequest
 from apps.gateway.health import Permit, ProviderHealth
+from apps.gateway.metering import Hold, Meter, MeteredStream
 from apps.gateway.providers.types import (
     Completion,
     Delta,
@@ -26,6 +27,7 @@ from apps.gateway.providers.types import (
     ProviderError,
 )
 from apps.gateway.routing import Attempt, Route
+from shared.billing import OverLimitError
 from shared.catalog import ModelSpec
 from shared.config import GatewaySettings
 from shared.providers import ProviderName
@@ -49,7 +51,7 @@ class Answer:
     completion: Completion | None = None
     # For streams: the first piece of output, already received, and the rest.
     first: Delta | None = None
-    rest: AsyncGenerator[Delta] | None = None
+    rest: MeteredStream | None = None
 
 
 @dataclass
@@ -65,6 +67,7 @@ class Dispatcher:
         providers: dict[ProviderName, Provider],
         health: ProviderHealth,
         settings: GatewaySettings,
+        meter: Meter,
         *,
         clock: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], Awaitable[Any]] = asyncio.sleep,
@@ -72,6 +75,7 @@ class Dispatcher:
     ) -> None:
         self._providers = providers
         self._health = health
+        self._meter = meter
         self._max_attempts = settings.provider_max_attempts
         self._base_delay = settings.retry_base_seconds
         self._max_retry_after = settings.retry_after_max_seconds
@@ -83,6 +87,7 @@ class Dispatcher:
         waiting = [_Candidate(model) for model in route.ranked]
         failures: list[ProviderError] = []
         waits: list[float] = []  # known times until a model is worth calling again
+        refused: OverLimitError | None = None
         calls = 0
         while waiting and calls < self._max_attempts:
             candidate = self._next(waiting, failures)
@@ -97,9 +102,21 @@ class Dispatcher:
                 route.skipped_open.append(candidate.model.id)
                 waits.append(permit.retry_after or 0)
                 continue
+            try:
+                hold = await self._meter.hold(candidate.model, chat)
+            except OverLimitError as error:
+                # A cheaper model may still fit in what is left.
+                await self._health.released(candidate.model, permit)
+                waiting.remove(candidate)
+                route.over_limit.append(candidate.model.id)
+                refused = refused or error
+                continue
+            except BaseException:
+                await self._health.released(candidate.model, permit)
+                raise
             calls += 1
             try:
-                return await self._attempt(route, candidate.model, permit, chat)
+                return await self._attempt(route, candidate.model, permit, chat, hold)
             except ProviderError as error:
                 if error.kind is FailureKind.REJECTED:
                     raise  # the request itself is at fault, so no other model is tried
@@ -112,6 +129,8 @@ class Dispatcher:
                     waiting.remove(candidate)
                 else:
                     candidate.ready_at = self._clock() + delay
+        if refused:
+            raise self._meter.refusal(refused)
         raise _exhausted(failures, waits)
 
     def _next(self, waiting: list[_Candidate], failures: list[ProviderError]) -> _Candidate:
@@ -129,7 +148,7 @@ class Dispatcher:
         return max(ceiling * (0.5 + self._jitter() / 2), error.retry_after or 0)
 
     async def _attempt(
-        self, route: Route, model: ModelSpec, permit: Permit, chat: SafeChatRequest
+        self, route: Route, model: ModelSpec, permit: Permit, chat: SafeChatRequest, hold: Hold
     ) -> Answer:
         attempt = Attempt(model)
         route.attempts.append(attempt)
@@ -137,13 +156,30 @@ class Dispatcher:
         payload, dropped = chat.payload_for(model)
         call = ProviderCall(model, payload)
         provider = self._providers[model.provider]
+        stream: MeteredStream | None = None
         try:
             if chat.stream:
-                answer = await self._first_output(provider, call, dropped)
+                stream = MeteredStream(provider.stream(call), hold)
+                first = await anext(stream, None)
+                attempt.duration_ms = round((self._clock() - started) * 1000)
+                if first is None:
+                    raise ProviderError(model.provider, FailureKind.INVALID_RESPONSE)
+                answer = Answer(model, dropped, first=first, rest=stream)
+                await self._health.record_first_token(model, attempt.duration_ms)
             else:
-                answer = Answer(model, dropped, completion=await provider.complete(call))
+                completion = await provider.complete(call)
+                attempt.duration_ms = round((self._clock() - started) * 1000)
+                await hold.settle(completion.usage, otherwise="not_reported")
+                attempt.usage, attempt.cost_inr = completion.usage, hold.cost_inr
+                answer = Answer(model, dropped, completion=completion)
+            await self._health.succeeded(model, permit)
+            attempt.outcome = "ok"
+            return answer
         except ProviderError as error:
             attempt.outcome, attempt.status = error.kind.value, error.status
+            await hold.failed(error)
+            if stream:
+                await _close_quietly(stream)
             log.warning(
                 "provider_failed provider=%s model=%s kind=%s status=%s code=%s",
                 model.provider.value,
@@ -159,30 +195,19 @@ class Dispatcher:
             raise
         except BaseException:  # the client left, or the request ran out of time
             attempt.outcome = "cancelled"
+            await hold.settle(None, otherwise="cancelled")
+            if stream:
+                await _close_quietly(stream)
             await self._health.released(model, permit)
             raise
         finally:
-            attempt.duration_ms = round((self._clock() - started) * 1000)
-        attempt.outcome = "ok"
-        attempt.usage = answer.completion.usage if answer.completion else None
-        await self._health.succeeded(model, permit)
-        if chat.stream:
-            await self._health.record_first_token(model, attempt.duration_ms)
-        return answer
+            if attempt.duration_ms is None:
+                attempt.duration_ms = round((self._clock() - started) * 1000)
 
-    async def _first_output(
-        self, provider: Provider, call: ProviderCall, dropped: list[str]
-    ) -> Answer:
-        deltas = provider.stream(call)
-        try:
-            first = await anext(deltas, None)
-            if first is None:
-                raise ProviderError(call.model.provider, FailureKind.INVALID_RESPONSE)
-        except BaseException:
-            with suppress(ProviderError):
-                await deltas.aclose()
-            raise
-        return Answer(call.model, dropped, first=first, rest=deltas)
+
+async def _close_quietly(stream: MeteredStream) -> None:
+    with suppress(ProviderError):
+        await stream.aclose()
 
 
 def _exhausted(failures: list[ProviderError], waits: list[float]) -> GatewayError:

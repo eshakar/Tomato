@@ -226,6 +226,12 @@ class ChatRequest(Strict):
         return ascii_count // 4 + (self.text_size - ascii_count) * 2 // 3 + 1
 
     @property
+    def most_input_tokens(self) -> int:
+        """An upper bound, for reserving money: a token is never shorter than one byte, and the
+        JSON around each message outweighs the few tokens a provider adds to it."""
+        return len(self._text.encode())
+
+    @property
     def text_size(self) -> int:
         return len(self._text)
 
@@ -234,6 +240,16 @@ class ChatRequest(Strict):
         fields = {"messages", "tools", "response_format"}
         body = self.model_dump(mode="json", include=fields, exclude_none=True)
         return json.dumps(body, ensure_ascii=False)
+
+    def output_allowance(self, model: ModelSpec) -> int:
+        return min(self.output_limit or model.max_output_tokens, model.max_output_tokens)
+
+    def changed(self, **update: Any) -> Self:
+        """A copy with other values. model_copy alone would keep sizes cached for the old text."""
+        copy = self.model_copy(update=update)
+        for name in ("_text", "estimated_input_tokens"):
+            copy.__dict__.pop(name, None)
+        return copy
 
     def payload_for(self, model: ModelSpec) -> tuple[dict[str, Any], list[str]]:
         """The provider body, plus the names of optional hints this model does not accept."""
@@ -246,8 +262,8 @@ class ChatRequest(Strict):
         if not self.tools:
             for name in ("tools", "tool_choice", "parallel_tool_calls"):
                 payload.pop(name, None)
-        if limit := self.output_limit:
-            payload["max_completion_tokens"] = min(limit, model.max_output_tokens)
+        if self.output_limit:
+            payload["max_completion_tokens"] = self.output_allowance(model)
         dropped = sorted(model.unsupported_params & payload.keys())
         for name in dropped:
             del payload[name]

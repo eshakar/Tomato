@@ -5,9 +5,8 @@ import json
 import logging
 import time
 import uuid
-from collections.abc import AsyncGenerator, Awaitable, Callable
-from contextlib import aclosing
-from dataclasses import dataclass, field, replace
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
@@ -21,6 +20,7 @@ from apps.gateway.dispatch import Dispatcher
 from apps.gateway.errors import GatewayError
 from apps.gateway.guardrails import guard
 from apps.gateway.health import Permit, ProviderHealth
+from apps.gateway.metering import Billing, MeteredStream
 from apps.gateway.providers.types import (
     Completion,
     Delta,
@@ -74,7 +74,10 @@ def _usage(usage: Usage) -> dict[str, Any]:
         "prompt_tokens": usage.prompt_tokens,
         "completion_tokens": usage.completion_tokens,
         "total_tokens": usage.prompt_tokens + usage.completion_tokens,
-        "prompt_tokens_details": {"cached_tokens": usage.cached_tokens},
+        "prompt_tokens_details": {
+            "cached_tokens": usage.cached_tokens,
+            "cache_write_tokens": usage.cache_write_tokens,
+        },
         "completion_tokens_details": {"reasoning_tokens": usage.reasoning_tokens},
     }
 
@@ -177,11 +180,17 @@ class EventStream(Response):
 
     media_type = "text/event-stream"
 
-    def __init__(self, events: AsyncGenerator[str], headers: dict[str, str]) -> None:
+    def __init__(
+        self,
+        events: AsyncGenerator[str],
+        headers: dict[str, str],
+        cleanup: Callable[[], Awaitable[None]],
+    ) -> None:
         self.status_code = 200
         self.background = None
         self.body = b""
         self._events = events
+        self._cleanup = cleanup
         self.init_headers(headers | {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
         del self.headers["content-length"]
 
@@ -205,7 +214,9 @@ class EventStream(Response):
             sending.cancel()
             gone.cancel()
             await asyncio.gather(sending, gone, return_exceptions=True)
-            await self._events.aclose()  # closes the upstream connection too
+            await self._events.aclose()
+            # Closing a generator that never started does nothing, so close its source as well.
+            await self._cleanup()
 
 
 async def _replay(completion: Completion) -> AsyncGenerator[Delta]:
@@ -220,7 +231,7 @@ async def _replay(completion: Completion) -> AsyncGenerator[Delta]:
 async def _events(
     reply: Reply,
     first: Delta,
-    deltas: AsyncGenerator[Delta],
+    deltas: AsyncIterator[Delta],
     *,
     provider: ProviderName,
     include_usage: bool,
@@ -234,44 +245,43 @@ async def _events(
         item = {"index": 0, "delta": delta, "logprobs": None, "finish_reason": finish}
         return reply.chunk([item], **extra)
 
-    async with aclosing(deltas):
-        try:
-            yield choice({"role": "assistant", "content": None if first.tool_calls else ""})
-            delta: Delta | None = first
-            while delta is not None:
-                body: dict[str, Any] = {}
-                if delta.content is not None:
-                    body["content"] = delta.content
-                if delta.refusal is not None:
-                    body["refusal"] = delta.refusal
-                if delta.tool_calls:
-                    body["tool_calls"] = [_tool_call_chunk(call) for call in delta.tool_calls]
-                if body:
-                    yield choice(body)
-                if delta.finish_reason:
-                    yield choice({}, delta.finish_reason)
-                if delta.usage and include_usage:
-                    yield reply.chunk([], usage=_usage(delta.usage))
-                async with asyncio.timeout_at(deadline):
-                    delta = await anext(deltas, None)
-        except (ProviderError, TimeoutError) as error:
-            failure = (
-                error
-                if isinstance(error, ProviderError)
-                else ProviderError(provider, FailureKind.TIMEOUT)
-            )
-            log.warning(
-                "stream_failed provider=%s kind=%s code=%s",
-                failure.provider.value,
-                failure.kind.value,
-                failure.upstream_code,
-            )
-            if isinstance(error, ProviderError):  # our own deadline is not the provider's fault
-                await on_failure()
-            # The 200 is already sent, so the stream itself reports the failure. There is no
-            # finish_reason and no [DONE]: the answer must not look complete.
-            yield _event({"error": to_gateway_error(failure).body()})
-            return
+    try:
+        yield choice({"role": "assistant", "content": None if first.tool_calls else ""})
+        delta: Delta | None = first
+        while delta is not None:
+            body: dict[str, Any] = {}
+            if delta.content is not None:
+                body["content"] = delta.content
+            if delta.refusal is not None:
+                body["refusal"] = delta.refusal
+            if delta.tool_calls:
+                body["tool_calls"] = [_tool_call_chunk(call) for call in delta.tool_calls]
+            if body:
+                yield choice(body)
+            if delta.finish_reason:
+                yield choice({}, delta.finish_reason)
+            if delta.usage and include_usage:
+                yield reply.chunk([], usage=_usage(delta.usage))
+            async with asyncio.timeout_at(deadline):
+                delta = await anext(deltas, None)
+    except (ProviderError, TimeoutError) as error:
+        failure = (
+            error
+            if isinstance(error, ProviderError)
+            else ProviderError(provider, FailureKind.TIMEOUT)
+        )
+        log.warning(
+            "stream_failed provider=%s kind=%s code=%s",
+            failure.provider.value,
+            failure.kind.value,
+            failure.upstream_code,
+        )
+        if isinstance(error, ProviderError):  # our own deadline is not the provider's fault
+            await on_failure()
+        # The 200 is already sent, so the stream itself reports the failure. There is no
+        # finish_reason and no [DONE]: the answer must not look complete.
+        yield _event({"error": to_gateway_error(failure).body()})
+        return
     yield "data: [DONE]\n\n"
 
 
@@ -283,11 +293,14 @@ async def create_chat_completion(
     catalog: Catalog,
     providers: dict[ProviderName, Provider],
     health: ProviderHealth,
+    billing: Billing,
 ) -> Response:
     deadline = asyncio.get_running_loop().time() + settings.request_deadline_seconds
     chaos = parse_chaos(request.headers.get("x-tomato-chaos"), enabled=settings.eval_enabled)
     received = await read_chat_request(request, settings.max_request_bytes)
     chat, redactor = await guard(received, team.config.blocked_topics)
+    if chat.output_limit is None:
+        chat = chat.changed(max_completion_tokens=settings.default_max_output_tokens)
     wanted = chat.response_format and chat.response_format.json_schema
     contract = OutputContract(wanted.schema_) if wanted else None
     strategy = team.config.route_strategy
@@ -305,7 +318,8 @@ async def create_chat_completion(
     if redactor.counts:
         found = sorted(redactor.counts.items())
         mode["X-Tomato-Redactions"] = ", ".join(f"{kind}={count}" for kind, count in found)
-    dispatcher = Dispatcher(providers, health, settings)
+    meter = billing.meter(team, request.state.request_id)
+    dispatcher = Dispatcher(providers, health, settings, meter)
     try:
         work = (
             run_structured(dispatcher, route, chat, contract, redactor, deadline)
@@ -335,24 +349,28 @@ async def create_chat_completion(
     headers = {"X-Tomato-Provider": model.provider.value, **mode, **route.headers()}
     if answer.dropped:
         headers["X-Tomato-Dropped-Params"] = ",".join(answer.dropped)
-    if answer.completion and chat.stream:
-        rest = _replay(answer.completion)
-        answer = replace(answer, completion=None, first=await anext(rest), rest=rest)
+    first, rest = answer.first, answer.rest
+    source: AsyncGenerator[Delta] | MeteredStream
     if answer.completion:
-        return JSONResponse(_completion_body(reply, answer.completion), headers=headers)
-    if answer.first is None or answer.rest is None:
+        if not chat.stream:
+            return JSONResponse(_completion_body(reply, answer.completion), headers=headers)
+        source = _replay(answer.completion)
+        first = await anext(source)
+    elif first is None or rest is None:
         raise RuntimeError("a stream needs its first output")
+    else:
+        source = rest
 
     async def failed_midway() -> None:
         await health.failed(model, Permit(allowed=True))
 
     events = _events(
         reply,
-        answer.first,
-        answer.rest,
+        first,
+        source,
         provider=model.provider,
         include_usage=chat.include_usage,
         deadline=deadline,
         on_failure=failed_midway,
     )
-    return EventStream(events, headers)
+    return EventStream(events, headers, cleanup=source.aclose)

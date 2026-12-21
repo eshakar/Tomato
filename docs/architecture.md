@@ -70,6 +70,8 @@ All under `/api/admin`, with `Authorization: Bearer <TOMATO_ADMIN_TOKEN>`.
 | `GET /teams/{id}/keys`, `POST /teams/{id}/keys` | List prefixes, issue a key |
 | `POST /teams/{id}/keys/{key_id}/rotate` | Replace a key, with optional `overlap_seconds` |
 | `DELETE /teams/{id}/keys/{key_id}` | Revoke a key |
+| `GET /teams/{id}/usage` | This month's spending, holds and what is left |
+| `GET /teams/{id}/ledger?before_id=&limit=` | Ledger entries, newest first |
 | `GET /audit?team_id=&before_id=&limit=` | Read the audit trail |
 
 `GET /v1/tomato/probe` shows a team key its own team and settings. It uses the same key check as chat completions.
@@ -78,11 +80,11 @@ All under `/api/admin`, with `Authorization: Bearer <TOMATO_ADMIN_TOKEN>`.
 
 ### Evaluator hooks
 
-`POST /api/eval/team` and `GET /api/eval/providers` exist only when `TOMATO_EVAL_ENABLED=true`. They need no credentials, so three things bound abuse: teams expire after 24 hours (`TOMATO_EVAL_TEAM_TTL_HOURS`), one deployment creates at most 1,000 an hour (`TOMATO_EVAL_MAX_TEAMS_PER_HOUR`), and production refuses to start with the flag on. A caller may still request any budget. Phase 05 must add one spending cap across all evaluator teams.
+`POST /api/eval/team` and `GET /api/eval/providers` exist only when `TOMATO_EVAL_ENABLED=true`. They need no credentials, so three things bound abuse: teams expire after 24 hours (`TOMATO_EVAL_TEAM_TTL_HOURS`), one deployment creates at most 1,000 an hour (`TOMATO_EVAL_MAX_TEAMS_PER_HOUR`), and production refuses to start with the flag on. A caller may still request any budget, so all evaluator teams together also share one: INR 1,000 a month (`TOMATO_EVAL_MONTHLY_BUDGET_INR`).
 
 ### Defaults for a new team
 
-60 requests a minute, 2,000,000 tokens and 500 INR a month, cheapest route, every model, cache on for 1 hour at 0.95 similarity, no blocked topics. Limits are stored and shown but not enforced until Phases 03 to 06.
+60 requests a minute, 2,000,000 tokens and 500 INR a month, cheapest route, every model, cache on for 1 hour at 0.95 similarity, no blocked topics. Cache settings are stored but do nothing until Phase 06.
 
 ## Chat completions
 
@@ -194,6 +196,66 @@ Rate limits, server errors, timeouts, broken connections and malformed replies a
 
 Every limit above is a `TOMATO_` setting in [config.py](../python-tomato/shared/config.py).
 
+## Limits and money
+
+Three limits, each a 429 with its own code. All are checked before a provider is called.
+
+| Limit | Code | Counted | Resets |
+|---|---|---|---|
+| Requests a minute | `rate_limit_exceeded` | Per key, in Redis | Rolling 60 seconds |
+| Tokens a month | `token_cap_exceeded` | Per team, in PostgreSQL | Midnight on the 1st |
+| Rupees a month | `budget_exceeded` | Per team, in PostgreSQL | Midnight on the 1st |
+
+Months follow `TOMATO_BILLING_TIMEZONE`, which is `Asia/Kolkata` by default. All three send `Retry-After`, except when a monthly limit is zero, because waiting would not help. Monthly refusals also tell the OpenAI SDK not to retry.
+
+**Requests a minute.** Every request with a valid key counts once, on arrival, even if it is then refused as invalid or blocked. Requests refused by this limit do not count, so a client that keeps trying is let in as soon as there is room. If Redis is down, each gateway counts for itself, so the real limit is multiplied by the number of gateways. `/v1/tomato/probe` is not counted.
+
+### How a call is paid for
+
+1. **Reserve.** One short transaction holds the most the call could cost, or refuses it. PostgreSQL checks the budget and adds the hold in one step, so two requests cannot both take the last rupee. No lock is held while a model works.
+2. **Call.** The reserved output limit is sent to the provider. If the client sets none, it is 8,192 tokens (`TOMATO_DEFAULT_MAX_OUTPUT_TOKENS`), and a longer reply ends with `finish_reason: "length"`.
+3. **Settle.** The hold is replaced by the cost of the tokens the provider reported.
+
+Every provider call is a separate attempt with its own hold: fallbacks, retries and JSON repairs too. If the preferred model no longer fits the budget, a cheaper one that does is used.
+
+**What is reserved.** One token per byte of the request, which is more than any real count, at the dearest input price, plus the whole output limit. A small budget can therefore refuse a request that would have fitted. The error says how much was needed, and a lower `max_tokens` needs less.
+
+**If the outcome is unclear:**
+
+| What happened | Result |
+|---|---|
+| Provider returned an error status, or was never reached | `released`: no charge |
+| Reply without usage, timeout, broken connection, or the client left | `pending`: the hold stays |
+| The gateway died mid-call | `pending`, a minute after the request must have ended |
+| `pending` for 15 minutes | `estimated`: the whole hold is charged |
+| Usage arrives while `pending` | `settled` with the real numbers |
+
+Google documents that 4xx and 5xx errors are not billed. We assume the same for OpenAI. An estimate is always labelled, and its token counts stay empty. If the database fails while settling, the client still gets its reply, and settling is retried for a few seconds. If the database is down before the call, the request gets a 503.
+
+A call belongs to the month it was reserved in, even if its reply arrives in the next one.
+
+**Prices.** The catalogue holds dated prices and exchange rates, chosen by the UTC date of the call. Each attempt stores the prices it was given, so a later change never alters history. Cached and cache-write tokens are part of the input and replace its price. Reasoning tokens are part of the output. Neither is added on top.
+
+**Records.** `usage_ledger` only ever grows: a trigger refuses changes, and a unique constraint refuses a second settlement. Adding up its `spend_inr` gives what was spent, and `hold_inr` what is reserved. `spend_accounts` keeps those sums ready, and tests check that the two always agree. Fixture spending has separate accounts, so it never uses up a real budget. None of this depends on traces.
+
+### Worked example
+
+Made-up prices: 1 USD per million input tokens, 0.10 cached, 1.25 cache write, 4 output, and 100 INR to the dollar. The team has INR 10. One request allows 1,000 output tokens and is at most 2,000 input tokens. `test_worked_example` runs this.
+
+Each attempt reserves 2,000 × 1.25 + 1,000 × 4 = 6,500 millionths of a dollar, or INR 0.65.
+
+| Attempt | Entry | Hold INR | Spend INR | Why |
+|---|---|---|---|---|
+| 1 | `reserved` | +0.65 | 0 | |
+| 1 | `released` | −0.65 | 0 | The provider returned a 500 |
+| 2 | `reserved` | +0.65 | 0 | Fallback |
+| 2 | `settled` | −0.65 | 0.15 | 1,200 in, 1,000 of them cached, and 300 out: 200 × 1 + 1,000 × 0.10 + 300 × 4 = 1,500 millionths |
+| 3 | `reserved` | +0.65 | 0 | A later request |
+| 3 | `pending` | 0 | 0 | The client left mid-stream |
+| 3 | `estimated` | −0.65 | 0.65 | Nothing heard for 15 minutes |
+
+Totals: INR 0.80 spent, nothing reserved, INR 9.20 left.
+
 ## Decisions
 
 | Decision | Reason | Cost |
@@ -216,6 +278,10 @@ Every limit above is a `TOMATO_` setting in [config.py](../python-tomato/shared/
 | Placeholders are not swapped back in replies | The gateway keeps no personal data, even in memory | Clients see `[EMAIL_1]` in answers that quote it |
 | Our own patterns for redaction | Few dependencies, and Indian formats need care anyway | We maintain them. The tests are the specification |
 | A word list for topics, not a model | Fast, predictable and explainable | Misses unusual paraphrases. Phase 06's encoder could add a second check |
+| Charge the full hold when usage is unknown | A budget can never be exceeded unnoticed | A client that often disconnects pays too much |
+| A default output limit of 8,192 tokens | Without one, each call would reserve up to 128,000 | Long replies need an explicit `max_tokens` |
+| Running totals beside the ledger | A reservation is one guarded row update, not a sum over history | Two places to keep equal, in one transaction |
+| Budgets fail closed, rate limits fall back to local counting | Money needs certainty; a rate limit only needs to be close | A database outage stops chat requests |
 | One admin token | Enough until Phase 10 adds sessions | The audit trail cannot tell admins apart |
 | One route policy per team, stored on the team | The contract says "the team's current route policy" | A second named route would need a new table |
 | Readiness accepts a schema newer than the build | Old instances stay up during a rolling deploy | Migrations must be backward compatible |
@@ -223,8 +289,8 @@ Every limit above is a `TOMATO_` setting in [config.py](../python-tomato/shared/
 
 ## Limitations today
 
-- A fallback after a timeout or broken reply may be billed twice by the providers. Phase 05 must account for each attempt.
-- In real mode nothing limits spending until Phase 05. The gateway logs a warning at startup.
+- A call with unknown usage is charged its full reservation, which is usually too much. There is no way yet to correct one by hand.
+- The exchange rate and prices are edited by hand in the catalogue. Nothing checks them against a provider's invoice.
 - Expired evaluator teams stop working but their rows stay. Phase 12 should document cleanup.
 - `X-Tomato-Service` response headers reveal which process answered. Smoke tests use this to prove routing.
 - Compose uses one PostgreSQL superuser for everything. Phase 12 should split migration and application roles.

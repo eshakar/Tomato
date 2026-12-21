@@ -25,6 +25,7 @@ class Attempt:
     duration_ms: int | None = None
     # Every generation is paid for, including one that is later replaced. Unknown for streams.
     usage: Usage | None = None
+    cost_inr: Decimal | None = None
 
 
 @dataclass
@@ -38,6 +39,7 @@ class Route:
     considered: list[dict[str, Any]]
     attempts: list[Attempt] = field(default_factory=list)
     skipped_open: list[str] = field(default_factory=list)
+    over_limit: list[str] = field(default_factory=list)
 
     def record(self) -> dict[str, Any]:
         return {
@@ -46,6 +48,7 @@ class Route:
             "chaos": self.chaos.value if self.chaos else None,
             "considered": self.considered,
             "breaker_open": self.skipped_open,
+            "over_limit": self.over_limit,
             "attempts": [
                 {
                     "provider": attempt.model.provider.value,
@@ -55,6 +58,7 @@ class Route:
                     "duration_ms": attempt.duration_ms,
                     "prompt_tokens": attempt.usage and attempt.usage.prompt_tokens,
                     "completion_tokens": attempt.usage and attempt.usage.completion_tokens,
+                    "cost_inr": None if attempt.cost_inr is None else str(attempt.cost_inr),
                 }
                 for attempt in self.attempts
             ],
@@ -122,7 +126,7 @@ def plan_route(
             note["skipped"] = reason
             continue
         output = min(EXPECTED_OUTPUT_TOKENS, chat.output_limit or EXPECTED_OUTPUT_TOKENS)
-        cost: Decimal = model.cost_usd(tokens, output, today) * catalog.usd_inr
+        cost = catalog.rates(model, today).cost_inr(tokens, output)
         ttft = measured_ttft_ms.get(model.id)
         speed = model.cold_start_ttft_ms if ttft is None else ttft
         score: tuple[Any, ...]

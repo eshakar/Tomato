@@ -157,6 +157,7 @@ def _add(first: Usage | None, second: Usage | None) -> Usage | None:
         prompt_tokens=first.prompt_tokens + second.prompt_tokens,
         completion_tokens=first.completion_tokens + second.completion_tokens,
         cached_tokens=first.cached_tokens + second.cached_tokens,
+        cache_write_tokens=first.cache_write_tokens + second.cache_write_tokens,
         reasoning_tokens=first.reasoning_tokens + second.reasoning_tokens,
     )
 
@@ -175,9 +176,7 @@ def _repair_request(
         AssistantMessage(role="assistant", content=previous),
         UserMessage(role="user", content=request),
     ]
-    return chat.model_copy(
-        update={"messages": messages, "tool_choice": "none" if chat.tools else None}
-    )
+    return chat.changed(messages=messages, tool_choice="none" if chat.tools else None)
 
 
 async def run_structured(
@@ -205,7 +204,7 @@ async def run_structured(
             route.attempts[-1].outcome = "invalid_output"
         return answer, completion, problems
 
-    whole = chat.model_copy(update={"stream": False, "stream_options": None})
+    whole = chat.changed(stream=False, stream_options=None)
     answer, completion, problems = await generate(whole)
     if not problems:
         return replace(answer, completion=completion)

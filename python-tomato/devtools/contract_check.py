@@ -1,4 +1,4 @@
-"""Black-box checks of teams, keys, evaluator hooks, routing and chaos. Public base URL only."""
+"""Black-box checks of teams, keys, hooks, routing, guardrails and limits. Public URL only."""
 
 import argparse
 import os
@@ -206,6 +206,54 @@ def check_guardrails(client: httpx.Client, admin_token: str) -> None:
     check("a harmless phrase is allowed", reply.status_code == 200, reply.status_code)
 
 
+def check_limits(client: httpx.Client, admin_token: str, hooks: bool) -> None:
+    admin = httpx.Client(base_url=client.base_url, headers=bearer(admin_token), trust_env=False)
+
+    def team(**config: Any) -> tuple[str, str]:
+        body = {"name": "limits check", "config": config}
+        created = admin.post("/api/admin/teams", json=body).raise_for_status()
+        url = f"/api/admin/teams/{created.json()['id']}"
+        return url, admin.post(f"{url}/keys").raise_for_status().json()["api_key"]
+
+    def ask(key: str, **body: Any) -> httpx.Response:
+        messages = [{"role": "user", "content": "Reply with OK"}]
+        return client.post(CHAT, headers=bearer(key), json={"messages": messages} | body)
+
+    def code(reply: httpx.Response) -> object:
+        return reply.status_code, (reply.json().get("error") or {}).get("code")
+
+    with admin:
+        _, key = team(rpm=2)
+        statuses = [ask(key).status_code for _ in range(2)]
+        limited = ask(key)
+        check("two requests a minute are allowed", statuses == [200, 200], statuses)
+        check("the third is limited", code(limited) == (429, "rate_limit_exceeded"), code(limited))
+        wait_for = int(limited.headers.get("retry-after", 0))
+        check("Retry-After is within the minute", 0 < wait_for <= 60, wait_for)
+        seen = code(ask(team(monthly_token_cap=10)[1]))
+        check("the token cap has its own code", seen == (429, "token_cap_exceeded"), seen)
+        for stream in (False, True):
+            seen = code(ask(team(monthly_budget_inr=0)[1], stream=stream))
+            check(f"zero budget, stream={stream}", seen == (429, "budget_exceeded"), seen)
+
+        url, key = team()
+        total = ask(key).json()["usage"]["total_tokens"]
+        ask(key, stream=True).raise_for_status()
+        usage = admin.get(f"{url}/usage").json()
+        check("spending matches the provider's tokens", usage["spent_tokens"] >= 2 * total, usage)
+        check("nothing stays reserved", float(usage["reserved_inr"]) == 0, usage)
+        entries = [row["entry"] for row in admin.get(f"{url}/ledger").json()]
+        check("the ledger shows both calls", entries == ["settled", "reserved"] * 2, entries)
+    if hooks:
+        body = {"rpm": 1, "budget_inr": 25}
+        key = client.post("/api/eval/team", json=body).json()["api_key"]
+        seen = [ask(key).status_code for _ in range(2)]
+        check("an evaluator team's rpm applies", seen == [200, 429], seen)
+        key = client.post("/api/eval/team", json={"budget_inr": 0}).json()["api_key"]
+        seen = code(ask(key))
+        check("an evaluator team's zero budget applies", seen == (429, "budget_exceeded"), seen)
+
+
 def wait(name: str, condition: Any, limit: float = 5) -> None:
     started = time.monotonic()
     while not (passed := condition()) and time.monotonic() - started < limit:
@@ -228,10 +276,9 @@ def main() -> int:
         if client.get("/api/health").json()["provider_mode"] == "fixture":
             check_routing(client, admin_token, args.hooks == "on")
             check_guardrails(client, admin_token)
+            check_limits(client, admin_token, args.hooks == "on")
         else:
-            print(
-                "SKIP  routing, chaos and guardrails: these would send paid requests in real mode"
-            )
+            print("SKIP  routing, chaos, guardrails and limits: these would send paid requests")
     print(f"{failures} contract check(s) failed" if failures else "Contract checks passed")
     return 1 if failures else 0
 

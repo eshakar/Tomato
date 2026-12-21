@@ -111,10 +111,12 @@ def parse_usage(raw: dict[str, Any] | None) -> Usage | None:
     if hidden > 0:
         completion += hidden
         reasoning = max(reasoning, hidden)
+    details = raw.get("prompt_tokens_details") or {}
     return Usage(
         prompt_tokens=prompt,
         completion_tokens=completion,
-        cached_tokens=(raw.get("prompt_tokens_details") or {}).get("cached_tokens") or 0,
+        cached_tokens=details.get("cached_tokens") or 0,
+        cache_write_tokens=details.get("cache_write_tokens") or 0,
         reasoning_tokens=reasoning,
     )
 
@@ -224,7 +226,9 @@ class CompatibleProvider:
     def _transport_error(self, error: httpx.HTTPError) -> ProviderError:
         timed_out = isinstance(error, httpx.TimeoutException)
         return ProviderError(
-            self.name, FailureKind.TIMEOUT if timed_out else FailureKind.CONNECTION
+            self.name,
+            FailureKind.TIMEOUT if timed_out else FailureKind.CONNECTION,
+            unsent=isinstance(error, httpx.ConnectError | httpx.ConnectTimeout | httpx.PoolTimeout),
         )
 
     def _status_error(self, response: httpx.Response, body: bytes) -> ProviderError:

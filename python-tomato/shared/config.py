@@ -1,9 +1,11 @@
 """Environment configuration. Invalid settings stop a process before it starts serving."""
 
+from decimal import Decimal
 from enum import StrEnum
 from pathlib import Path
 from typing import Self
 from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo
 
 from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -53,6 +55,10 @@ class ServiceSettings(DatabaseSettings):
     heartbeat_interval_seconds: float = Field(default=5, gt=0, le=60)
     dependency_timeout_seconds: float = Field(default=2, gt=0, le=10)
     catalog_path: Path | None = None
+    # Monthly limits start again at midnight on the 1st in this time zone.
+    billing_timezone: str = "Asia/Kolkata"
+    # Shared by all evaluator teams together each month, whatever each one was given.
+    eval_monthly_budget_inr: Decimal = Field(default=Decimal(1000), ge=0)
 
     @model_validator(mode="after")
     def _check_environment(self) -> Self:
@@ -64,6 +70,10 @@ class ServiceSettings(DatabaseSettings):
             )
         if self.env is Environment.PRODUCTION and self.eval_enabled:
             raise ValueError("TOMATO_EVAL_ENABLED=true is not allowed when TOMATO_ENV=production")
+        try:
+            ZoneInfo(self.billing_timezone)
+        except (OSError, ValueError, LookupError):
+            raise ValueError("TOMATO_BILLING_TIMEZONE is not a known time zone") from None
         return self
 
 
@@ -87,6 +97,13 @@ class GatewaySettings(ServiceSettings):
     provider_idle_timeout_seconds: float = Field(default=60, gt=0, le=600)
     # A non-streamed reply stays silent until it is complete, so it gets longer.
     provider_response_timeout_seconds: float = Field(default=150, gt=0, le=3600)
+
+    # Used when a request sets no limit. It is sent to the provider, so a reply cannot cost more
+    # than was reserved for it.
+    default_max_output_tokens: int = Field(default=8192, ge=1)
+    # How long a call with unknown usage waits before its whole reservation is charged.
+    billing_pending_seconds: float = Field(default=900, ge=0)
+    billing_reconcile_seconds: float = Field(default=60, gt=0)
 
     provider_max_attempts: int = Field(default=4, ge=1, le=10)
     retry_base_seconds: float = Field(default=0.25, gt=0, le=10)

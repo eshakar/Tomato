@@ -8,8 +8,14 @@
     "https://platform.openai.com/docs/pricing",
     "https://ai.google.dev/gemini-api/docs/pricing"
   ],
-  "usd_inr": "92.213",
-  "usd_inr_source": "RBI reference rate for 15 December 2026, as republished by ceicdata.com",
+  "pricing_version": "2026-12-21.1",
+  "exchange_rates": [
+    {
+      "effective_from": "2026-12-15",
+      "usd_inr": "92.213",
+      "source": "RBI reference rate for 15 December 2026, as republished by ceicdata.com"
+    }
+  ],
   "quality_version": "2026-12-21.1",
   "assumptions": "quality_score and cold_start_ttft_ms are operator settings, not measurements: no published benchmark covering all four models was found. Scores follow how each provider positions its models.",
   "models": [
@@ -24,7 +30,7 @@
       "unsupported_params": ["temperature", "top_p", "presence_penalty", "frequency_penalty"],
       "max_input_tokens": 922000,
       "prices": [
-        { "effective_from": "2026-12-21", "input_usd_per_million": "0.10", "output_usd_per_million": "0.50" }
+        { "effective_from": "2026-12-21", "input_usd_per_million": "0.10", "cached_input_usd_per_million": "0.01", "cache_write_usd_per_million": "0.125", "output_usd_per_million": "0.50" }
       ],
       "long_context": { "above_input_tokens": 272000, "input_multiplier": "2", "output_multiplier": "1.5" },
       "quality_score": 60,
@@ -38,7 +44,7 @@
       "tools": true,
       "reasoning_efforts": ["low", "medium", "high"],
       "prices": [
-        { "effective_from": "2026-12-21", "input_usd_per_million": "0.30", "output_usd_per_million": "2.50" }
+        { "effective_from": "2026-12-21", "input_usd_per_million": "0.30", "cached_input_usd_per_million": "0.03", "output_usd_per_million": "2.50" }
       ],
       "quality_score": 50,
       "cold_start_ttft_ms": 500
@@ -51,8 +57,8 @@
       "tools": true,
       "reasoning_efforts": ["low", "medium", "high"],
       "prices": [
-        { "effective_from": "2026-12-21", "input_usd_per_million": "0.75", "output_usd_per_million": "3.75" },
-        { "effective_from": "2027-01-01", "input_usd_per_million": "1.50", "output_usd_per_million": "7.50" }
+        { "effective_from": "2026-12-21", "input_usd_per_million": "0.75", "cached_input_usd_per_million": "0.075", "output_usd_per_million": "3.75" },
+        { "effective_from": "2027-01-01", "input_usd_per_million": "1.50", "cached_input_usd_per_million": "0.15", "output_usd_per_million": "7.50" }
       ],
       "quality_score": 75,
       "cold_start_ttft_ms": 900
@@ -67,7 +73,7 @@
       "unsupported_params": ["temperature", "top_p", "presence_penalty", "frequency_penalty"],
       "max_input_tokens": 922000,
       "prices": [
-        { "effective_from": "2026-12-21", "input_usd_per_million": "2.00", "output_usd_per_million": "10.00" }
+        { "effective_from": "2026-12-21", "input_usd_per_million": "2.00", "cached_input_usd_per_million": "0.10", "cache_write_usd_per_million": "2.50", "output_usd_per_million": "10.00" }
       ],
       "long_context": { "above_input_tokens": 272000, "input_multiplier": "2", "output_multiplier": "1.5" },
       "quality_score": 90,
