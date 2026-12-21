@@ -1,0 +1,26 @@
+:root {
+  --canvas: #fdfaf7;
+  --shade: #f5ede8;
+  --ink: #2a1512;
+  --ink-soft: #6e5650;
+  --tomato: #c9281b;
+  --leaf: #2c6a3c;
+  --rule: #eaddd6;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--canvas);
+  color: var(--ink);
+  font-family: "Archivo Variable", system-ui, sans-serif;
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}

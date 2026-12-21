@@ -1,0 +1,107 @@
+import asyncio
+import contextlib
+import time
+from collections.abc import AsyncIterator
+
+import httpx
+import pytest
+from fastapi import FastAPI
+from redis.asyncio import Redis
+
+from apps.control.app import create_app
+from shared.config import ServiceSettings
+from shared.contracts import CheckState, Heartbeat, ServiceName
+from shared.heartbeat import heartbeat_key
+
+pytestmark = pytest.mark.integration
+DEAD_DATABASE = "postgresql+asyncpg://canary-user:canary-secret@127.0.0.1:1/db"
+DEAD_REDIS = "redis://:canary-secret@127.0.0.1:1/0"
+
+
+def configure(monkeypatch: pytest.MonkeyPatch, database: str, redis: str) -> ServiceSettings:
+    monkeypatch.setenv("TOMATO_DATABASE_URL", database)
+    monkeypatch.setenv("TOMATO_REDIS_URL", redis)
+    monkeypatch.setenv("TOMATO_PORT", "8000")
+    monkeypatch.setenv("TOMATO_HEARTBEAT_INTERVAL_SECONDS", "0.1")
+    return ServiceSettings()
+
+
+@contextlib.asynccontextmanager
+async def running(app: FastAPI) -> AsyncIterator[httpx.AsyncClient]:
+    async with (
+        app.router.lifespan_context(app),
+        httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://test") as client,
+    ):
+        yield client
+
+
+@pytest.fixture
+async def redis(redis_url: str) -> AsyncIterator[Redis]:
+    client: Redis = Redis.from_url(redis_url, decode_responses=True)
+    keys = [heartbeat_key(n) for n in ServiceName]
+    await client.delete(*keys)
+    yield client
+    await client.delete(*keys)
+    await client.aclose()
+
+
+async def beat(redis: Redis, service: ServiceName, ready: bool = True) -> None:
+    now = "2026-01-01T00:00:00Z"
+    value = Heartbeat.model_validate({"service": service, "ready": ready, "sent_at": now})
+    await redis.set(heartbeat_key(service), value.model_dump_json(), px=30_000)
+
+
+async def test_status_is_ok_only_when_every_process_reports(
+    monkeypatch: pytest.MonkeyPatch, migrated_database: str, redis_url: str, redis: Redis
+) -> None:
+    app = create_app(configure(monkeypatch, migrated_database, redis_url))
+    async with running(app) as client:
+        for _ in range(100):  # control publishes its own heartbeat
+            if await redis.exists(heartbeat_key(ServiceName.CONTROL)):
+                break
+            await asyncio.sleep(0.05)
+        alone = await client.get("/api/health")
+        assert alone.status_code == 503
+        assert alone.headers["cache-control"] == "no-store"
+        states = {s["name"]: s["state"] for s in alone.json()["services"]}
+        assert states == {n.value: "ok" if n == "control" else "failed" for n in ServiceName}
+
+        others = [n for n in ServiceName if n is not ServiceName.CONTROL]
+        for name in others:
+            await beat(redis, name)
+        healthy = await client.get("/api/health")
+        assert (healthy.status_code, healthy.json()["status"]) == (200, "ok")
+        assert healthy.json()["not_implemented"], "unbuilt features must be declared"
+
+        await beat(redis, others[0], ready=False)
+        assert (await client.get("/api/health")).status_code == 503
+    assert not await redis.exists(heartbeat_key(ServiceName.CONTROL)), "not removed on shutdown"
+
+
+async def test_unmigrated_database_is_alive_but_not_ready(
+    monkeypatch: pytest.MonkeyPatch, empty_database: str, redis_url: str
+) -> None:
+    app = create_app(configure(monkeypatch, empty_database, redis_url))
+    async with running(app) as client:
+        assert (await client.get("/healthz")).status_code == 200
+        ready = await client.get("/readyz")
+        assert ready.status_code == 503
+        checks = {c["name"]: c for c in ready.json()["checks"]}
+        assert checks["postgres"]["detail"] == "Migrations not applied"
+        assert checks["redis"]["state"] == CheckState.OK
+
+
+async def test_unreachable_dependencies_fail_quickly_without_leaking(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    app = create_app(configure(monkeypatch, DEAD_DATABASE, DEAD_REDIS))
+    async with running(app) as client:
+        started = time.monotonic()
+        response = await client.get("/api/health")
+        assert time.monotonic() - started < 6
+        assert (await client.get("/healthz")).status_code == 200
+    assert response.status_code == 503
+    assert {c["state"] for c in response.json()["dependencies"]} == {"failed"}
+    assert {s["state"] for s in response.json()["services"]} == {"unknown"}
+    assert "canary" not in response.text
+    assert "canary" not in " ".join(r.getMessage() for r in caplog.records)

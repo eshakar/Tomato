@@ -1,0 +1,5 @@
+.page {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: clamp(24px, 5vw, 64px) clamp(20px, 5vw, 48px) 96px;
+}

@@ -1,0 +1,38 @@
+# Tomato AI Platform
+
+Full specification: [TOMATO_BUILD.md](TOMATO_BUILD.md). Progress and evidence: [docs/progress.md](docs/progress.md). Decisions: [docs/architecture.md](docs/architecture.md).
+
+Work on one phase at a time. Read those three files and `git status` first, run that phase's acceptance checks plus relevant regressions, update `docs/progress.md` with evidence, then stop.
+
+## Rules that always apply
+
+- Keep the external contract in TOMATO_BUILD.md exact: `/v1/chat/completions`, `/api/eval/team`, `/api/eval/providers`, the `X-Tomato-Chaos` header and `TOMATO_EVAL_ENABLED`.
+- Never print credentials or put them in prompts, logs, fixtures, screenshots, Git or browser bundles.
+- No deployment, publishing or paid provider calls without the user's explicit authorization.
+- Fixture adapters are labelled as fixtures. Real mode never falls back to them.
+- Never invent test counts, prices, metrics or provider responses. Record unrun checks as pending.
+- Remove an entry from `shared/capabilities.py` only when its phase passes its acceptance checks.
+- Each phase report lists changed files, exact PowerShell commands, passed/failed/skipped checks, risks and a suggested commit message.
+
+## Layout
+
+- `python-tomato/apps/<service>`: one process each. Services never import each other; `tests/test_boundaries.py` enforces it.
+- `python-tomato/shared`: contracts and libraries. `python-tomato/devtools`: local tooling, never shipped in the image.
+- `infra/Caddyfile` is the public proxy. `devtools/dev_proxy.py` mirrors it for native runs; a test keeps the routes equal.
+- Migrations must stay compatible with the previous release, because readiness accepts a newer schema.
+
+## Commands (PowerShell, repo root)
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\setup.ps1
+powershell -ExecutionPolicy Bypass -File scripts\check.ps1
+powershell -ExecutionPolicy Bypass -File scripts\dev.ps1
+powershell -ExecutionPolicy Bypass -File scripts\smoke.ps1
+```
+
+## Version constraints
+
+- Sass stays on 1.x: Next.js 16.5 does not accept 2.x.
+- TypeScript stays below 6.1: required by `eslint-config-next` 16.5.
+- ESLint stays on 9.x: the React, import and jsx-a11y plugins do not support 10.
+- React must stay below 19.4 for React Three Fiber 9 (Phase 10).

@@ -1,0 +1,3 @@
+# @parcel/watcher ships prebuilt binaries, so its source build script is not needed.
+allowBuilds:
+  "@parcel/watcher": false

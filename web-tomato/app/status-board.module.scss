@@ -1,0 +1,216 @@
+$narrow: 960px;
+$stem: 14px; // horizontal centre of the vine
+
+.header {
+  margin-bottom: 56px;
+}
+
+.product {
+  margin: 0 0 40px;
+  font-weight: 650;
+  color: var(--tomato);
+}
+
+.headline {
+  margin: 0;
+  max-width: 16ch;
+  font-size: clamp(2.5rem, 8vw, 5.25rem);
+  font-stretch: 118%;
+  font-weight: 720;
+  line-height: 0.98;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+
+.meta,
+.error {
+  max-width: 62ch;
+  margin: 24px 0 0;
+  color: var(--ink-soft);
+}
+
+.error {
+  color: var(--tomato);
+  font-weight: 560;
+}
+
+// One stem runs behind every group; each component is a fruit on it.
+.vine {
+  position: relative;
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 8px auto 8px ($stem - 1px);
+    width: 2px;
+    border-radius: 2px;
+    background: var(--leaf);
+    opacity: 0.45;
+  }
+
+  &[data-stale="true"] {
+    opacity: 0.55;
+  }
+}
+
+.group {
+  display: grid;
+  grid-template-columns: minmax(0, 17rem) minmax(0, 1fr);
+  gap: 8px 48px;
+  padding-left: 48px;
+
+  & + & {
+    margin-top: 48px;
+  }
+
+  @media (max-width: $narrow) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.groupTitle {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 680;
+  line-height: 1.35;
+}
+
+.groupNote {
+  margin: 4px 0 0;
+  color: var(--ink-soft);
+}
+
+.components {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.component {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 10rem) 5.5rem minmax(0, 1fr);
+  gap: 0 16px;
+  align-items: baseline;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--rule);
+
+  &:first-child {
+    padding-top: 0;
+  }
+
+  @media (max-width: $narrow) {
+    grid-template-columns: minmax(0, 1fr) auto;
+
+    &:first-child {
+      padding-top: 12px;
+    }
+  }
+}
+
+.name {
+  font-weight: 620;
+}
+
+.state {
+  position: static;
+  font-weight: 560;
+
+  // Shape as well as colour: filled when running, hollow when not.
+  &::before {
+    content: "";
+    position: absolute;
+    left: calc(-48px + #{$stem} - 8px);
+    width: 16px;
+    height: 16px;
+    margin-top: 0.25em;
+    border: 3px solid currentcolor;
+    border-radius: 50%;
+    background: var(--canvas);
+  }
+
+  [data-state="ok"] & {
+    color: var(--leaf);
+
+    &::before {
+      background: currentcolor;
+    }
+  }
+
+  [data-state="failed"] & {
+    color: var(--tomato);
+  }
+
+  [data-state="unknown"] & {
+    color: var(--ink-soft);
+  }
+}
+
+.detail {
+  color: var(--ink-soft);
+
+  @media (max-width: $narrow) {
+    grid-column: 1 / -1;
+  }
+}
+
+// The markers live in the left gutter, which on wide screens is one grid column away.
+@media (min-width: #{$narrow + 1px}) {
+  .component {
+    position: static;
+  }
+
+  .group {
+    position: relative;
+  }
+
+  .state::before {
+    left: $stem - 8px;
+  }
+}
+
+.planned {
+  margin-top: 88px;
+  padding: 32px;
+  border-radius: 4px;
+  background: var(--shade);
+
+  @media (max-width: $narrow) {
+    margin-inline: -8px;
+    padding: 24px;
+  }
+}
+
+.plannedTitle {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+.plannedNote {
+  max-width: 62ch;
+  margin: 8px 0 24px;
+  color: var(--ink-soft);
+}
+
+.plannedList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  columns: 2 20rem;
+  column-gap: 48px;
+
+  li {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 6px 0;
+    break-inside: avoid;
+  }
+}
+
+.phase {
+  flex: none;
+  color: var(--ink-soft);
+}

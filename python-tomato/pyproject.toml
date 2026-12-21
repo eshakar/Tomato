@@ -1,0 +1,67 @@
+[project]
+name = "python-tomato"
+version = "0.1.0"
+description = "Tomato AI Platform backend services"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "alembic==1.20.1",
+  "asyncpg==0.32.0",
+  "fastapi==0.168.3",
+  "pgvector==0.5.1",
+  "pydantic==2.14.4",
+  "pydantic-settings==2.16.4",
+  "redis==8.2.1",
+  "sqlalchemy[asyncio]==2.1.10",
+  "uvicorn==0.58.0",
+]
+
+[dependency-groups]
+dev = [
+  "httpx==0.29.0",
+  "mypy==2.5.0",
+  "pytest==9.2.0",
+  "pytest-asyncio==1.5.0",
+  "pytest-xdist==3.9.0",
+  "pyyaml==6.0.5",
+  "ruff==0.17.8",
+  "types-pyyaml==6.0.12.20261220",
+]
+# Docker-free local runtime: embedded PostgreSQL + pgvector, and a FAKE Redis server.
+native = [
+  "fakeredis==2.41.0",
+  "pixeltable-pgserver==0.7.2",
+]
+
+[tool.uv]
+package = false
+default-groups = ["dev", "native"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "ASYNC", "S", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101", "S105", "S106", "S603"]
+"devtools/*" = ["S603"]
+
+[tool.mypy]
+strict = true
+plugins = ["pydantic.mypy"]
+packages = ["apps", "shared", "devtools", "tests"]
+
+[[tool.mypy.overrides]]
+module = ["pixeltable_pgserver.*", "asyncpg.*", "fakeredis.*"]
+ignore_missing_imports = true
+follow_imports = "skip"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+pythonpath = ["."]
+# One worker per file: files share no state, tests inside a file may.
+addopts = "-ra --strict-markers -n 4 --dist loadfile"
+markers = ["integration: needs PostgreSQL (external or embedded)"]

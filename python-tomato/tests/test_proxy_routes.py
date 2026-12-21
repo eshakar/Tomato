@@ -1,0 +1,129 @@
+"""The real proxy and its Docker-free stand-in must route identically."""
+
+import asyncio
+import re
+import socket
+import threading
+import time
+from collections.abc import AsyncIterator, Iterator
+from pathlib import Path
+
+import httpx
+import pytest
+import uvicorn
+from fastapi import FastAPI, Request
+from starlette.responses import StreamingResponse
+
+from devtools.dev_proxy import ROUTES, create_proxy, resolve
+
+CADDYFILE = Path(__file__).resolve().parents[2] / "infra" / "Caddyfile"
+
+
+def caddy_routes() -> tuple[tuple[str, str | None], ...]:
+    text = CADDYFILE.read_text(encoding="utf-8")
+    blocks = re.findall(r"^\thandle (\S+) \{\n(.*?)^\t\}", text, re.MULTILINE | re.DOTALL)
+    routes: list[tuple[str, str | None]] = []
+    for pattern, body in blocks:
+        upstream = re.search(r"reverse_proxy ([\w-]+):", body)
+        routes.append((pattern, upstream.group(1) if upstream else None))
+    return tuple(routes)
+
+
+def test_dev_proxy_matches_caddyfile() -> None:
+    assert caddy_routes() == ROUTES
+
+
+@pytest.mark.parametrize(
+    ("path", "upstream"),
+    [
+        ("/v1/chat/completions", "gateway"),
+        ("/api/eval/team", "control"),
+        ("/api/eval/providers", "control"),
+        ("/api/admin/teams", "control"),
+        ("/api/health", "control"),
+        ("/api/refunds/x", "refund-agent"),
+        ("/api/other", None),
+        ("/", "web"),
+        ("/v1x", "web"),
+    ],
+)
+def test_paths_reach_their_owner(path: str, upstream: str | None) -> None:
+    assert resolve(path) == upstream
+
+
+def serve(app: FastAPI) -> tuple[uvicorn.Server, str]:
+    sock = socket.socket()
+    sock.bind(("127.0.0.1", 0))
+    server = uvicorn.Server(uvicorn.Config(app, log_level="error"))
+    threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True).start()
+    deadline = time.monotonic() + 10
+    while not server.started:
+        assert time.monotonic() < deadline, "test server did not start"
+        time.sleep(0.01)
+    return server, f"http://127.0.0.1:{sock.getsockname()[1]}"
+
+
+@pytest.fixture
+def proxied() -> Iterator[tuple[str, threading.Event]]:
+    release = threading.Event()
+    upstream = FastAPI()
+
+    @upstream.get("/v1/stream")
+    async def stream() -> StreamingResponse:
+        async def events() -> AsyncIterator[str]:
+            yield "data: first\n\n"
+            await asyncio.to_thread(release.wait, 10)
+            yield "data: [DONE]\n\n"
+
+        return StreamingResponse(events(), media_type="text/event-stream")
+
+    @upstream.get("/v1/headers")
+    async def headers(request: Request) -> dict[str, str]:
+        return dict(request.headers)
+
+    @upstream.post("/v1/echo")
+    async def echo(request: Request) -> dict[str, str]:
+        return {
+            "body": (await request.body()).decode(),
+            "query": request.url.query,
+            "auth": request.headers["authorization"],
+        }
+
+    upstream_server, upstream_url = serve(upstream)
+    proxy_server, proxy_url = serve(create_proxy({"gateway": upstream_url}))
+    yield proxy_url, release
+    release.set()
+    proxy_server.should_exit = upstream_server.should_exit = True
+
+
+def test_first_event_arrives_while_the_stream_is_still_open(
+    proxied: tuple[str, threading.Event],
+) -> None:
+    url, release = proxied
+    with httpx.stream("GET", f"{url}/v1/stream", timeout=5, trust_env=False) as response:
+        assert response.headers["content-type"].startswith("text/event-stream")
+        events = response.iter_text()
+        # Upstream is blocked until release is set, so a buffering proxy times out here.
+        assert next(events) == "data: first\n\n"
+        release.set()
+        assert "".join(events) == "data: [DONE]\n\n"
+
+
+def test_proxy_does_not_ask_for_compression_the_caller_did_not(
+    proxied: tuple[str, threading.Event],
+) -> None:
+    with httpx.Client(trust_env=False) as client:
+        client.headers.clear()
+        sent = client.get(f"{proxied[0]}/v1/headers").json()
+    assert "accept-encoding" not in sent
+    assert "user-agent" not in sent
+
+
+def test_request_is_forwarded_unchanged(proxied: tuple[str, threading.Event]) -> None:
+    reply = httpx.post(
+        f"{proxied[0]}/v1/echo?a=b%20c",
+        content="नमस्ते".encode(),
+        headers={"Authorization": "Bearer test"},
+        trust_env=False,
+    )
+    assert reply.json() == {"body": "नमस्ते", "query": "a=b%20c", "auth": "Bearer test"}

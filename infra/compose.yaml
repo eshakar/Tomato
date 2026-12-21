@@ -1,0 +1,149 @@
+# Run through scripts/compose.ps1, or from the repo root:
+#   docker compose --env-file .env -f infra/compose.yaml up --build --wait
+name: tomato
+
+x-python: &python
+  image: tomato-python:local
+  build:
+    context: ../python-tomato
+  init: true
+  restart: unless-stopped
+  stop_grace_period: 30s
+  security_opt: ["no-new-privileges:true"]
+  networks: [data, edge]
+  depends_on:
+    migrate: { condition: service_completed_successfully }
+    postgres: { condition: service_healthy }
+    redis: { condition: service_healthy }
+  healthcheck:
+    test: ["CMD", "python", "-m", "shared.probe"]
+    interval: 10s
+    timeout: 5s
+    retries: 6
+    start_period: 15s
+
+x-env: &env
+  TOMATO_ENV: ${TOMATO_ENV:-local}
+  TOMATO_PROVIDER_MODE: ${TOMATO_PROVIDER_MODE:-fixture}
+  TOMATO_EVAL_ENABLED: ${TOMATO_EVAL_ENABLED:-false}
+  TOMATO_LOG_LEVEL: ${TOMATO_LOG_LEVEL:-INFO}
+  TOMATO_DATABASE_URL: &database_url postgresql+asyncpg://tomato:${POSTGRES_PASSWORD:?run scripts/init-env.ps1}@postgres:5432/tomato
+  TOMATO_REDIS_URL: redis://:${REDIS_PASSWORD:?run scripts/init-env.ps1}@redis:6379/0
+  TOMATO_BIND_HOST: 0.0.0.0
+  TOMATO_PORT: "8000"
+
+services:
+  postgres:
+    image: pgvector/pgvector:0.8.7-pg17-bookworm
+    restart: unless-stopped
+    networks: [data]
+    environment:
+      POSTGRES_USER: tomato
+      POSTGRES_DB: tomato
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run scripts/init-env.ps1}
+    volumes: ["postgres-data:/var/lib/postgresql/data"]
+    healthcheck:
+      # Over TCP, because the image's init phase answers on the local socket only.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "tomato", "-d", "tomato"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
+
+  redis:
+    image: redis:8.2.13-bookworm
+    restart: unless-stopped
+    networks: [data]
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?run scripts/init-env.ps1}
+    command: ["sh", "-c", "exec redis-server --appendonly yes --requirepass \"$$REDISCLI_AUTH\""]
+    volumes: ["redis-data:/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  migrate:
+    image: tomato-python:local
+    build:
+      context: ../python-tomato
+    command: ["python", "-m", "alembic", "upgrade", "head"]
+    restart: "no"
+    networks: [data]
+    environment:
+      TOMATO_DATABASE_URL: *database_url
+    healthcheck: { disable: true }
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  gateway:
+    <<: *python
+    command: ["python", "-m", "apps.gateway"]
+    environment:
+      <<: *env
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+
+  control:
+    <<: *python
+    command: ["python", "-m", "apps.control"]
+    environment: *env
+
+  refund-agent:
+    <<: *python
+    command: ["python", "-m", "apps.refund_agent"]
+    environment: *env
+
+  trace-worker:
+    <<: *python
+    command: ["python", "-m", "apps.trace_worker"]
+    environment: *env
+
+  eval-worker:
+    <<: *python
+    command: ["python", "-m", "apps.eval_worker"]
+    environment: *env
+
+  web:
+    image: tomato-web:local
+    build:
+      context: ../web-tomato
+    init: true
+    restart: unless-stopped
+    networks: [edge]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+
+  # The only published port. Loopback by default; Phase 12 adds TLS and a public bind.
+  proxy:
+    image: caddy:2.11.9-alpine
+    restart: unless-stopped
+    networks: [edge]
+    ports: ["127.0.0.1:${TOMATO_PUBLIC_PORT:-8080}:8080"]
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro"]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    depends_on:
+      gateway: { condition: service_healthy }
+      control: { condition: service_healthy }
+      refund-agent: { condition: service_healthy }
+      web: { condition: service_healthy }
+
+networks:
+  # No route in or out: PostgreSQL and Redis are reachable only by backend containers.
+  data:
+    internal: true
+  edge:
+
+volumes:
+  postgres-data:
+  redis-data:
