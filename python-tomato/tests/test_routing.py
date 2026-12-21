@@ -19,6 +19,7 @@ from redis.asyncio import Redis
 from apps.gateway.chat_request import parse_chat_request
 from apps.gateway.dispatch import TRANSIENT, Answer, Dispatcher
 from apps.gateway.errors import GatewayError
+from apps.gateway.guardrails import guard
 from apps.gateway.health import TTFT_MIN_SAMPLES, Permit, ProviderHealth
 from apps.gateway.providers.types import (
     Completion,
@@ -238,7 +239,7 @@ class Rig:
             jitter=lambda: 1.0,
         )
         body = {"messages": [{"role": "user", "content": "hi"}], "stream": stream}
-        chat = parse_chat_request(json.dumps(body).encode())
+        chat, _ = await guard(parse_chat_request(json.dumps(body).encode()), [])
         return await dispatcher.run(route, chat, self.clock.now + deadline)
 
     def scripted(self, seconds: float = 0, **steps: list[Step]) -> Scripted:

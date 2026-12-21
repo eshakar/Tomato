@@ -1,7 +1,7 @@
 # Checks /v1/chat/completions with the official OpenAI Python SDK, through the public origin.
 #
 #   scripts\sdk.ps1                                 fixture mode: free, offline
-#   scripts\sdk.ps1 -Live -Provider openai          real mode: about 10 small PAID requests
+#   scripts\sdk.ps1 -Live -Provider openai          real mode: about 12 small PAID requests
 #
 # -Live runs only when asked for, and only against a platform started in real mode.
 param(

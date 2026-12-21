@@ -180,6 +180,32 @@ def check_routing(client: httpx.Client, admin_token: str, hooks: bool) -> None:
     check("an unknown chaos name gives 400", seen[0] == 400, seen)
 
 
+def check_guardrails(client: httpx.Client, admin_token: str) -> None:
+    """The made-up personal details here must never appear in a service log."""
+    admin = httpx.Client(base_url=client.base_url, headers=bearer(admin_token), trust_env=False)
+    with admin:
+        body = {"name": "guardrail check", "config": {"blocked_topics": ["gambling"]}}
+        team_id = admin.post("/api/admin/teams", json=body).raise_for_status().json()["id"]
+        issued = admin.post(f"/api/admin/teams/{team_id}/keys").raise_for_status().json()
+        headers = bearer(issued["api_key"])
+
+    def ask(text: str, **body: Any) -> httpx.Response:
+        messages = [{"role": "user", "content": text}]
+        return client.post(CHAT, headers=headers, json={"messages": messages} | body)
+
+    reply = ask("I am canary.person@example.com, +91 98765 43210, 2345 6789 0124, ABCDE1234F")
+    seen = reply.headers.get("x-tomato-redactions")
+    check("personal details are redacted", seen == "aadhaar=1, email=1, pan=1, phone=1", seen)
+    reply = ask("Where is order 9876543210?")
+    check("an order number is not", "x-tomato-redactions" not in reply.headers)
+    for stream in (False, True):
+        reply = ask("Where can I place a bet on tonight's final?", stream=stream)
+        code = reply.json()["error"]["code"] if reply.status_code == 400 else reply.status_code
+        check(f"a blocked topic is refused, stream={stream}", code == "blocked_topic", code)
+    reply = ask("What is the best bet for a quick dinner?")
+    check("a harmless phrase is allowed", reply.status_code == 200, reply.status_code)
+
+
 def wait(name: str, condition: Any, limit: float = 5) -> None:
     started = time.monotonic()
     while not (passed := condition()) and time.monotonic() - started < limit:
@@ -201,8 +227,11 @@ def main() -> int:
         check_keys(client, admin_token)
         if client.get("/api/health").json()["provider_mode"] == "fixture":
             check_routing(client, admin_token, args.hooks == "on")
+            check_guardrails(client, admin_token)
         else:
-            print("SKIP  routing and chaos: these would send paid requests in real mode")
+            print(
+                "SKIP  routing, chaos and guardrails: these would send paid requests in real mode"
+            )
     print(f"{failures} contract check(s) failed" if failures else "Contract checks passed")
     return 1 if failures else 0
 

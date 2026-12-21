@@ -22,6 +22,7 @@ Work on one phase at a time. Read those three files and `git status` first, run 
 - Database changes that affect a key or team must notify the `tomato_config` channel, or gateways serve stale settings.
 - Migrations must stay compatible with the previous release, because readiness accepts a newer schema.
 
+- Nothing may read chat text before `apps/gateway/guardrails.py` has redacted it. New stores, logs and calls take a `SafeChatRequest`.
 - `python-tomato/shared/catalog.json` is the only place model names and abilities live. Check official docs before changing it.
 
 ## Commands (PowerShell, repo root)

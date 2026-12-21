@@ -7,7 +7,7 @@ import time
 import uuid
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import aclosing
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any
 
@@ -19,6 +19,7 @@ from apps.gateway.chat_request import read_chat_request
 from apps.gateway.directory import TeamContext
 from apps.gateway.dispatch import Dispatcher
 from apps.gateway.errors import GatewayError
+from apps.gateway.guardrails import guard
 from apps.gateway.health import Permit, ProviderHealth
 from apps.gateway.providers.types import (
     Completion,
@@ -30,6 +31,7 @@ from apps.gateway.providers.types import (
     Usage,
 )
 from apps.gateway.routing import parse_chaos, plan_route
+from apps.gateway.structured import OutputContract, run_structured
 from shared.catalog import Catalog
 from shared.config import GatewaySettings
 from shared.providers import ProviderName
@@ -206,6 +208,15 @@ class EventStream(Response):
             await self._events.aclose()  # closes the upstream connection too
 
 
+async def _replay(completion: Completion) -> AsyncGenerator[Delta]:
+    """A reply that had to be checked as a whole, in the form of a stream."""
+    calls = tuple(completion.tool_calls)
+    yield Delta(content=completion.content, refusal=completion.refusal, tool_calls=calls)
+    yield Delta(finish_reason=completion.finish_reason)
+    if completion.usage:
+        yield Delta(usage=completion.usage)
+
+
 async def _events(
     reply: Reply,
     first: Delta,
@@ -275,7 +286,10 @@ async def create_chat_completion(
 ) -> Response:
     deadline = asyncio.get_running_loop().time() + settings.request_deadline_seconds
     chaos = parse_chaos(request.headers.get("x-tomato-chaos"), enabled=settings.eval_enabled)
-    chat = await read_chat_request(request, settings.max_request_bytes)
+    received = await read_chat_request(request, settings.max_request_bytes)
+    chat, redactor = await guard(received, team.config.blocked_topics)
+    wanted = chat.response_format and chat.response_format.json_schema
+    contract = OutputContract(wanted.schema_) if wanted else None
     strategy = team.config.route_strategy
     by_speed = strategy is RouteStrategy.FASTEST
     route = plan_route(
@@ -288,11 +302,17 @@ async def create_chat_completion(
         chaos=chaos,
     )
     mode = {"X-Tomato-Provider-Mode": settings.provider_mode.value}
+    if redactor.counts:
+        found = sorted(redactor.counts.items())
+        mode["X-Tomato-Redactions"] = ", ".join(f"{kind}={count}" for kind, count in found)
     dispatcher = Dispatcher(providers, health, settings)
     try:
-        answer = await until_disconnect(
-            request.receive, dispatcher.run(route, chat, deadline), deadline
+        work = (
+            run_structured(dispatcher, route, chat, contract, redactor, deadline)
+            if contract
+            else dispatcher.run(route, chat, deadline)
         )
+        answer = await until_disconnect(request.receive, work, deadline)
     except ClientDisconnectedError:
         log.info("client_disconnected streaming=%s", chat.stream)
         return Response(status_code=CLIENT_CLOSED_REQUEST)
@@ -315,6 +335,9 @@ async def create_chat_completion(
     headers = {"X-Tomato-Provider": model.provider.value, **mode, **route.headers()}
     if answer.dropped:
         headers["X-Tomato-Dropped-Params"] = ",".join(answer.dropped)
+    if answer.completion and chat.stream:
+        rest = _replay(answer.completion)
+        answer = replace(answer, completion=None, first=await anext(rest), rest=rest)
     if answer.completion:
         return JSONResponse(_completion_body(reply, answer.completion), headers=headers)
     if answer.first is None or answer.rest is None:

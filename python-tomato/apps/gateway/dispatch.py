@@ -14,8 +14,8 @@ from contextlib import suppress
 from dataclasses import dataclass
 from typing import Any
 
-from apps.gateway.chat_request import ChatRequest
 from apps.gateway.errors import GatewayError
+from apps.gateway.guardrails import SafeChatRequest
 from apps.gateway.health import Permit, ProviderHealth
 from apps.gateway.providers.types import (
     Completion,
@@ -79,7 +79,7 @@ class Dispatcher:
         self._sleep = sleep
         self._jitter = jitter
 
-    async def run(self, route: Route, chat: ChatRequest, deadline: float) -> Answer:
+    async def run(self, route: Route, chat: SafeChatRequest, deadline: float) -> Answer:
         waiting = [_Candidate(model) for model in route.ranked]
         failures: list[ProviderError] = []
         waits: list[float] = []  # known times until a model is worth calling again
@@ -129,7 +129,7 @@ class Dispatcher:
         return max(ceiling * (0.5 + self._jitter() / 2), error.retry_after or 0)
 
     async def _attempt(
-        self, route: Route, model: ModelSpec, permit: Permit, chat: ChatRequest
+        self, route: Route, model: ModelSpec, permit: Permit, chat: SafeChatRequest
     ) -> Answer:
         attempt = Attempt(model)
         route.attempts.append(attempt)
@@ -164,6 +164,7 @@ class Dispatcher:
         finally:
             attempt.duration_ms = round((self._clock() - started) * 1000)
         attempt.outcome = "ok"
+        attempt.usage = answer.completion.usage if answer.completion else None
         await self._health.succeeded(model, permit)
         if chat.stream:
             await self._health.record_first_token(model, attempt.duration_ms)

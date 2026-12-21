@@ -4,7 +4,7 @@
 - [x] Phase 01: Control API, teams and test hooks (native checks passed; same Docker and CI checks pending)
 - [x] Phase 02: OpenAI contract and two providers (offline checks passed; live provider checks pending)
 - [x] Phase 03: Routing and outage recovery (offline checks passed; live provider checks pending)
-- [ ] Phase 04: Guardrails and safe output
+- [x] Phase 04: Guardrails and safe output (offline checks passed; live provider checks pending)
 - [ ] Phase 05: RPM, token budgets and rupee accounting
 - [ ] Phase 06: Semantic cache
 - [ ] Phase 07: Traces and dashboard APIs
@@ -14,6 +14,38 @@
 - [ ] Phase 11: Contract audit and performance
 - [ ] Phase 12: Deployment and evaluator walkthrough
 - [ ] Phase 13: Optional extensions
+
+## Phase 04 evidence, 21 December 2026
+
+Same machine. Provider replies came from fixtures or scripted providers. **No live provider call has been made.**
+
+### Passed
+
+| Check | Result |
+|---|---|
+| `scripts\check.ps1 -Only python` | Lockfile, format, lint and strict types clean; 409 tests passed |
+| `scripts\check.ps1 -Only web` | Lint, types and production build clean |
+| `scripts\smoke.ps1` | 18 of 18, with hooks on and with hooks off |
+| `scripts\contract.ps1` | 50 of 50 with hooks on, 25 of 25 with hooks off, now including guardrails |
+| `scripts\sdk.ps1` | 22 of 22, fixture mode, now including parsed structured output |
+| Service logs from both runs | No team key, admin token or test personal detail found |
+
+- `tests/test_guardrails.py`: what is and is not redacted, including every pair of details side by side, blocked paraphrases, harmless near-matches, and hostile text and schemas.
+- `tests/test_chat.py`: made-up personal details never reach a recording provider or the log, valid first replies, repair, failed repair, and no invalid text in streams.
+
+One-off measurements on this machine: 4,000 random Indian mobile numbers in six formats were all redacted. Redaction took about 0.3 ms for 1,000 characters and 1.3 s for 4 million.
+
+### Found by the tests and fixed
+
+- An Aadhaar number written right after a phone number was taken for part of a card number and passed through.
+- A rejected partial match could hide the start of a real phone number.
+
+### Pending
+
+- Live provider checks, now also covering how each provider follows a schema.
+- CI on this phase, including the changed proxy logging, which only CI can validate here.
+- There is no cache or trace store yet. Phases 06 and 07 must repeat the personal data checks on them.
+- The topic lists and near-matches were written by hand, not taken from real traffic.
 
 ## Phase 03 evidence, 21 December 2026
 
@@ -39,7 +71,7 @@ Same machine. Provider replies came from fixtures or scripted providers. **No li
 ### Pending
 
 - Live provider checks, as in Phase 02. Real outage behaviour, such as how each provider signals overload, is not yet observed.
-- CI on this phase, which runs the breaker tests on real Redis.
+- ~~CI on this phase.~~ Passed on commit `fb829c3`: [run 50738987393](https://github.com/eshakar/Tomato/actions/runs/50738987393), including the breaker tests on real Redis.
 - Real mode still has no spending limit until Phase 05, and fallbacks can add cost.
 
 ## Phase 02 evidence, 21 December 2026

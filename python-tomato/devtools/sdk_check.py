@@ -9,12 +9,24 @@ import json
 import os
 import sys
 from collections.abc import Callable
-from typing import Any
+from typing import Any, Literal
 
 import httpx
 from openai import APIStatusError, AuthenticationError, BadRequestError, OpenAI
+from pydantic import BaseModel
 
 from shared.catalog import load_catalog
+
+
+class Line(BaseModel):
+    item: str
+    quantity: int
+
+
+class Order(BaseModel):
+    status: Literal["paid", "due"]
+    lines: list[Line]
+
 
 TOOL: Any = {
     "type": "function",
@@ -144,6 +156,23 @@ def check_provider(client: OpenAI, provider: str, mode: str, default_model: str)
 
         return test
 
+    def structured(stream: bool) -> Callable[[], None]:
+        def test() -> None:
+            ask: Any = [{"role": "user", "content": "Order A-1 is paid. It has 2 lines. Extract."}]
+            if stream:
+                with client.chat.completions.stream(
+                    model="auto", messages=ask, response_format=Order
+                ) as events:
+                    parsed = events.get_final_completion().choices[0].message.parsed
+            else:
+                reply = client.chat.completions.parse(
+                    model="auto", messages=ask, response_format=Order
+                )
+                parsed = reply.choices[0].message.parsed
+            assert isinstance(parsed, Order), "nothing was parsed"
+
+        return test
+
     def cancel() -> None:
         stream = client.chat.completions.create(model="auto", messages=count, stream=True)
         next(iter(stream))
@@ -157,6 +186,8 @@ def check_provider(client: OpenAI, provider: str, mode: str, default_model: str)
     run(f"{provider}: streamed tool arguments", streamed_tool_call)
     run(f"{provider}: two-turn tool exchange", tool_exchange(keep_extras=True))
     run(f"{provider}: two-turn exchange, minimal client", tool_exchange(keep_extras=False))
+    run(f"{provider}: structured output", structured(stream=False))
+    run(f"{provider}: structured output, streamed", structured(stream=True))
     run(f"{provider}: early close, then a new request", cancel)
 
 

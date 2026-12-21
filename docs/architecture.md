@@ -118,6 +118,48 @@ A single failure is normally invisible to the client, because another model answ
 
 **Fixture mode** replaces the network, not the adapters, and imitates each provider's quirks. Its text replies start with `[fixture:...]`, and every response carries `X-Tomato-Provider-Mode`.
 
+## Guardrails
+
+Every chat request is redacted, then checked for blocked topics, before a model is chosen. Later phases put the cache and traces after this step too. Only this step can create the request type that the dispatcher accepts, so the type checker refuses code that skips it.
+
+### Personal details
+
+Emails, Indian and international phone numbers, Aadhaar numbers and PANs become placeholders such as `[PHONE_1]`. The same value gets the same placeholder throughout a request, so a model can still tell two people apart. Clients see the placeholders in replies: the originals are not put back. `X-Tomato-Redactions` counts what was replaced.
+
+- **Where:** all message text, names, tool descriptions and schemas, tool arguments and results, response schemas and stop strings. Devanagari and other digits are recognised.
+- **JSON** inside text stays valid JSON, with its layout unchanged.
+- **Identifiers** such as function and property names are never altered. One that looks like personal data is refused with 400 `sensitive_identifier`. Tool call IDs that do are renamed consistently.
+- **Order numbers:** plain digits labelled as an order, invoice, ticket and so on, in English or Hindi, are left alone. `+91` numbers are always redacted.
+- **Logs** pass through the same patterns as a last resort. The proxy keeps no access or error log, and HTTP libraries log only warnings and errors.
+
+**What it misses.** This is pattern matching, not understanding.
+
+- Names, postal addresses, bank, card, passport and Aadhaar virtual ID numbers, UPI IDs and dates of birth.
+- Details written in words ("nine eight seven…", "raj at example dot com"), split across messages, encoded, or in images.
+- A phone number that someone labels as an order number.
+- An unlabelled 12-digit Aadhaar number with a wrong checksum, as in a typing mistake.
+- Gemini thought signatures and tool call IDs with nothing recognisable in them pass through, because they are opaque.
+
+It can also redact too much: an unlabelled 10-digit number starting with 6 to 9 is treated as a phone number.
+
+### Blocked topics
+
+A match returns 400 with type `policy_violation` and code `blocked_topic`. All user messages count, not only the last. System messages count too, except sentences that forbid something, such as "never discuss gambling".
+
+Case, accents, invisible characters, look-alike letters, `g4mbling` and `g a m b l i n g` are undone first. Gambling, politics, weapons, drugs and cryptocurrency have a vocabulary, in English with some Hindi, that also catches paraphrases such as "put money on tonight's match", and ignores phrases such as "best bet". Any other topic matches only its own words and simple endings.
+
+It misses paraphrases outside the vocabulary, other languages, and words split across message parts. It does not check replies or tool results.
+
+### JSON schema output
+
+A `json_schema` reply is checked by the gateway, whatever the provider promises. If it does not match, the model gets one repair request naming the places and rules broken. Its own earlier reply is redacted first. A second mismatch returns 502 `invalid_structured_output`, with a header that stops the OpenAI SDK from repeating the exchange. `usage` adds up both generations.
+
+- **Schemas** may be up to 64 KB and 32 levels deep. `$ref` must stay inside the schema. `$id`, `$anchor`, dynamic references and `patternProperties` are refused. `pattern` runs on RE2, so look-around is not available.
+- **Refusals and tool calls** are passed on unchecked, because they are not replies in the schema. A reply cut off by the provider's content filter keeps that finish reason but loses its text.
+- **Schemas containing personal details** are redacted like everything else, and replies are checked against the redacted version.
+
+**Latency.** A schema stream sends nothing until the whole reply has been generated and checked, and a repair roughly doubles that. The client then gets the reply in one chunk. Ordinary streams stay incremental.
+
 ## Routing and outages
 
 **Filters first.** A model is left out if the team may not use it, or if it cannot handle the request's tools, reasoning effort or length. Length is estimated from the text, so a request near a limit can still be refused by the provider.
@@ -171,6 +213,9 @@ Every limit above is a `TOMATO_` setting in [config.py](../python-tomato/shared/
 | Fail over first, wait only when nothing is left | The client gets an answer sooner | A brief blip moves a request off its preferred model |
 | Breaker logic in Redis scripts, on Redis's clock | Counting and leasing are atomic across gateways | Tests need a Lua-capable fake |
 | Breakers fail open without Redis | An outage of a helper must not stop requests | No protection during that time |
+| Placeholders are not swapped back in replies | The gateway keeps no personal data, even in memory | Clients see `[EMAIL_1]` in answers that quote it |
+| Our own patterns for redaction | Few dependencies, and Indian formats need care anyway | We maintain them. The tests are the specification |
+| A word list for topics, not a model | Fast, predictable and explainable | Misses unusual paraphrases. Phase 06's encoder could add a second check |
 | One admin token | Enough until Phase 10 adds sessions | The audit trail cannot tell admins apart |
 | One route policy per team, stored on the team | The contract says "the team's current route policy" | A second named route would need a new table |
 | Readiness accepts a schema newer than the build | Old instances stay up during a rolling deploy | Migrations must be backward compatible |

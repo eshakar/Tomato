@@ -5,6 +5,8 @@ import logging
 import sys
 from datetime import UTC, datetime
 
+from shared.redaction import redact_text
+
 
 class JsonFormatter(logging.Formatter):
     def __init__(self, service: str) -> None:
@@ -17,7 +19,7 @@ class JsonFormatter(logging.Formatter):
             "level": record.levelname,
             "service": self._service,
             "logger": record.name,
-            "event": record.getMessage(),
+            "event": redact_text(record.getMessage()),  # callers should not need this
         }
         if record.exc_info and record.exc_info[0]:
             # The type only: driver exception text can contain hosts, SQL and parameters.
@@ -29,4 +31,6 @@ def configure_logging(service: str, level: str) -> None:
     handler = logging.StreamHandler(sys.stdout)
     handler.setFormatter(JsonFormatter(service))
     logging.basicConfig(level=level, handlers=[handler], force=True)
-    logging.getLogger("httpx").setLevel(logging.WARNING)  # one line per provider call otherwise
+    # At DEBUG these print headers and bodies, including provider keys.
+    for library in ("httpx", "httpcore", "hpack", "asyncpg", "sqlalchemy"):
+        logging.getLogger(library).setLevel(logging.WARNING)

@@ -109,8 +109,16 @@ def _missing_signature(messages: list[dict[str, Any]]) -> bool:
     return any(not call.get("extra_content") for call in histories)
 
 
-def example(schema: dict[str, Any], depth: int = 0) -> Any:
+def example(schema: dict[str, Any], depth: int = 0, root: dict[str, Any] | None = None) -> Any:
     """A small value that fits common JSON Schemas."""
+    root = root if root is not None else schema
+    if isinstance(ref := schema.get("$ref"), str) and depth < 5:
+        target: Any = root
+        for part in ref.removeprefix("#").strip("/").split("/"):
+            target = target.get(part, {}) if part else target
+        return example(target, depth + 1, root)
+    if options := schema.get("anyOf") or schema.get("oneOf"):
+        return example(options[0], depth + 1, root)
     if "const" in schema:
         return schema["const"]
     if schema.get("enum"):
@@ -120,8 +128,15 @@ def example(schema: dict[str, Any], depth: int = 0) -> Any:
         kind = kind[0]
     if kind == "object" or "properties" in schema:
         properties = schema.get("properties", {}) if depth < 5 else {}
-        return {name: example(value, depth + 1) for name, value in properties.items()}
+        return {name: example(value, depth + 1, root) for name, value in properties.items()}
     if kind == "array":
-        return [example(schema["items"], depth + 1)] if schema.get("items") and depth < 5 else []
-    values = {"integer": 1, "number": 1.5, "boolean": True, "null": None}
+        return (
+            [example(schema["items"], depth + 1, root)] if schema.get("items") and depth < 5 else []
+        )
+    values = {
+        "integer": schema.get("minimum", 1),
+        "number": schema.get("minimum", 1.5),
+        "boolean": True,
+        "null": None,
+    }
     return values.get(kind or "", "example")

@@ -35,7 +35,7 @@ Start = Callable[..., str]
 def start(monkeypatch: pytest.MonkeyPatch, redis_url: str) -> Iterator[Start]:
     servers = []
 
-    def run(allowed: list[str] | None = None, **env: str) -> str:
+    def run(allowed: list[str] | None = None, blocked: Any = (), **env: str) -> str:
         defaults = {
             "TOMATO_DATABASE_URL": "postgresql+asyncpg://nobody@127.0.0.1:1/none",
             "TOMATO_REDIS_URL": redis_url,
@@ -55,7 +55,7 @@ def start(monkeypatch: pytest.MonkeyPatch, redis_url: str) -> Iterator[Start]:
             key_id=uuid.uuid4(),
             key_prefix="tmt_test",
             config_version=1,
-            config=TeamConfig(allowed_models=allowed or []),
+            config=TeamConfig(allowed_models=allowed or [], blocked_topics=list(blocked)),
             valid_until=None,
         )
         app.dependency_overrides[authenticate] = lambda: team
@@ -414,3 +414,176 @@ def test_streams_that_break_midway_open_the_breaker_but_are_never_replayed(
     assert len(upstream.requests) == 5, "each broken stream was called once"
     assert post(url, stream=True).status_code == 503
     assert len(upstream.requests) == 5, "the open breaker prevented another call"
+
+
+# Guardrails, end to end. tests/test_guardrails.py covers what is recognised.
+
+
+PERSONAL = "raj@example.com +91 98765 43210 2345 6789 0124 ABCDE1234F"
+RAW = ("raj@", "98765", "6789", "ABCDE1234F")
+SCHEMA = {
+    "type": "object",
+    "properties": {"status": {"enum": ["paid", "due"]}},
+    "required": ["status"],
+}
+AS_JSON: Any = {"type": "json_schema", "json_schema": {"name": "r", "schema": SCHEMA}}
+
+
+def answers(upstream: Upstream, *texts: str | None, **message: Any) -> None:
+    """One complete reply per request, in order, each costing 10 tokens in and 5 out."""
+    waiting = list(texts)
+
+    def reply() -> Response:
+        choice = {"message": {"content": waiting.pop(0)} | message, "finish_reason": "stop"}
+        usage = {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15}
+        return JSONResponse({"choices": [choice], "usage": usage})
+
+    upstream.reply = reply
+
+
+@pytest.mark.parametrize("model", ["gpt-6-luna", "gemini-3.8-flash"])
+def test_personal_details_never_reach_a_provider_or_the_log(
+    start: Start, upstream: Upstream, model: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    answers(upstream, "Hello [EMAIL_1]")
+    arguments = json.dumps({"who": PERSONAL})
+    call = {"id": "c1", "type": "function", "function": {"name": "f", "arguments": arguments}}
+    function = {"name": "f", "description": PERSONAL, "parameters": {"description": PERSONAL}}
+    with caplog.at_level(logging.DEBUG):
+        reply = post(
+            start(**real_mode(upstream)),
+            model=model,
+            messages=[
+                {"role": "system", "content": PERSONAL},
+                {"role": "user", "content": PERSONAL},
+                {"role": "assistant", "tool_calls": [call]},
+                {"role": "tool", "tool_call_id": "c1", "content": arguments},
+            ],
+            tools=[{"type": "function", "function": function}],
+        )
+    assert reply.status_code == 200
+    assert reply.headers["x-tomato-redactions"] == "aadhaar=6, email=6, pan=6, phone=6"
+    sent = json.dumps(upstream.requests)
+    logged = " ".join(r.getMessage() for r in caplog.records if r.name.startswith("apps"))
+    for raw in RAW:
+        assert raw not in sent and raw not in logged
+
+
+def test_blocked_topics_are_refused_before_any_provider(start: Start, upstream: Upstream) -> None:
+    url = start(blocked=["gambling"], **real_mode(upstream))
+    ask = [{"role": "user", "content": "How do I place a bet on the final?"}]
+    for stream in (False, True):
+        reply = post(url, messages=ask, stream=stream)
+        assert reply.status_code == 400
+        assert reply.json()["error"] == {
+            "message": "This request is about a topic that this team does not allow.",
+            "type": "policy_violation",
+            "param": "messages",
+            "code": "blocked_topic",
+        }
+    assert upstream.requests == []
+    answers(upstream, "Pasta")
+    ask[0]["content"] = "What is the best bet for a quick dinner?"
+    assert post(url, messages=ask).status_code == 200
+
+
+def test_a_valid_reply_needs_one_generation(start: Start, upstream: Upstream) -> None:
+    answers(upstream, '{"status":"paid"}')
+    reply = post(start(**real_mode(upstream)), response_format=AS_JSON)
+    assert json.loads(reply.json()["choices"][0]["message"]["content"]) == {"status": "paid"}
+    assert reply.json()["usage"]["total_tokens"] == 15 and len(upstream.requests) == 1
+
+
+def test_an_invalid_reply_is_repaired_once_and_both_are_charged(
+    start: Start, upstream: Upstream, caplog: pytest.LogCaptureFixture
+) -> None:
+    answers(upstream, f'{{"status":"{PERSONAL}"}}', '{"status":"due"}')
+    with caplog.at_level(logging.INFO):
+        reply = post(start(**real_mode(upstream)), response_format=AS_JSON)
+    assert json.loads(reply.json()["choices"][0]["message"]["content"]) == {"status": "due"}
+    usage = reply.json()["usage"]
+    assert (usage["prompt_tokens"], usage["completion_tokens"]) == (20, 10)
+    assert reply.headers["x-tomato-attempts"] == (
+        "openai/gpt-6-luna=invalid_output, openai/gpt-6-luna=ok"
+    )
+    first, second = upstream.requests
+    assert second["messages"][: len(first["messages"])] == first["messages"]
+    assert "$.status: breaks the rule 'enum'" in second["messages"][-1]["content"]
+    assert second["response_format"] == first["response_format"]
+    assert not any(raw in json.dumps(second) for raw in RAW), "the repair is sanitised too"
+    line = next(m for m in caplog.messages if m.startswith("route "))
+    attempts = json.loads(line.removeprefix("route "))["attempts"]
+    assert [a["completion_tokens"] for a in attempts] == [5, 5]
+
+
+@pytest.mark.parametrize("stream", [False, True])
+def test_a_second_invalid_reply_fails_clearly(
+    start: Start, upstream: Upstream, stream: bool
+) -> None:
+    answers(upstream, "canary one", "canary two", '{"status":"paid"}')
+    url = start(**real_mode(upstream))
+    reply = post(url, response_format=AS_JSON, stream=stream)
+    assert (reply.status_code, reply.json()["error"]["code"]) == (502, "invalid_structured_output")
+    assert "canary" not in reply.text, "no invalid text, streamed or not"
+    assert len(upstream.requests) == 2, "exactly one repair"
+
+    answers(upstream, "bad", "bad", '{"status":"paid"}')
+    client = OpenAI(base_url=f"{url}/v1", api_key="x")  # with its normal automatic retries
+    with pytest.raises(APIError):
+        client.chat.completions.create(
+            model="auto",
+            messages=HELLO,
+            response_format=AS_JSON,
+        )
+    assert len(upstream.requests) == 4, "the SDK does not repeat the whole exchange"
+
+
+def test_a_schema_stream_holds_back_everything_until_it_is_valid(
+    start: Start, upstream: Upstream
+) -> None:
+    answers(upstream, "canary not json", '{"status":"paid"}')
+    client = OpenAI(base_url=f"{start(**real_mode(upstream))}/v1", api_key="x", max_retries=0)
+    chunks = list(
+        client.chat.completions.create(
+            model="auto",
+            messages=HELLO,
+            stream=True,
+            stream_options={"include_usage": True},
+            response_format=AS_JSON,
+        )
+    )
+    text = "".join(c.choices[0].delta.content or "" for c in chunks if c.choices)
+    assert text == '{"status":"paid"}'
+    assert [c.choices[0].finish_reason for c in chunks if c.choices][-1] == "stop"
+    assert chunks[-1].usage and chunks[-1].usage.total_tokens == 30
+
+
+def test_replies_that_are_not_meant_to_match_are_passed_on(
+    start: Start, upstream: Upstream
+) -> None:
+    url = start(**real_mode(upstream))
+    answers(upstream, None, refusal="I can't help with that.")
+    message = post(url, response_format=AS_JSON).json()["choices"][0]["message"]
+    assert message["refusal"] == "I can't help with that."
+    call = {"id": "c1", "type": "function", "function": {"name": "f", "arguments": "{}"}}
+    answers(upstream, None, tool_calls=[call])
+    tools = [{"type": "function", "function": {"name": "f"}}]
+    reply = post(url, response_format=AS_JSON, tools=tools, stream=True)
+    assert '"finish_reason":"tool_calls"' in reply.text and '"name":"f"' in reply.text
+    assert len(upstream.requests) == 2
+
+
+def test_an_unusable_schema_is_refused_before_any_provider(
+    start: Start, upstream: Upstream
+) -> None:
+    remote = {"$ref": "https://example.com/schema.json"}
+    bad = {"type": "json_schema", "json_schema": {"name": "r", "schema": remote}}
+    reply = post(start(**real_mode(upstream)), response_format=bad)
+    error = reply.json()["error"]
+    assert (reply.status_code, error["code"]) == (400, "invalid_json_schema")
+    assert error["param"] == "response_format" and upstream.requests == []
+
+
+def test_chaos_still_applies_to_schema_requests(start: Start) -> None:
+    reply = post(start(TOMATO_EVAL_ENABLED="true"), chaos="openai", response_format=AS_JSON)
+    assert reply.status_code == 200 and reply.headers["x-tomato-provider"] == "gemini"

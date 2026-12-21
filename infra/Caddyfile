@@ -1,6 +1,10 @@
 {
 	admin off
 	auto_https off
+	# These would write request lines and headers when something fails.
+	log default {
+		exclude http.log.access http.log.error http.handlers.reverse_proxy
+	}
 }
 
 # Single public origin. tests/test_proxy_routes.py keeps devtools/dev_proxy.py in step.

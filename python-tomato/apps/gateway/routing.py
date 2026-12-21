@@ -8,6 +8,7 @@ from typing import Any
 
 from apps.gateway.chat_request import ChatRequest
 from apps.gateway.errors import GatewayError
+from apps.gateway.providers.types import Usage
 from shared.catalog import Catalog, ModelSpec
 from shared.providers import ProviderName
 from shared.teams import RouteStrategy
@@ -19,9 +20,11 @@ SPEED_STEP_MS = 25  # smaller differences are noise, and must not reorder models
 @dataclass
 class Attempt:
     model: ModelSpec
-    outcome: str = "started"  # then "ok", "chaos", "cancelled" or a FailureKind
+    outcome: str = "started"  # then ok, chaos, cancelled, invalid_output or a FailureKind
     status: int | None = None
     duration_ms: int | None = None
+    # Every generation is paid for, including one that is later replaced. Unknown for streams.
+    usage: Usage | None = None
 
 
 @dataclass
@@ -50,6 +53,8 @@ class Route:
                     "outcome": attempt.outcome,
                     "status": attempt.status,
                     "duration_ms": attempt.duration_ms,
+                    "prompt_tokens": attempt.usage and attempt.usage.prompt_tokens,
+                    "completion_tokens": attempt.usage and attempt.usage.completion_tokens,
                 }
                 for attempt in self.attempts
             ],

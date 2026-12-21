@@ -222,12 +222,18 @@ class ChatRequest(Strict):
     def estimated_input_tokens(self) -> int:
         """Rough, for choosing a model and never for billing: about four letters per token in
         English, and one or two characters in most other scripts."""
+        ascii_count = len(self._text.encode("ascii", "ignore"))
+        return ascii_count // 4 + (self.text_size - ascii_count) * 2 // 3 + 1
+
+    @property
+    def text_size(self) -> int:
+        return len(self._text)
+
+    @cached_property
+    def _text(self) -> str:
         fields = {"messages", "tools", "response_format"}
-        text = json.dumps(
-            self.model_dump(mode="json", include=fields, exclude_none=True), ensure_ascii=False
-        )
-        ascii_count = len(text.encode("ascii", "ignore"))
-        return ascii_count // 4 + (len(text) - ascii_count) * 2 // 3 + 1
+        body = self.model_dump(mode="json", include=fields, exclude_none=True)
+        return json.dumps(body, ensure_ascii=False)
 
     def payload_for(self, model: ModelSpec) -> tuple[dict[str, Any], list[str]]:
         """The provider body, plus the names of optional hints this model does not accept."""
