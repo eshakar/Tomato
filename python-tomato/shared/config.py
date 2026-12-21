@@ -1,6 +1,7 @@
 """Environment configuration. Invalid settings stop a process before it starts serving."""
 
 from enum import StrEnum
+from pathlib import Path
 from typing import Self
 from urllib.parse import urlsplit
 
@@ -51,6 +52,7 @@ class ServiceSettings(DatabaseSettings):
     shutdown_grace_seconds: int = Field(default=20, ge=1, le=300)
     heartbeat_interval_seconds: float = Field(default=5, gt=0, le=60)
     dependency_timeout_seconds: float = Field(default=2, gt=0, le=10)
+    catalog_path: Path | None = None
 
     @model_validator(mode="after")
     def _check_environment(self) -> Self:
@@ -79,8 +81,22 @@ class GatewaySettings(ServiceSettings):
     config_cache_ttl_seconds: float = Field(default=10, ge=0, le=60)
     config_cache_max_entries: int = Field(default=10_000, ge=1)
 
+    max_request_bytes: int = Field(default=4 * 1024 * 1024, ge=1024)
+    # One limit for the whole request, and one for silence: before the first byte or between two.
+    request_deadline_seconds: float = Field(default=300, gt=0, le=3600)
+    provider_idle_timeout_seconds: float = Field(default=60, gt=0, le=600)
+    openai_base_url: str = "https://api.openai.com/v1/"
+    gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai/"
+
     openai_api_key: SecretStr | None = Field(default=None, validation_alias="OPENAI_API_KEY")
     gemini_api_key: SecretStr | None = Field(default=None, validation_alias="GEMINI_API_KEY")
+
+    @model_validator(mode="after")
+    def _check_base_urls(self) -> Self:
+        for url in (urlsplit(self.openai_base_url), urlsplit(self.gemini_base_url)):
+            if url.scheme != "https" and url.hostname not in {"127.0.0.1", "localhost"}:
+                raise ValueError("provider base URLs must use https://, because they receive keys")
+        return self
 
     @model_validator(mode="after")
     def _check_provider_keys(self) -> Self:

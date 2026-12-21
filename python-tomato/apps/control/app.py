@@ -10,6 +10,7 @@ from apps.control.admin import create_admin_router
 from apps.control.evaluator import create_evaluator_router
 from apps.control.teams import ConflictError, NotFoundError
 from shared.capabilities import NOT_IMPLEMENTED
+from shared.catalog import load_catalog
 from shared.config import ControlSettings
 from shared.contracts import CheckState, OverallState, ServiceName, ServiceStatus, SystemStatus
 from shared.dependencies import Dependencies
@@ -33,7 +34,11 @@ async def _services(deps: Dependencies) -> list[ServiceStatus]:
 
 def create_app(settings: ControlSettings) -> FastAPI:
     app = create_service(ServiceName.CONTROL, settings)
-    app.include_router(create_admin_router(settings.admin_token.get_secret_value()))
+    app.include_router(
+        create_admin_router(
+            settings.admin_token.get_secret_value(), load_catalog(settings.catalog_path)
+        )
+    )
     if settings.eval_enabled:
         app.include_router(create_evaluator_router(settings))
 

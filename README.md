@@ -2,7 +2,7 @@
 
 An OpenAI-compatible gateway with routing, guardrails, rupee budgets, traces and evals, plus a refund agent built on it.
 
-**Status: Phase 01 of 12.** Teams, API keys, the admin API and the evaluator hooks work. Limits are stored but not enforced yet, and `/v1/chat/completions` returns 404 until Phase 02. See [docs/progress.md](docs/progress.md).
+**Status: Phase 02 of 12.** Chat completions work through OpenAI and Gemini adapters, with streaming and tools. They are tested offline, not yet against the live providers. Limits are stored but not enforced yet. See [docs/progress.md](docs/progress.md).
 
 ## Quickstart on Windows
 
@@ -42,6 +42,12 @@ Then check teams, keys and hooks. Use `-Hooks off` if you left the setting alone
 powershell -ExecutionPolicy Bypass -File scripts\contract.ps1 -Hooks on
 ```
 
+Check chat completions with the official OpenAI SDK. This is free and offline:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\sdk.ps1
+```
+
 Without a `.env` file, the admin token is generated into `.local\admin-token`, which Git ignores.
 
 ### With Docker Desktop
@@ -74,6 +80,18 @@ This runs lockfile, format, lint, type and test checks for Python, then lint, ty
 
 [.env.example](.env.example) lists every setting. Invalid combinations stop a process at startup, for example real mode without both provider keys.
 
+## Use real providers
+
+This costs money, and nothing limits spending until Phase 05. Create `.env` with `scripts\init-env.ps1`, set `TOMATO_PROVIDER_MODE=real`, and add both keys. Restart, then run each provider's check. Each sends about 10 small requests.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\sdk.ps1 -Live -Provider openai
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\sdk.ps1 -Live -Provider gemini
+```
+
 ## Create a team and key
 
 ```powershell
@@ -90,6 +108,10 @@ $key = Invoke-RestMethod "http://127.0.0.1:8080/api/admin/teams/$($team.id)/keys
 
 ```powershell
 Invoke-RestMethod http://127.0.0.1:8080/v1/tomato/probe -Headers @{ Authorization = "Bearer $($key.api_key)" }
+```
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:8080/v1/chat/completions -Method Post -Headers @{ Authorization = "Bearer $($key.api_key)" } -ContentType application/json -Body '{"model":"auto","messages":[{"role":"user","content":"Reply with OK"}]}'
 ```
 
 The [admin API reference](docs/architecture.md#admin-api) lists every route.

@@ -7,7 +7,9 @@ if ($Only -ne 'web') {
     Invoke-Step 'Backend lockfile' $Backend $uv @('lock', '--check')
     Invoke-Step 'Backend format' $Backend $uv @('run', '--frozen', 'ruff', 'format', '--check', '.')
     Invoke-Step 'Backend lint' $Backend $uv @('run', '--frozen', 'ruff', 'check', '.')
-    Invoke-Step 'Backend types' $Backend $uv @('run', '--frozen', 'mypy')
+    foreach ($platform in 'win32', 'linux') {
+        Invoke-Step "Backend types ($platform)" $Backend $uv @('run', '--frozen', 'mypy', '--platform', $platform)
+    }
     Invoke-Step 'Backend tests' $Backend $uv @('run', '--frozen', 'pytest')
 }
 if ($Only -ne 'python') {

@@ -17,6 +17,7 @@ class GatewayError(Exception):
         message: str,
         *,
         type_: str = "invalid_request_error",
+        param: str | None = None,
         headers: dict[str, str] | None = None,
     ) -> None:
         super().__init__(code)
@@ -24,11 +25,19 @@ class GatewayError(Exception):
         self.code = code
         self.message = message
         self.type = type_
+        self.param = param
         self.headers = headers
 
+    def body(self) -> dict[str, str | None]:
+        return {
+            "message": self.message,
+            "type": self.type,
+            "param": self.param,
+            "code": self.code,
+        }
+
     def response(self) -> JSONResponse:
-        error = {"message": self.message, "type": self.type, "param": None, "code": self.code}
-        return JSONResponse({"error": error}, self.status, self.headers)
+        return JSONResponse({"error": self.body()}, self.status, self.headers)
 
 
 def invalid_api_key() -> GatewayError:

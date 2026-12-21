@@ -1,0 +1,46 @@
+{
+  "checked_on": "2026-12-21",
+  "sources": [
+    "https://platform.openai.com/docs/models/gpt-6-luna.md",
+    "https://platform.openai.com/docs/models/gpt-6.2-sol.md",
+    "https://ai.google.dev/gemini-api/docs/models/gemini-3.5-flash-lite",
+    "https://ai.google.dev/gemini-api/docs/models/gemini-3.8-flash"
+  ],
+  "models": [
+    {
+      "id": "gpt-6-luna",
+      "provider": "openai",
+      "context_window": 1050000,
+      "max_output_tokens": 128000,
+      "tools": true,
+      "tools_reasoning_effort": "none",
+      "reasoning_efforts": ["none", "low", "medium", "high", "xhigh"],
+      "unsupported_params": ["temperature", "top_p", "presence_penalty", "frequency_penalty"]
+    },
+    {
+      "id": "gemini-3.5-flash-lite",
+      "provider": "gemini",
+      "context_window": 1048576,
+      "max_output_tokens": 65536,
+      "tools": true,
+      "reasoning_efforts": ["low", "medium", "high"]
+    },
+    {
+      "id": "gemini-3.8-flash",
+      "provider": "gemini",
+      "context_window": 1048576,
+      "max_output_tokens": 65536,
+      "tools": true,
+      "reasoning_efforts": ["low", "medium", "high"]
+    },
+    {
+      "id": "gpt-6.2-sol",
+      "provider": "openai",
+      "context_window": 1050000,
+      "max_output_tokens": 128000,
+      "tools": false,
+      "reasoning_efforts": ["low", "medium", "high", "xhigh"],
+      "unsupported_params": ["temperature", "top_p", "presence_penalty", "frequency_penalty"]
+    }
+  ]
+}

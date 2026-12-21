@@ -6,16 +6,5 @@ param(
 )
 . "$PSScriptRoot/_common.ps1"
 
-# Token order: environment, then .env, then the native runner's file. Never printed.
-if (-not $env:TOMATO_ADMIN_TOKEN) {
-    $envFile = Join-Path $Repo '.env'
-    $tokenFile = Join-Path $Repo '.local/admin-token'
-    if (Test-Path $envFile) {
-        $line = Get-Content $envFile | Where-Object { $_ -match '^TOMATO_ADMIN_TOKEN=.+' } | Select-Object -First 1
-        if ($line) { $env:TOMATO_ADMIN_TOKEN = $line.Split('=', 2)[1].Trim() }
-    }
-    if (-not $env:TOMATO_ADMIN_TOKEN -and (Test-Path $tokenFile)) {
-        $env:TOMATO_ADMIN_TOKEN = (Get-Content $tokenFile -Raw).Trim()
-    }
-}
+Import-AdminToken
 Invoke-Step 'Public contract' $Backend (Get-Uv) @('run', '--frozen', 'python', '-m', 'devtools.contract_check', '--base-url', $BaseUrl, '--hooks', $Hooks)

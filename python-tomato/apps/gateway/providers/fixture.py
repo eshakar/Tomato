@@ -1,0 +1,127 @@
+"""Offline stand-in for both providers. Used only when TOMATO_PROVIDER_MODE=fixture.
+
+It replaces the network, not the adapters: requests and replies still pass through the real
+OpenAI and Gemini adapters, in each provider's own dialect. Every text reply says it is a
+fixture, and responses carry X-Tomato-Provider-Mode: fixture.
+"""
+
+import json
+from collections.abc import AsyncIterator
+from typing import Any
+
+import httpx
+
+from shared.providers import ProviderName
+
+
+class FixtureStream(httpx.AsyncByteStream):
+    def __init__(self, events: list[dict[str, Any]]) -> None:
+        self._events = events
+
+    async def __aiter__(self) -> AsyncIterator[bytes]:
+        for event in self._events:
+            yield f"data: {json.dumps(event)}\n\n".encode()
+        yield b"data: [DONE]\n\n"
+
+
+class FixtureTransport(httpx.AsyncBaseTransport):
+    def __init__(self, provider: ProviderName) -> None:
+        self._provider = provider
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        body = json.loads(await request.aread())
+        if self._provider is ProviderName.GEMINI and _missing_signature(body["messages"]):
+            error = {"error": {"code": 400, "status": "INVALID_ARGUMENT", "message": "signature"}}
+            return httpx.Response(400, json=[error])
+        message, finish = self._reply(body)
+        usage = self._usage(body, message)
+        if not body["stream"]:
+            choice = {"index": 0, "message": message, "finish_reason": finish}
+            return httpx.Response(200, json={"choices": [choice], "usage": usage})
+        events = [_event(delta) for delta in self._deltas(message)]
+        events.append(_event({}, finish))
+        events.append({"choices": [], "usage": usage})
+        headers = {"content-type": "text/event-stream"}
+        return httpx.Response(200, headers=headers, stream=FixtureStream(events))
+
+    def _reply(self, body: dict[str, Any]) -> tuple[dict[str, Any], str]:
+        choice = body.get("tool_choice", "auto")
+        answered = body["messages"][-1]["role"] == "tool"
+        if body.get("tools") and choice != "none" and not answered:
+            wanted = choice["function"]["name"] if isinstance(choice, dict) else None
+            functions = [tool["function"] for tool in body["tools"]]
+            function = next((f for f in functions if f["name"] == wanted), functions[0])
+            arguments = json.dumps(example(function.get("parameters") or {"type": "object"}))
+            call: dict[str, Any] = {
+                "id": "call_fixture_1",
+                "type": "function",
+                "function": {"name": function["name"], "arguments": arguments},
+            }
+            if self._provider is ProviderName.GEMINI:
+                # As Gemini may do: no usable id, a signature, and "stop" as the finish reason.
+                call["id"] = ""
+                call["extra_content"] = {"google": {"thought_signature": "fixture-signature"}}
+                return {"role": "assistant", "content": None, "tool_calls": [call]}, "stop"
+            return {"role": "assistant", "content": None, "tool_calls": [call]}, "tool_calls"
+
+        response_format = body.get("response_format") or {}
+        if response_format.get("type") == "json_schema":
+            text = json.dumps(example(response_format["json_schema"].get("schema") or {}))
+        elif response_format.get("type") == "json_object":
+            text = json.dumps({"fixture": self._provider.value})
+        else:
+            source = "a reply after your tool result" if answered else "a canned reply"
+            text = f"[fixture:{self._provider.value}] This is {source}, not a real model."
+        return {"role": "assistant", "content": text}, "stop"
+
+    def _deltas(self, message: dict[str, Any]) -> list[dict[str, Any]]:
+        if calls := message.get("tool_calls"):
+            if self._provider is ProviderName.GEMINI:
+                return [{"role": "assistant", "tool_calls": [calls[0] | {"index": 0}]}]
+            function = calls[0]["function"]
+            start = calls[0] | {"index": 0, "function": function | {"arguments": ""}}
+            text = function["arguments"]
+            pieces = [text[i : i + 5] for i in range(0, len(text), 5)]
+            fragments = [{"index": 0, "function": {"arguments": piece}} for piece in pieces]
+            return [{"tool_calls": [item]} for item in [start, *fragments]]
+        words = message["content"].split(" ")
+        spaced = [word if i == 0 else f" {word}" for i, word in enumerate(words)]
+        return [{"role": "assistant", "content": ""}, *({"content": word} for word in spaced)]
+
+    def _usage(self, body: dict[str, Any], message: dict[str, Any]) -> dict[str, Any]:
+        """Made-up but repeatable counts: one token per four characters."""
+        prompt = len(json.dumps(body["messages"])) // 4
+        completion = max(1, len(json.dumps(message)) // 4)
+        thinking = 7 if self._provider is ProviderName.GEMINI else 0  # seen only in the total
+        return {
+            "prompt_tokens": prompt,
+            "completion_tokens": completion,
+            "total_tokens": prompt + completion + thinking,
+        }
+
+
+def _event(delta: dict[str, Any], finish: str | None = None) -> dict[str, Any]:
+    return {"choices": [{"index": 0, "delta": delta, "finish_reason": finish}]}
+
+
+def _missing_signature(messages: list[dict[str, Any]]) -> bool:
+    histories = [message["tool_calls"][0] for message in messages if message.get("tool_calls")]
+    return any(not call.get("extra_content") for call in histories)
+
+
+def example(schema: dict[str, Any], depth: int = 0) -> Any:
+    """A small value that fits common JSON Schemas."""
+    if "const" in schema:
+        return schema["const"]
+    if schema.get("enum"):
+        return schema["enum"][0]
+    kind = schema.get("type")
+    if isinstance(kind, list):
+        kind = kind[0]
+    if kind == "object" or "properties" in schema:
+        properties = schema.get("properties", {}) if depth < 5 else {}
+        return {name: example(value, depth + 1) for name, value in properties.items()}
+    if kind == "array":
+        return [example(schema["items"], depth + 1)] if schema.get("items") and depth < 5 else []
+    values = {"integer": 1, "number": 1.5, "boolean": True, "null": None}
+    return values.get(kind or "", "example")

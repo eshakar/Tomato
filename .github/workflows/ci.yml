@@ -85,6 +85,7 @@ jobs:
         run: ./scripts/compose.ps1 up --wait --wait-timeout 120
         env: { TOMATO_EVAL_ENABLED: "true" }
       - run: ./scripts/contract.ps1 -Hooks on
+      - run: ./scripts/sdk.ps1
       - if: failure()
         run: ./scripts/compose.ps1 logs --no-color --tail 200
       - if: always()

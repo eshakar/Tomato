@@ -42,15 +42,20 @@ def say(message: str) -> None:
     print(f"[native] {message}", flush=True)
 
 
+# A new group lets us signal children one at a time instead of the whole console.
+if sys.platform == "win32":
+    NEW_GROUP, STOP_SIGNAL = subprocess.CREATE_NEW_PROCESS_GROUP, signal.CTRL_BREAK_EVENT
+else:
+    NEW_GROUP, STOP_SIGNAL = 0, signal.SIGTERM
+
+
 def start(command: list[str], env: dict[str, str], cwd: Path = BACKEND) -> Process:
-    # A new group lets us signal children one at a time instead of the whole console.
-    flags = subprocess.CREATE_NEW_PROCESS_GROUP if sys.platform == "win32" else 0
-    return subprocess.Popen(command, env=env, cwd=cwd, creationflags=flags)
+    return subprocess.Popen(command, env=env, cwd=cwd, creationflags=NEW_GROUP)
 
 
 def stop(name: str, process: Process) -> None:
     if process.poll() is None:
-        process.send_signal(signal.CTRL_BREAK_EVENT if sys.platform == "win32" else signal.SIGTERM)
+        process.send_signal(STOP_SIGNAL)
         try:
             process.wait(timeout=25)
         except subprocess.TimeoutExpired:

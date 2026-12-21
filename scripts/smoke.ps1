@@ -49,7 +49,7 @@ Assert-That 'Status page loads' ($page.Status -eq 200 -and $page.Body.Contains('
 
 # Status and header together prove which service answered. No credentials are sent.
 Assert-Route '/healthz' 200 'web'
-Assert-Route '/v1/chat/completions' 404 'gateway'
+Assert-Route '/v1/chat/completions' 405 'gateway'
 Assert-Route '/v1/tomato/probe' 401 'gateway'
 Assert-Route '/api/admin/teams' 401 'control'
 $hooks = Get-Reply '/api/eval/providers'

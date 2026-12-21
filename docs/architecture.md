@@ -12,7 +12,7 @@ flowchart LR
     proxy -->|/v1/*| gateway[Gateway]
     gateway --> pg[(PostgreSQL + pgvector)]
     gateway --> redis[(Redis)]
-    gateway -->|Phase 02| providers{{OpenAI and Gemini}}
+    gateway --> providers{{OpenAI and Gemini}}
   end
 
   proxy -->|/api/eval, /api/admin, /api/health| control[Control API]
@@ -72,7 +72,9 @@ All under `/api/admin`, with `Authorization: Bearer <TOMATO_ADMIN_TOKEN>`.
 | `DELETE /teams/{id}/keys/{key_id}` | Revoke a key |
 | `GET /audit?team_id=&before_id=&limit=` | Read the audit trail |
 
-`GET /v1/tomato/probe` shows a team key its own team and settings. It uses the same key check that chat completions will use.
+`GET /v1/tomato/probe` shows a team key its own team and settings. It uses the same key check as chat completions.
+
+`allowed_models` accepts only names from the model catalogue.
 
 ### Evaluator hooks
 
@@ -81,6 +83,38 @@ All under `/api/admin`, with `Authorization: Bearer <TOMATO_ADMIN_TOKEN>`.
 ### Defaults for a new team
 
 60 requests a minute, 2,000,000 tokens and 500 INR a month, cheapest route, every model, cache on for 1 hour at 0.95 similarity, no blocked topics. Limits are stored and shown but not enforced until Phases 03 to 06.
+
+## Chat completions
+
+`POST /v1/chat/completions` checks the key, validates the body, picks a model, and calls that provider's adapter.
+
+**Choosing a model.** [catalog.json](../python-tomato/shared/catalog.json) lists models and what each can do. `TOMATO_CATALOG_PATH` replaces it, and must be set for both the gateway and the control API. A listed name is used if the team may use it and it can handle the request. Any other name, including `auto`, gets the first suitable model in catalogue order. Phase 03 replaces that order with the team's route strategy. The response's `model` is always the one that answered.
+
+**Limits by model, from the providers' documentation on 21 December 2026:**
+
+- GPT-6 Luna accepts tools in Chat Completions only with reasoning off. The gateway sets that. If a request asks for tools and reasoning together, Gemini answers instead.
+- GPT-6.2 Sol is treated as unable to use tools here, because its documentation points tool use to the Responses API.
+- `temperature`, `top_p` and the two penalties are removed for the OpenAI models and named in `X-Tomato-Dropped-Params`. This is cautious: the documentation warns that some reasoning models refuse them, but does not say so for these two.
+
+**Unsupported options.** Options that would change the answer, such as `logprobs`, `n` above 1, images and audio, get a 400 that names the field. Options that would not, such as `user` and `metadata`, are accepted and not forwarded.
+
+**Tool calls.** Every call gets one id and one index, even when Gemini sends none. Gemini also needs its "thought signature" back on the next turn. It travels in `extra_content` on the tool call, which the OpenAI SDK returns by itself. If a client drops it, the gateway sends the placeholder Google documents.
+
+**Streaming.** The 200 is sent only once the provider produces output, so an early failure keeps its real status. A later failure sends an `error` event, with no `finish_reason` and no `[DONE]`, and the SDK raises an exception. Usage is always requested from the provider, but shown only to clients that ask. If the client leaves, the provider connection is closed.
+
+**Provider failures**
+
+| What happened | Client sees |
+|---|---|
+| Provider refused the request | 400 `provider_rejected_request` |
+| Provider's own rate limit | 503 `provider_rate_limited` |
+| Too slow (60 s of silence or 300 s in total) | 504 `provider_timeout` |
+| Bad provider key or model | 502 `provider_misconfigured` |
+| Provider down, or connection or reply broken | 502 `provider_unavailable` |
+
+Logs record the provider, kind of failure, status and short error code. They never include prompts, replies or the provider's error text.
+
+**Fixture mode** replaces the network, not the adapters, and imitates each provider's quirks. Its text replies start with `[fixture:...]`, and every response carries `X-Tomato-Provider-Mode`.
 
 ## Decisions
 
@@ -95,6 +129,9 @@ All under `/api/admin`, with `Authorization: Bearer <TOMATO_ADMIN_TOKEN>`.
 | Evaluator hooks are refused in production | Hooks create keys without an admin session | A separate evaluator deployment |
 | PostgreSQL notifications for cache clearing, not Redis | Sent only if the change commits, so there is no second write to lose | One extra connection per gateway; needs session pooling if a pooler is added |
 | Plain SHA-256 for keys | Keys are random, so slow hashing adds cost and no safety | None |
+| Gemini through its OpenAI-compatible endpoint | One shared parser for both providers | Gemini-only features are out of reach |
+| Plain HTTP adapters, not the providers' SDKs | Full control of cancellation, retries and logging | We track API changes ourselves |
+| Plain ASGI code for response headers | Function middleware hides client disconnects from streams | None |
 | One admin token | Enough until Phase 10 adds sessions | The audit trail cannot tell admins apart |
 | One route policy per team, stored on the team | The contract says "the team's current route policy" | A second named route would need a new table |
 | Readiness accepts a schema newer than the build | Old instances stay up during a rolling deploy | Migrations must be backward compatible |
@@ -102,7 +139,8 @@ All under `/api/admin`, with `Authorization: Bearer <TOMATO_ADMIN_TOKEN>`.
 
 ## Limitations today
 
-- `allowed_models` accepts any name until the model catalogue arrives in Phase 02.
+- One provider failure fails the request until Phase 03 adds fallback.
+- In real mode nothing limits spending until Phase 05. The gateway logs a warning at startup.
 - Expired evaluator teams stop working but their rows stay. Phase 12 should document cleanup.
 - `X-Tomato-Service` response headers reveal which process answered. Smoke tests use this to prove routing.
 - Compose uses one PostgreSQL superuser for everything. Phase 12 should split migration and application roles.

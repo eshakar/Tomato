@@ -1,19 +1,37 @@
 import asyncio
 import os
+import socket
 import subprocess
 import sys
 import threading
+import time
 import uuid
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Literal
 
 import asyncpg
 import pytest
+import uvicorn
 from fakeredis import TcpFakeServer
+from fastapi import FastAPI
 
 from devtools.embedded_postgres import embedded_postgres
 
 BACKEND = Path(__file__).resolve().parent.parent
+
+
+def serve(app: FastAPI, lifespan: Literal["on", "off"] = "on") -> tuple[uvicorn.Server, str]:
+    """Runs an app on a real local port, for behaviour that in-process calls cannot show."""
+    sock = socket.socket()
+    sock.bind(("127.0.0.1", 0))
+    server = uvicorn.Server(uvicorn.Config(app, log_level="error", lifespan=lifespan))
+    threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True).start()
+    deadline = time.monotonic() + 10
+    while not server.started:
+        assert time.monotonic() < deadline, "test server did not start"
+        time.sleep(0.01)
+    return server, f"http://127.0.0.1:{sock.getsockname()[1]}"
 
 
 @pytest.fixture(autouse=True)

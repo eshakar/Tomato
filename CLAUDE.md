@@ -22,6 +22,8 @@ Work on one phase at a time. Read those three files and `git status` first, run 
 - Database changes that affect a key or team must notify the `tomato_config` channel, or gateways serve stale settings.
 - Migrations must stay compatible with the previous release, because readiness accepts a newer schema.
 
+- `python-tomato/shared/catalog.json` is the only place model names and abilities live. Check official docs before changing it.
+
 ## Commands (PowerShell, repo root)
 
 ```powershell
@@ -30,6 +32,7 @@ powershell -ExecutionPolicy Bypass -File scripts\check.ps1
 powershell -ExecutionPolicy Bypass -File scripts\dev.ps1
 powershell -ExecutionPolicy Bypass -File scripts\smoke.ps1
 powershell -ExecutionPolicy Bypass -File scripts\contract.ps1 -Hooks on
+powershell -ExecutionPolicy Bypass -File scripts\sdk.ps1
 ```
 
 ## Version constraints

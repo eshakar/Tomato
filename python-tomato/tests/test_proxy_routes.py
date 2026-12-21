@@ -2,19 +2,17 @@
 
 import asyncio
 import re
-import socket
 import threading
-import time
 from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
 
 import httpx
 import pytest
-import uvicorn
 from fastapi import FastAPI, Request
 from starlette.responses import StreamingResponse
 
 from devtools.dev_proxy import ROUTES, create_proxy, resolve
+from tests.conftest import serve
 
 CADDYFILE = Path(__file__).resolve().parents[2] / "infra" / "Caddyfile"
 
@@ -49,18 +47,6 @@ def test_dev_proxy_matches_caddyfile() -> None:
 )
 def test_paths_reach_their_owner(path: str, upstream: str | None) -> None:
     assert resolve(path) == upstream
-
-
-def serve(app: FastAPI) -> tuple[uvicorn.Server, str]:
-    sock = socket.socket()
-    sock.bind(("127.0.0.1", 0))
-    server = uvicorn.Server(uvicorn.Config(app, log_level="error"))
-    threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True).start()
-    deadline = time.monotonic() + 10
-    while not server.started:
-        assert time.monotonic() < deadline, "test server did not start"
-        time.sleep(0.01)
-    return server, f"http://127.0.0.1:{sock.getsockname()[1]}"
 
 
 @pytest.fixture

@@ -6,11 +6,14 @@ Contains no service-specific behaviour, so services share it without importing e
 import asyncio
 import contextlib
 import logging
-from collections.abc import AsyncIterator, Awaitable, Callable
+import uuid
+from collections.abc import AsyncIterator, Callable
 from contextlib import AbstractAsyncContextManager
 
 import uvicorn
 from fastapi import FastAPI, Request, Response
+from starlette.datastructures import MutableHeaders
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from shared.config import ServiceSettings
 from shared.contracts import CheckState, Liveness, Readiness, ServiceName
@@ -20,6 +23,34 @@ from shared.logs import configure_logging
 
 log = logging.getLogger(__name__)
 SERVICE_HEADER = "X-Tomato-Service"
+
+
+class IdentifyResponses:
+    """Adds the service name and a new request id to every response.
+
+    Plain ASGI: Starlette's function middleware wraps the response body, which would hide
+    client disconnects from streaming endpoints.
+    """
+
+    def __init__(self, app: ASGIApp, service: str) -> None:
+        self._app = app
+        self._service = service
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self._app(scope, receive, send)
+            return
+        request_id = f"req_{uuid.uuid4().hex}"
+        scope.setdefault("state", {})["request_id"] = request_id
+
+        async def send_identified(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                headers = MutableHeaders(scope=message)
+                headers[SERVICE_HEADER] = self._service
+                headers["X-Request-Id"] = request_id
+            await send(message)
+
+        await self._app(scope, receive, send_identified)
 
 
 def get_dependencies(request: Request) -> Dependencies:
@@ -58,13 +89,7 @@ def create_service(
 
     app = FastAPI(title=f"Tomato {name.value}", lifespan=lifespan, docs_url=None, redoc_url=None)
 
-    @app.middleware("http")
-    async def identify_service(
-        request: Request, call_next: Callable[[Request], Awaitable[Response]]
-    ) -> Response:
-        response = await call_next(request)
-        response.headers[SERVICE_HEADER] = name.value
-        return response
+    app.add_middleware(IdentifyResponses, service=name.value)
 
     @app.get("/healthz")
     async def healthz() -> Liveness:

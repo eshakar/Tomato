@@ -3,7 +3,6 @@
 from shared.contracts import PlannedCapability
 
 NOT_IMPLEMENTED: tuple[PlannedCapability, ...] = (
-    PlannedCapability(name="Chat completions through two providers", phase=2),
     PlannedCapability(name="Routing and outage recovery", phase=3),
     PlannedCapability(name="Guardrails and safe output", phase=4),
     PlannedCapability(name="Rate limits, budgets and rupee accounting", phase=5),

@@ -31,3 +31,18 @@ function Invoke-Step([string]$Title, [string]$Directory, [string]$Exe, [string[]
         if ($LASTEXITCODE -ne 0) { throw "$Title failed with exit code $LASTEXITCODE" }
     } finally { Pop-Location }
 }
+
+function Import-AdminToken {
+    # Order: environment, then .env, then the native runner's file. Never printed.
+    if (-not $env:TOMATO_ADMIN_TOKEN) {
+        $envFile = Join-Path $Repo '.env'
+        $tokenFile = Join-Path $Repo '.local/admin-token'
+        if (Test-Path $envFile) {
+            $line = Get-Content $envFile | Where-Object { $_ -match '^TOMATO_ADMIN_TOKEN=.+' } | Select-Object -First 1
+            if ($line) { $env:TOMATO_ADMIN_TOKEN = $line.Split('=', 2)[1].Trim() }
+        }
+        if (-not $env:TOMATO_ADMIN_TOKEN -and (Test-Path $tokenFile)) {
+            $env:TOMATO_ADMIN_TOKEN = (Get-Content $tokenFile -Raw).Trim()
+        }
+    }
+}

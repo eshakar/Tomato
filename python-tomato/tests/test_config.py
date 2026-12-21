@@ -65,3 +65,8 @@ def test_evaluator_with_both_keys_is_accepted(monkeypatch: pytest.MonkeyPatch) -
 
 def test_secrets_are_masked_in_repr(monkeypatch: pytest.MonkeyPatch) -> None:
     assert "canary-secret" not in repr(load(monkeypatch, OPENAI_API_KEY="canary-secret"))
+
+
+def test_provider_keys_are_never_sent_over_plain_http(monkeypatch: pytest.MonkeyPatch) -> None:
+    with pytest.raises(ValidationError, match="must use https"):
+        load(monkeypatch, TOMATO_OPENAI_BASE_URL="http://example.com/v1")

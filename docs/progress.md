@@ -2,7 +2,7 @@
 
 - [x] Phase 00: Repository and local runtime (native checks passed; Compose checks pending, see below)
 - [x] Phase 01: Control API, teams and test hooks (native checks passed; same Docker and CI checks pending)
-- [ ] Phase 02: OpenAI contract and two providers
+- [x] Phase 02: OpenAI contract and two providers (offline checks passed; live provider checks pending)
 - [ ] Phase 03: Routing and outage recovery
 - [ ] Phase 04: Guardrails and safe output
 - [ ] Phase 05: RPM, token budgets and rupee accounting
@@ -14,6 +14,39 @@
 - [ ] Phase 11: Contract audit and performance
 - [ ] Phase 12: Deployment and evaluator walkthrough
 - [ ] Phase 13: Optional extensions
+
+## Phase 02 evidence, 21 December 2026
+
+Same machine. All provider replies came from fixtures or scripted test servers. **No live provider call has been made.**
+
+### Passed
+
+| Check | Result |
+|---|---|
+| `scripts\check.ps1 -Only python` | Lockfile, format, lint, and strict types for Windows and Linux clean; 209 tests passed |
+| `scripts\check.ps1 -Only web` | Lint, types and production build clean |
+| `scripts\smoke.ps1` | 18 of 18, with hooks on and with hooks off |
+| `scripts\contract.ps1` | 32 of 32 with hooks on, 15 of 15 with hooks off |
+| `scripts\sdk.ps1` | 18 of 18 with OpenAI Python SDK 3.74.1 against the public `/v1`, fixture mode |
+| Service logs from both runs | No team key or admin token found |
+
+`scripts\sdk.ps1` runs these for each provider: plain chat, unknown model name, several chunks with usage, no usage unless requested, streamed tool arguments, a two-turn tool exchange, the same exchange from a client that drops Gemini's signature, and closing a stream early. It also checks a wrong key and an unsupported option.
+
+`python-tomato/tests/test_chat.py` proves over real connections that the provider call stops when a client leaves, before or during output, and when the deadline passes.
+
+### First CI run, on the Phase 01 commit
+
+[Run 50736050004](https://github.com/eshakar/Tomato/actions/runs/50736050004): the `web` and `compose` jobs passed. `compose` covers both image builds, `caddy validate`, and the smoke and contract checks on real PostgreSQL and Redis, which had been pending since Phase 00. The `python` job failed on a type error that only appears on Linux. It is fixed, and `check.ps1` now checks types for both systems.
+
+### Pending
+
+- `scripts\sdk.ps1 -Live` for OpenAI and for Gemini. Needs both keys and costs money.
+- CI on this phase's code, including the backend tests on real Redis and streaming through the real Caddy.
+
+### Known risks
+
+- Provider behaviour comes from documentation, not observation. The live checks may show differences, most likely in Gemini tool calls or the OpenAI options removed as a precaution.
+- Real mode has no spending limit until Phase 05.
 
 ## Phase 01 evidence, 21 December 2026
 
@@ -60,9 +93,9 @@ Machine: Windows 11, Python 3.12.10, Node.js 24.19.0. Docker and WSL are not ins
 - The development proxy added its own `Accept-Encoding` header, so clients received compressed pages they had not asked for. Covered by a regression test.
 - The status page overflowed at 768 px.
 
-### Pending: needs Docker or a GitHub push
+### Pending at the time: needs Docker or a GitHub push
 
-None of these has run anywhere yet. The `compose` and `python` CI jobs cover them.
+The first CI run has since covered most of these. See Phase 02.
 
 - `scripts\compose.ps1 config --quiet`
 - `caddy validate` on `infra/Caddyfile`, and SSE flushing through the real Caddy

@@ -455,3 +455,21 @@ async def test_database_outage_is_a_503_not_a_401(
     reply = await platform.probe("tmt_" + "y" * 43)
     assert (reply.status_code, reply.json()["error"]["type"]) == (503, "server_error")
     assert "canary" not in reply.text
+
+
+async def test_allowed_models_are_checked_against_the_catalogue(platform: Platform) -> None:
+    url, issued = await platform.team(allowed_models=["openai/gpt-6-luna", "gpt-6-luna"])
+    seen = (await platform.probe(issued["api_key"])).json()["config"]["allowed_models"]
+    assert seen == ["gpt-6-luna"], "names are stored in one form, once"
+    refused = await platform.admin.patch(url, json={"config": {"allowed_models": ["gpt-typo"]}})
+    assert refused.status_code == 422
+    assert "gemini-3.8-flash" in refused.text, "the reply lists the real names"
+
+
+async def test_chat_needs_a_valid_key_and_uses_the_teams_models(platform: Platform) -> None:
+    _, issued = await platform.team(allowed_models=["gemini-3.8-flash"])
+    body = {"model": "auto", "messages": [{"role": "user", "content": "hi"}]}
+    path = "/v1/chat/completions"
+    assert (await platform.gateway.post(path, json=body)).status_code == 401
+    reply = await platform.gateway.post(path, json=body, headers=bearer(issued["api_key"]))
+    assert (reply.status_code, reply.json()["model"]) == (200, "gemini-3.8-flash")

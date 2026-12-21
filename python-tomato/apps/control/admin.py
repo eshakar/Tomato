@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy import select
 
 from apps.control import teams
+from shared.catalog import Catalog
 from shared.dependencies import Dependencies
 from shared.models import ApiKey, AuditEntry, Team
 from shared.service import get_dependencies
@@ -100,7 +101,16 @@ def _digest(value: str) -> bytes:
     return hashlib.sha256(value.encode()).digest()
 
 
-def create_admin_router(admin_token: str) -> APIRouter:
+def _canonical_models(catalog: Catalog, names: list[str]) -> list[str]:
+    """Stores catalogue ids, and refuses names that would silently match nothing."""
+    models = [catalog.find(name) for name in names]
+    if None in models:
+        known = ", ".join(model.id for model in catalog.models)
+        raise HTTPException(422, f"allowed_models has an unknown name. Known models: {known}")
+    return list(dict.fromkeys(model.id for model in models if model))
+
+
+def create_admin_router(admin_token: str, catalog: Catalog) -> APIRouter:
     expected = _digest(admin_token)
     bearer = HTTPBearer(auto_error=False)
 
@@ -123,6 +133,7 @@ def create_admin_router(admin_token: str) -> APIRouter:
 
     @router.post("/teams", status_code=201)
     async def create_team(body: TeamCreate, deps: Deps) -> TeamView:
+        body.config.allowed_models = _canonical_models(catalog, body.config.allowed_models)
         async with deps.sessions.begin() as session:
             team = await teams.create_team(session, actor=ACTOR, name=body.name, config=body.config)
             return TeamView.of(team)
@@ -151,6 +162,8 @@ def create_admin_router(admin_token: str) -> APIRouter:
 
     @router.patch("/teams/{team_id}")
     async def update_team(team_id: uuid.UUID, body: TeamUpdate, deps: Deps) -> TeamView:
+        if body.config.allowed_models is not None:
+            body.config.allowed_models = _canonical_models(catalog, body.config.allowed_models)
         async with deps.sessions.begin() as session:
             team = await teams.update_team(
                 session,
