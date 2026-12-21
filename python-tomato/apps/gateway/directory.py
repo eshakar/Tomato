@@ -1,4 +1,4 @@
-"""Resolves an API key to its team and settings, reading PostgreSQL directly.
+"""Resolves an API key to its team and settings, and prompts, reading PostgreSQL directly.
 
 Results are cached in memory, and a PostgreSQL notification removes a team's entries the moment
 a change commits. The cache is used only while the notification connection is known to be up;
@@ -21,7 +21,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from shared.keys import hash_key, looks_like_key
-from shared.models import ApiKey, Team
+from shared.models import ApiKey, Prompt, PromptVersion, Team
+from shared.prompts import PromptContent
 from shared.teams import CONFIG_CHANNEL, TeamConfig, TeamKind
 
 log = logging.getLogger(__name__)
@@ -40,9 +41,24 @@ class TeamContext:
     config: TeamConfig
     # The earlier of the key's and the team's end. Checked on every use, cached or not.
     valid_until: datetime | None
+    owner_team_id: uuid.UUID | None = None
+
+    @property
+    def prompt_team_id(self) -> uuid.UUID:
+        """An eval's own temporary team uses the prompts of the team it was made for."""
+        return self.owner_team_id or self.team_id
 
     def is_valid(self) -> bool:
         return self.valid_until is None or datetime.now(UTC) < self.valid_until
+
+
+@dataclass(frozen=True)
+class FoundPrompt:
+    number: int
+    content: PromptContent
+
+
+PromptKey = tuple[uuid.UUID, str, int | None]
 
 
 class TeamDirectory:
@@ -54,6 +70,7 @@ class TeamDirectory:
         self._max_entries = max_entries
         self._timeout = timeout_seconds
         self._cache: OrderedDict[bytes, tuple[float, TeamContext]] = OrderedDict()
+        self._prompts: OrderedDict[PromptKey, tuple[float, FoundPrompt]] = OrderedDict()
         self._generation = 0
         self.listening = False
 
@@ -104,15 +121,50 @@ class TeamDirectory:
             config_version=row.config_version,
             config=TeamConfig.model_validate(row),
             valid_until=min(ends, default=None),
+            owner_team_id=row.owner_team_id,
         )
+
+    async def prompt(
+        self, team_id: uuid.UUID, name: str, version: int | None
+    ) -> FoundPrompt | None:
+        """The version asked for, or the active one. Promotions clear this like other settings."""
+        key = (team_id, name, version)
+        entry = self._prompts.get(key)
+        if entry and entry[0] > time.monotonic():
+            self._prompts.move_to_end(key)
+            return entry[1]
+        self._prompts.pop(key, None)
+        generation = self._generation
+        query = (
+            select(PromptVersion.number, PromptVersion.messages, PromptVersion.variables)
+            .join(Prompt, Prompt.id == PromptVersion.prompt_id)
+            .where(Prompt.team_id == team_id, Prompt.name == name)
+            .where(PromptVersion.number == (Prompt.active_version if version is None else version))
+        )
+        async with asyncio.timeout(self._timeout), self._engine.connect() as connection:
+            row = (await connection.execute(query)).one_or_none()
+        if row is None:
+            return None
+        content = PromptContent.model_validate(
+            {"messages": row.messages, "variables": row.variables}
+        )
+        found = FoundPrompt(row.number, content)
+        if self.listening and generation == self._generation:
+            self._prompts[key] = (time.monotonic() + self._ttl, found)
+            if len(self._prompts) > self._max_entries:
+                self._prompts.popitem(last=False)
+        return found
 
     def _forget(self, team_id: str | None = None) -> None:
         self._generation += 1
         if team_id is None:
             self._cache.clear()
+            self._prompts.clear()
             return
         for digest in [d for d, (_, c) in self._cache.items() if str(c.team_id) == team_id]:
             del self._cache[digest]
+        for key in [k for k in self._prompts if str(k[0]) == team_id]:
+            del self._prompts[key]
 
     async def listen(self) -> None:
         """Runs for the life of the process, reconnecting whenever the connection drops."""

@@ -32,6 +32,7 @@ from shared.config import GatewaySettings
 from shared.keys import generate_key
 from shared.models import ApiKey, Base, Team, UsageEntry
 from shared.teams import TeamConfig
+from tests.platforms import platform, start_platform  # noqa: F401 - fixtures for every test
 
 BACKEND = Path(__file__).resolve().parent.parent
 

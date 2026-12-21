@@ -28,7 +28,8 @@ flowchart LR
   end
   gateway -.->|Redis Stream| trace
   trace -.-> pg
-  evals -.->|Phase 08| gateway
+  control -.->|queued runs in PostgreSQL| evals
+  evals -.->|like any client| gateway
 ```
 
 ## Startup order
@@ -74,6 +75,19 @@ All under `/api/admin`, with `Authorization: Bearer <TOMATO_ADMIN_TOKEN>`.
 | `GET /teams/{id}/ledger?before_id=&limit=` | Ledger entries, newest first |
 | `GET /teams/{id}/cache?days=` | Hits, misses, hit rate and bypass reasons |
 | `DELETE /teams/{id}/cache` | Forget every cached answer of a team, for example a wrong one |
+| `GET /teams/{id}/prompts`, `POST /teams/{id}/prompts` | List prompts, add one |
+| `GET /teams/{id}/prompts/{name}` | A prompt with its versions |
+| `POST /teams/{id}/prompts/{name}/versions` | Save a new version. It is not used until promoted |
+| `POST .../versions/{number}/preview`, `POST /teams/{id}/prompts/preview` | Fill in a saved version or a draft, without calling a model |
+| `GET .../{name}/diff?before=&after=` | Compare two versions |
+| `POST .../{name}/promote`, `POST .../{name}/rollback` | Change the active version. `expected_active` guards against overwriting someone else's change |
+| `GET .../{name}/releases` | Every promotion and rollback |
+| `GET /teams/{id}/datasets`, `POST /teams/{id}/datasets`, `GET .../{name}?version=` | Labelled cases. Saving under an existing name adds a version |
+| `POST /teams/{id}/examples/refunds` | Add the example prompt and dataset. Repeating it changes nothing |
+| `POST /teams/{id}/evals/estimate` | The most a run could cost. Starts nothing |
+| `POST /teams/{id}/evals`, `GET /teams/{id}/evals` | Queue a run, list runs |
+| `GET .../evals/{run_id}`, `/results`, `/export?format=csv\|json` | Progress and the comparison, every case, a file |
+| `POST .../evals/{run_id}/cancel` | Stop a run |
 | `GET /audit?team_id=&before_id=&limit=` | Read the audit trail |
 | `GET /traces`, `GET /traces/{request_id}` | List requests, or see one with its attempts and ledger lines |
 | `GET /traces/health` | How well traces are travelling: buffers, waiting entries, drops, retries |
@@ -292,7 +306,7 @@ Leaving `temperature` out does not count as asking for variety.
 
 ### When two questions are the same
 
-1. **Same scope.** Team, chosen model, fixture or real mode, route settings, blocked topics, system instructions, generation settings, `Accept-Language`, encoder revision and rules version must be identical. Prompt versions join in Phase 08. Each scope is searched on its own.
+1. **Same scope.** Team, chosen model, fixture or real mode, route settings, blocked topics, system instructions, generation settings, `Accept-Language`, encoder revision and rules version must be identical. The prompt version counts as well, so a promotion never returns an answer to the old text. Each scope is searched on its own.
 2. **Similar meaning.** A small encoder on the gateway's own CPU turns the question into 384 numbers, and pgvector finds the five closest. They must reach the team's threshold.
 3. **Same question.** Both are rewritten into plain words, where common phrasings become equal: "What does X mean?" and "Explain X." Then numbers, negation, names and the remaining words must match in the same order. Any difference the rules cannot explain is a miss.
 
@@ -331,7 +345,7 @@ The encoder is `all-MiniLM-L6-v2` (Apache 2.0), pinned to one revision and check
 
 One trace is made for every `POST /v1/chat/completions`, whatever happens to it: an answer, a refusal, a cache hit, a crash, a broken stream or a client that leaves. Its ID is the `X-Request-Id` of the response.
 
-A trace holds the team, key prefix, routing decision, every attempt, normalised error code, tokens, rupees, billing state, cache result, repair, fallback, first-token time and total time. It never holds messages, answers, unknown model names or keys. `prompt_version` stays empty until Phase 08.
+A trace holds the team, key prefix, routing decision, every attempt, normalised error code, tokens, rupees, billing state, cache result, repair, fallback, first-token time and total time. It never holds messages, answers, unknown model names or keys. `prompt_version` is a name such as `refund-classifier@2`, never the text.
 
 An agent can send `X-Tomato-Agent-Run` (a UUID) and `X-Tomato-Agent-Step` (0 to 999) to link its requests. Anything else in those headers is ignored, so free text cannot get into a trace.
 
@@ -381,6 +395,62 @@ All of them take `from`, `to` (24 hours by default, 92 days at most) and `team_i
 
 A trace shows money as it was when the request ended. Its detail also lists the ledger lines, which may have moved on, for example from pending to estimated.
 
+## Prompts
+
+A team owns its prompts. A version holds messages and typed variables, and cannot be changed: a database trigger refuses it. The prompt points at one active version.
+
+A template can only say `{{name}}`. There are no expressions, so filling in a prompt cannot run code. Values are inserted once and are not read as templates themselves. Every placeholder needs a declared variable, and every variable must be used. A variable is a string, integer, number or boolean, and may have a default, a maximum length or a list of choices. Error messages name variables, never values.
+
+### Using one
+
+A request adds one optional field, `tomato`. Without it, nothing changes for OpenAI SDK users.
+
+```python
+from shared.prompts import use_prompt
+
+client.chat.completions.create(
+    model="auto", messages=[], **use_prompt("refund-classifier", {"request": text, "order_total_inr": 900})
+)
+```
+
+| Field | Meaning |
+|---|---|
+| `prompt` | Name in this team's registry |
+| `version` | A fixed version. Without it, the active one |
+| `variables` | Values to fill in |
+| `strict_model` | Only the requested model may answer, or the request fails. Works without a prompt too |
+
+The caller's `messages` follow the prompt's own, and may be empty if a prompt is named. The response header `X-Tomato-Prompt` says which version was used.
+
+The gateway fills the prompt in before the guardrails run, so personal details in a variable are redacted like any other text. It decides the version once. Retries, fallbacks and JSON repairs keep it.
+
+### Promotion
+
+Promoting locks the prompt, checks that the active version is still the one the caller saw, moves the pointer, and writes the release and the audit entry in the same transaction. Of several simultaneous promotions one succeeds and the others get 409. A PostgreSQL notification then clears each gateway's copy. If the notification is lost, copies expire after 10 seconds.
+
+A rollback undoes the latest promotion that has not been undone yet. Rolling back twice goes back two promotions, instead of switching between the same two versions.
+
+## Evals
+
+A run answers every case of one dataset version with each chosen prompt version on each chosen model.
+
+- **Same path as real traffic.** The eval worker calls `/v1/chat/completions` on the gateway. It has no provider keys.
+- **Own identity.** Each run gets a temporary team, limited to the run's budget and models, with the owner's blocked topics and the cache off. Its key exists only in the worker's memory, and is revoked when the run ends.
+- **No stand-ins.** Requests use `strict_model`. The worker also checks the model, prompt version, provider mode and cache header of each reply. An answer from anything else is a failed case.
+- **Fixed scoring.** A reply counts only if it is exactly one label, ignoring capitals, spaces, quotes and a full stop. No model judges another.
+- **Honest totals.** Accuracy is correct cases out of all cases, so a failed case counts as wrong. Coverage shows how many were answered. Accuracy stays empty until the run has finished. Latency covers answered cases, and is measured by the worker, so it includes the gateway.
+- **Costs from the ledger**, including failed tries. The run's total also includes calls whose reply was lost in a crash.
+
+### If a worker stops
+
+PostgreSQL is the queue. A worker holds a run by a lease of 60 seconds, which it renews every 2 seconds. A worker that shuts down gives its run back. After a crash the lease runs out and another worker continues with the cases that have no result. Each case is stored once, and a worker that lost its lease can store nothing. A call that was in progress during a crash may be made, and paid for, twice. After five interrupted starts a run is marked as failed.
+
+### Fixture and real runs
+
+Starting a run must name the platform's provider mode, so nobody starts paid calls by mistake. Real runs also need a budget. If the platform's mode changes while a run waits, the run fails instead of continuing. Every run, export and file name says `fixture` or `real`. Fixture answers are picked by a hash of the request, so fixture scores mean nothing.
+
+The estimate is an upper bound: one token for each byte of input, and the longest allowed output. A budget below it is allowed. Cases that no longer fit then fail with `budget_exceeded`.
+
 ## Decisions
 
 | Decision | Reason | Cost |
@@ -414,12 +484,21 @@ A trace shows money as it was when the request ended. Its detail also lists the 
 | Gateways stop at a stream limit, instead of letting Redis trim | Every dropped trace is counted | A long worker outage loses the newest traces, not the oldest |
 | Traces are recorded by one ASGI layer | Refusals, crashes and stream ends cannot be forgotten in some branch | None |
 | Percentiles are computed from stored rows | Exact, and any filter works | Will need summary tables at high volume |
+| `tomato` as a body field, not a header | Variables can be long, and SDKs support extra body fields | OpenAI itself would refuse the field, so such calls work only here |
+| Our own `{{name}}` templates, not Jinja | Nothing to sandbox | No loops or conditions |
+| Prompts that write the user's message skip the cache | Two filled-in templates look alike even when their values differ | Repeated classifications are paid for each time |
+| PostgreSQL as the eval queue | The run and its results commit together, and nothing else has to be kept in step | Workers poll every 2 seconds |
+| A temporary team per run | The normal budget and key checks apply, and spending is easy to find | One more team row per run |
 | One admin token | Enough until Phase 10 adds sessions | The audit trail cannot tell admins apart |
 | One route policy per team, stored on the team | The contract says "the team's current route policy" | A second named route would need a new table |
 | Readiness accepts a schema newer than the build | Old instances stay up during a rolling deploy | Migrations must be backward compatible |
 | Native mode uses embedded PostgreSQL and fakeredis | The build machine has no Docker | Real Redis is only exercised in CI and Compose |
 
 ## Limitations today
+
+- An eval run's spending does not count against the owning team's monthly budget. It has its own budget instead.
+- A run that crosses midnight on the 1st of a month gets its budget again, because budgets are monthly.
+- An eval worker carries out one run at a time, with four cases at once. Start more workers for more runs.
 
 - A call with unknown usage is charged its full reservation, which is usually too much. There is no way yet to correct one by hand.
 - The exchange rate and prices are edited by hand in the catalogue. Nothing checks them against a provider's invoice.

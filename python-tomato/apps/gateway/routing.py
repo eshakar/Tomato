@@ -131,16 +131,25 @@ def plan_route(
     measured_ttft_ms: Mapping[str, float],
     today: date,
     chaos: ProviderName | None = None,
+    strict: bool = False,
 ) -> Route:
     """Filters, then ranks. A known requested model leads if it survives the filters. Any other
-    name, including "auto", simply means the team's strategy."""
+    name, including "auto", simply means the team's strategy. With `strict`, only the requested
+    model may answer, so it has to be a known one."""
     tokens = chat.estimated_input_tokens
     wanted = catalog.find(chat.model)
+    if strict and wanted is None:
+        raise GatewayError(
+            400, "unknown_model", "strict_model needs the name of a known model.", param="model"
+        )
     considered: list[dict[str, Any]] = []
     scored: list[tuple[tuple[Any, ...], ModelSpec, dict[str, Any]]] = []
     for model in catalog.models:
         note: dict[str, Any] = {"model": model.id}
         considered.append(note)
+        if strict and model != wanted:
+            note["skipped"] = "not_requested"
+            continue
         if reason := _unsuitable(model, chat, allowed, tokens):
             note["skipped"] = reason
             continue

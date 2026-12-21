@@ -20,6 +20,7 @@ CONFIG_CHANNEL = "tomato_config"
 class TeamKind(StrEnum):
     STANDARD = "standard"
     EVALUATOR = "evaluator"
+    EVAL_RUN = "eval_run"  # made by the eval worker for one run, with that run's budget
 
 
 class RouteStrategy(StrEnum):

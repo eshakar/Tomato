@@ -107,7 +107,9 @@ services:
   eval-worker:
     <<: *python
     command: ["python", "-m", "apps.eval_worker"]
-    environment: *env
+    environment:
+      <<: *env
+      TOMATO_EVAL_GATEWAY_URL: http://gateway:8000
 
   web:
     image: tomato-web:local

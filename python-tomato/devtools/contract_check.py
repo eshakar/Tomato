@@ -373,6 +373,73 @@ def wait(name: str, condition: Any, limit: float = 5) -> None:
     check(f"{name} ({(time.monotonic() - started) * 1000:.0f} ms)", passed, "no change")
 
 
+def check_prompts_and_evals(client: httpx.Client, admin_token: str) -> None:
+    admin = httpx.Client(
+        base_url=client.base_url, headers=bearer(admin_token), timeout=15, trust_env=False
+    )
+    with admin:
+        team_id = admin.post("/api/admin/teams", json={"name": "prompt check"}).json()["id"]
+        team = f"/api/admin/teams/{team_id}"
+        key = admin.post(f"{team}/keys").json()["api_key"]
+        example = admin.post(f"{team}/examples/refunds").raise_for_status().json()
+        prompt = f"{team}/prompts/{example['prompt']}"
+        values = {"request": "It never worked.", "order_total_inr": 900}
+
+        def used(status: int = 200, **options: Any) -> str:
+            tomato = {"prompt": example["prompt"], "variables": values} | options
+            body = {"model": "auto", "messages": [], "tomato": tomato}
+            reply = client.post(CHAT, json=body, headers=bearer(key))
+            if reply.status_code != status:
+                return f"status {reply.status_code}"
+            return str(reply.headers.get("x-tomato-prompt") or reply.json()["error"]["code"])
+
+        def soon(version: int) -> str:
+            deadline = time.monotonic() + 5
+            while (seen := used()) != f"{example['prompt']}@{version}":
+                if time.monotonic() > deadline:
+                    break
+                time.sleep(0.05)
+            return seen
+
+        check("the promoted prompt answers", soon(1).endswith("@1"))
+        seen = used(400, variables={})
+        check("missing variables are refused", seen == "invalid_prompt_variables", seen)
+        seen = used(version=2)
+        check("a version can be pinned", seen.endswith("@2"), seen)
+        body = {"version": 2, "expected_active": 1}
+        first, second = (admin.post(f"{prompt}/promote", json=body).status_code for _ in range(2))
+        check("a stale promotion is refused", (first, second) == (200, 409), (first, second))
+        seen = soon(2)
+        check("promotion reaches the gateway", seen.endswith("@2"), seen)
+        admin.post(f"{prompt}/rollback", json={"expected_active": 2}).raise_for_status()
+        seen = soon(1)
+        check("rollback reaches the gateway", seen.endswith("@1"), seen)
+
+        plan = {
+            "prompt": example["prompt"],
+            "prompt_versions": [1, 2],
+            "models": ["gpt-6-luna", "gemini-3.5-flash-lite"],
+            "dataset": example["dataset"],
+        }
+        refused = admin.post(f"{team}/evals", json=plan | {"provider_mode": "real"}).status_code
+        check("a run must name the right providers", refused == 409, refused)
+        plan |= {"provider_mode": "fixture", "idempotency_key": "contract"}
+        runs = [admin.post(f"{team}/evals", json=plan).raise_for_status().json() for _ in range(2)]
+        check("repeating a run starts nothing new", runs[0]["id"] == runs[1]["id"])
+        url, deadline = f"{team}/evals/{runs[0]['id']}", time.monotonic() + 60
+        run = admin.get(url).json()
+        while run["status"] in ("queued", "running") and time.monotonic() < deadline:
+            time.sleep(0.5)
+            run = admin.get(url).json()
+        cells = [(c["prompt_version"], c["model"], c["coverage"]) for c in run["cells"]]
+        expected = [(version, model, 1.0) for version in (1, 2) for model in plan["models"]]
+        check("a run fills all four cells", cells == expected, (run["status"], cells))
+        check("results say they are fixtures", run["provider_mode"] == "fixture")
+        rows = admin.get(f"{url}/export?format=csv").text.splitlines()
+        count = 4 * example["cases"] + 1
+        check("the export has every case", len(rows) == count, len(rows))
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--base-url", required=True)
@@ -391,8 +458,9 @@ def main() -> int:
             check_limits(client, admin_token, args.hooks == "on")
             check_cache(client, admin_token)
             check_traces(client, admin_token, args.hooks == "on")
+            check_prompts_and_evals(client, admin_token)
         else:
-            print("SKIP  routing, guardrails, limits, cache and traces: they send paid requests")
+            print("SKIP  everything that sends requests to a model: they cost money")
     print(f"{failures} contract check(s) failed" if failures else "Contract checks passed")
     return 1 if failures else 0
 

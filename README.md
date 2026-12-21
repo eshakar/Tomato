@@ -2,7 +2,7 @@
 
 An OpenAI-compatible gateway with routing, guardrails, rupee budgets, traces and evals, plus a refund agent built on it.
 
-**Status: Phase 07 of 12.** Chat completions work through OpenAI and Gemini adapters, with streaming, tools, routing by cost, speed or quality, and automatic fallback. Personal details are redacted, blocked topics refused, and JSON schema replies checked. All of this is tested offline, not yet against the live providers. Requests a minute, monthly tokens and monthly rupees are limited, and every provider call is recorded in a ledger. Simple questions that were already answered come from a semantic cache. Every chat request leaves a trace without its content, and admin endpoints turn traces into latency, error and spending figures. See [docs/progress.md](docs/progress.md).
+**Status: Phase 08 of 12.** Teams can store versioned prompts, promote and roll them back, and compare them on labelled cases. Chat completions work through OpenAI and Gemini adapters, with streaming, tools, routing by cost, speed or quality, and automatic fallback. Personal details are redacted, blocked topics refused, and JSON schema replies checked. All of this is tested offline, not yet against the live providers. Requests a minute, monthly tokens and monthly rupees are limited, and every provider call is recorded in a ledger. Simple questions that were already answered come from a semantic cache. Every chat request leaves a trace without its content, and admin endpoints turn traces into latency, error and spending figures. See [docs/progress.md](docs/progress.md).
 
 ## Quickstart on Windows
 
@@ -48,6 +48,12 @@ Check chat completions with the official OpenAI SDK. This is free and offline:
 powershell -ExecutionPolicy Bypass -File scripts\sdk.ps1
 ```
 
+Compare two example prompts on two models. In this mode the answers are made up, so the scores mean nothing:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\evals.ps1
+```
+
 Without a `.env` file, the admin token is generated into `.local\admin-token`, which Git ignores.
 
 ### With Docker Desktop
@@ -90,6 +96,18 @@ powershell -ExecutionPolicy Bypass -File scripts\sdk.ps1 -Live -Provider openai
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\sdk.ps1 -Live -Provider gemini
+```
+
+To compare the example prompts on real models, first see the highest possible cost. This sends nothing to a provider:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\evals.ps1 -Live
+```
+
+Then run it with a limit in rupees that you choose. This costs money:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\evals.ps1 -Live -BudgetInr 25
 ```
 
 ## Create a team and key

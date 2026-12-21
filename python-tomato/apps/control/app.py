@@ -7,7 +7,9 @@ from fastapi import FastAPI, Request, Response
 from starlette.responses import JSONResponse
 
 from apps.control.admin import create_admin_router
+from apps.control.evals import create_evals_router
 from apps.control.evaluator import create_evaluator_router
+from apps.control.prompts import create_prompts_router
 from apps.control.reports import create_reports_router
 from apps.control.teams import ConflictError, NotFoundError
 from shared.billing import Ledger
@@ -49,6 +51,8 @@ def create_app(settings: ControlSettings) -> FastAPI:
                 pending_seconds=0,  # the gateway reconciles; this service only reads
             ),
             create_reports_router(settings, catalog),
+            create_prompts_router(),
+            create_evals_router(settings, catalog),
         )
     )
     if settings.eval_enabled:

@@ -25,6 +25,9 @@ Work on one phase at a time. Read those three files and `git status` first, run 
 - Nothing may read chat text before `apps/gateway/guardrails.py` has redacted it. New stores, logs and calls take a `SafeChatRequest`.
 - Every provider call goes through `apps/gateway/metering.py`: hold first, then settle exactly once. `usage_ledger` is append-only.
 - After changing `apps/gateway/questions.py`, raise `RULES_VERSION` in `cache.py` and repeat the measurements in docs/architecture.md.
+- `apps/gateway/prompts.py` is the one step before redaction. It only joins text, and must not log or store any.
+- Eval cases go through the gateway with `strict_model`, on the run's own temporary team. Never count a fallback or cached answer, and keep fixture and real results labelled.
+- Prompt versions and dataset versions are immutable. A change is a new version.
 - Traces hold no message, model output, unknown model name or key. A new field goes into `shared/traces.py`, `shared/models.py` and a migration. Spending figures come from the ledger, never from traces.
 - `python-tomato/shared/catalog.json` is the only place model names and abilities live. Check official docs before changing it.
 
@@ -37,6 +40,7 @@ powershell -ExecutionPolicy Bypass -File scripts\dev.ps1
 powershell -ExecutionPolicy Bypass -File scripts\smoke.ps1
 powershell -ExecutionPolicy Bypass -File scripts\contract.ps1 -Hooks on
 powershell -ExecutionPolicy Bypass -File scripts\sdk.ps1
+powershell -ExecutionPolicy Bypass -File scripts\evals.ps1
 ```
 
 ## Version constraints

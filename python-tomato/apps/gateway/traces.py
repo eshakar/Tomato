@@ -63,6 +63,7 @@ class Trace:
         self.route: Route | None = None
         self.cache: Lookup | None = None
         self.model: ModelSpec | None = None
+        self.prompt_version: str | None = None
         self.error_code: str | None = None
         self._agent = _agent(headers)
         self._started_at = datetime.now(UTC)
@@ -138,6 +139,7 @@ class Trace:
             chaos=route.chaos.value if route and route.chaos else None,
             provider=model and model.provider.value,
             model=model and model.id,
+            prompt_version=self.prompt_version,
             fallback=route.used_fallback if route else False,
             repair=_repair(attempts, outcome),
             input_tokens=sum(a.input_tokens or 0 for a in attempts),

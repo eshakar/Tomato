@@ -16,12 +16,13 @@ from starlette.types import Receive, Scope, Send
 
 from apps.gateway.cache import Draft, SemanticCache
 from apps.gateway.chat_request import read_chat_request
-from apps.gateway.directory import TeamContext
+from apps.gateway.directory import TeamContext, TeamDirectory
 from apps.gateway.dispatch import Dispatcher
 from apps.gateway.errors import GatewayError
 from apps.gateway.guardrails import SafeChatRequest, guard
 from apps.gateway.health import Permit, ProviderHealth
 from apps.gateway.metering import Billing
+from apps.gateway.prompts import apply_prompt
 from apps.gateway.providers.types import (
     Completion,
     Delta,
@@ -335,6 +336,7 @@ async def create_chat_completion(
     *,
     settings: GatewaySettings,
     catalog: Catalog,
+    directory: TeamDirectory,
     providers: dict[ProviderName, Provider],
     health: ProviderHealth,
     billing: Billing,
@@ -349,7 +351,10 @@ async def create_chat_completion(
         trace.client_left()
         return Response(status_code=CLIENT_CLOSED_REQUEST)
     trace.streamed = received.stream
-    chat, redactor = await guard(received, team.config.blocked_topics)
+    strict = received.tomato is not None and received.tomato.strict_model
+    complete, prompt = await apply_prompt(received, team, directory)
+    trace.prompt_version = prompt.label if prompt else None
+    chat, redactor = await guard(complete, team.config.blocked_topics)
     trace.redactions = dict(redactor.counts)
     if chat.output_limit is None:
         chat = chat.changed(max_completion_tokens=settings.default_max_output_tokens)
@@ -365,9 +370,12 @@ async def create_chat_completion(
         measured_ttft_ms=await health.first_token_ms(list(catalog.models)) if by_speed else {},
         today=datetime.now(UTC).date(),
         chaos=chaos,
+        strict=strict,
     )
     trace.route = route
     mode = {"X-Tomato-Provider-Mode": settings.provider_mode.value}
+    if prompt:
+        mode["X-Tomato-Prompt"] = prompt.label
     if redactor.counts:
         found = sorted(redactor.counts.items())
         mode["X-Tomato-Redactions"] = ", ".join(f"{kind}={count}" for kind, count in found)
@@ -378,6 +386,7 @@ async def create_chat_completion(
         personal_data=bool(redactor.counts),
         declined=_wants_fresh(request),
         locale=request.headers.get("accept-language", "").strip().lower()[:100],
+        prompt=prompt,
     )
     mode["X-Tomato-Cache"] = seen.header()
     trace.cache = seen

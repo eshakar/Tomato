@@ -11,8 +11,10 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
     Identity,
     Index,
+    Integer,
     LargeBinary,
     Numeric,
     String,
@@ -32,7 +34,7 @@ class Base(DeclarativeBase):
 class Team(Base):
     __tablename__ = "teams"
     __table_args__ = (
-        CheckConstraint("kind IN ('standard', 'evaluator')", name="ck_teams_kind"),
+        CheckConstraint("kind IN ('standard', 'evaluator', 'eval_run')", name="ck_teams_kind"),
         CheckConstraint(
             "kind <> 'evaluator' OR expires_at IS NOT NULL", name="ck_teams_evaluator_expires"
         ),
@@ -46,6 +48,8 @@ class Team(Base):
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     name: Mapped[str] = mapped_column(String(100))
     kind: Mapped[str] = mapped_column(String(16))
+    # Only for the temporary team of an eval run: the team whose prompts it measures.
+    owner_team_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("teams.id"))
     active: Mapped[bool] = mapped_column(default=True)
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Rises by one with every change, so a request can record which settings applied to it.
@@ -238,6 +242,153 @@ class RequestTrace(Base):
     agent_step: Mapped[int | None]
     decision: Mapped[dict[str, Any]] = mapped_column(JSONB)
     attempts: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
+
+
+class Prompt(Base):
+    """A name with versions. `active_version` is what requests get when they ask for none."""
+
+    __tablename__ = "prompts"
+    __table_args__ = (
+        UniqueConstraint("team_id", "name", name="uq_prompts_team_id_name"),
+        ForeignKeyConstraint(
+            ["id", "active_version"],
+            ["prompt_versions.prompt_id", "prompt_versions.number"],
+            name="fk_prompts_active_version",
+            use_alter=True,
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    team_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("teams.id"))
+    name: Mapped[str] = mapped_column(String(63))
+    description: Mapped[str] = mapped_column(Text)
+    active_version: Mapped[int | None]
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class PromptVersion(Base):
+    """Append-only: a database trigger refuses updates and deletes."""
+
+    __tablename__ = "prompt_versions"
+
+    prompt_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("prompts.id"), primary_key=True)
+    number: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
+    messages: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
+    variables: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    note: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class PromptRelease(Base):
+    """Every change of an active version. Append-only."""
+
+    __tablename__ = "prompt_releases"
+    __table_args__ = (Index("ix_prompt_releases_prompt_id_id", "prompt_id", "id"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    prompt_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("prompts.id"))
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    actor: Mapped[str] = mapped_column(String(64))
+    action: Mapped[str] = mapped_column(String(16))  # promoted or rolled_back
+    version: Mapped[int]
+    previous: Mapped[int | None]
+
+
+class EvalDataset(Base):
+    """One version of a set of labelled cases. A change makes a new version. Append-only."""
+
+    __tablename__ = "eval_datasets"
+    __table_args__ = (
+        UniqueConstraint("team_id", "name", "version", name="uq_eval_datasets_team_name_version"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    team_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("teams.id"))
+    name: Mapped[str] = mapped_column(String(63))
+    version: Mapped[int]
+    labels: Mapped[list[str]] = mapped_column(ARRAY(Text))
+    note: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class EvalCase(Base):
+    __tablename__ = "eval_cases"
+
+    dataset_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("eval_datasets.id"), primary_key=True)
+    case_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    variables: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    expected: Mapped[str] = mapped_column(String(64))
+
+
+class EvalRun(Base):
+    """A job for the eval worker. shared/evals.py explains the states."""
+
+    __tablename__ = "eval_runs"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('queued', 'running', 'finished', 'cancelled', 'failed')",
+            name="ck_eval_runs_status",
+        ),
+        UniqueConstraint("team_id", "idempotency_key", name="uq_eval_runs_team_idempotency_key"),
+        Index("ix_eval_runs_team_id_created_at", "team_id", "created_at"),
+        Index(
+            "ix_eval_runs_open",
+            "created_at",
+            postgresql_where=text("status IN ('queued', 'running')"),
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    team_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("teams.id"))
+    prompt_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("prompts.id"))
+    dataset_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("eval_datasets.id"))
+    prompt_versions: Mapped[list[int]] = mapped_column(ARRAY(Integer))
+    models: Mapped[list[str]] = mapped_column(ARRAY(Text))
+    max_output_tokens: Mapped[int]
+    provider_mode: Mapped[str] = mapped_column(String(16))
+    budget_inr: Mapped[Decimal] = mapped_column(Numeric(20, 8))
+    estimate: Mapped[dict[str, Any]] = mapped_column(JSONB)  # as shown before the run started
+    idempotency_key: Mapped[str | None] = mapped_column(String(100))
+    status: Mapped[str] = mapped_column(String(16))
+    cancel_requested: Mapped[bool]
+    problem: Mapped[str | None] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Whose budget and key the calls use. Set when a worker first takes the run.
+    identity_team_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("teams.id"))
+    # The worker that holds the run, and until when. Another one may take over after that.
+    lease_owner: Mapped[str | None] = mapped_column(String(64))
+    lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    starts: Mapped[int]
+
+
+class EvalResult(Base):
+    """One case for one prompt version and model. Its key makes repeating a case harmless."""
+
+    __tablename__ = "eval_results"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('pending', 'answered', 'failed', 'skipped')", name="ck_eval_results_status"
+        ),
+    )
+
+    run_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("eval_runs.id"), primary_key=True)
+    prompt_version: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
+    model: Mapped[str] = mapped_column(String(200), primary_key=True)
+    case_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    expected: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(16))
+    actual: Mapped[str | None] = mapped_column(String(64))  # empty if it was not a known label
+    correct: Mapped[bool]
+    reply: Mapped[str | None] = mapped_column(Text)  # the start of it, redacted
+    error_code: Mapped[str | None] = mapped_column(String(64))
+    tries: Mapped[int]
+    request_ids: Mapped[list[str]] = mapped_column(ARRAY(Text))  # links to traces and the ledger
+    latency_ms: Mapped[int | None]
+    input_tokens: Mapped[int | None] = mapped_column(BigInteger)
+    output_tokens: Mapped[int | None] = mapped_column(BigInteger)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class CacheEntry(Base):

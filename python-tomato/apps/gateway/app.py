@@ -132,6 +132,7 @@ def create_app(settings: GatewaySettings) -> FastAPI:
                 team,
                 settings=settings,
                 catalog=catalog,
+                directory=request.app.state.directory,
                 providers=providers,
                 health=request.app.state.health,
                 billing=request.app.state.billing,

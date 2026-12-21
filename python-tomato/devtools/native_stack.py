@@ -106,6 +106,8 @@ def launch(running: dict[str, Process], database_url: str, port: int, node: str)
 
     for name, (module, service_port) in SERVICES.items():
         service_env = env | {"TOMATO_PORT": str(service_port)}
+        if name == "eval-worker":
+            service_env["TOMATO_EVAL_GATEWAY_URL"] = f"http://127.0.0.1:{SERVICES['gateway'][1]}"
         service_env |= {k: os.environ[k] for k in SECRETS.get(name, ()) if k in os.environ}
         running[name] = start([python, "-m", module], service_env)
     next_cli = str(WEB / "node_modules" / "next" / "dist" / "bin" / "next")

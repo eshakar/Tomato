@@ -1,11 +1,13 @@
 """Offline stand-in for both providers. Used only when TOMATO_PROVIDER_MODE=fixture.
 
 It replaces the network, not the adapters: requests and replies still pass through the real
-OpenAI and Gemini adapters, in each provider's own dialect. Every text reply says it is a
-fixture, and responses carry X-Tomato-Provider-Mode: fixture.
+OpenAI and Gemini adapters, in each provider's own dialect. Text replies say they are a
+fixture, except a bare label for an eval. Every response carries X-Tomato-Provider-Mode: fixture.
 """
 
+import hashlib
 import json
+import re
 from collections.abc import AsyncIterator
 from typing import Any
 
@@ -69,6 +71,8 @@ class FixtureTransport(httpx.AsyncBaseTransport):
             text = json.dumps(example(response_format["json_schema"].get("schema") or {}))
         elif response_format.get("type") == "json_object":
             text = json.dumps({"fixture": self._provider.value})
+        elif not answered and (labels := _labels(body["messages"])):
+            text = _arbitrary_label(self._provider, body["messages"], labels)
         else:
             source = "a reply after your tool result" if answered else "a canned reply"
             text = f"[fixture:{self._provider.value}] This is {source}, not a real model."
@@ -102,6 +106,21 @@ class FixtureTransport(httpx.AsyncBaseTransport):
 
 def _event(delta: dict[str, Any], finish: str | None = None) -> dict[str, Any]:
     return {"choices": [{"index": 0, "delta": delta, "finish_reason": finish}]}
+
+
+def _labels(messages: list[dict[str, Any]]) -> list[str]:
+    """The labels, if the instructions say "Answer with exactly one of: a, b, c"."""
+    instructions = json.dumps(messages[0]["content"])
+    found = re.search(r"Answer with exactly one of: ([a-z_, ]+)", instructions)
+    return [label.strip() for label in found[1].split(",")] if found else []
+
+
+def _arbitrary_label(
+    provider: ProviderName, messages: list[dict[str, Any]], labels: list[str]
+) -> str:
+    """Always the same for the same request, and otherwise meaningless: nothing is understood."""
+    digest = hashlib.sha256(json.dumps([provider.value, messages]).encode()).digest()
+    return labels[digest[0] % len(labels)]
 
 
 def _missing_signature(messages: list[dict[str, Any]]) -> bool:

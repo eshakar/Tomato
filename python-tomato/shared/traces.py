@@ -94,7 +94,7 @@ class TraceEvent(Recorded):
     chaos: Label | None = None
     provider: Label | None = None  # of the answer, also when it came from the cache
     model: Name | None = None
-    prompt_version: Name | None = None  # Phase 08 fills this in
+    prompt_version: Name | None = None  # name@version, if one was used
     fallback: bool = False
     repair: Repair = Repair.NONE
 

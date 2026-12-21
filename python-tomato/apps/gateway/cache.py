@@ -24,6 +24,7 @@ from apps.gateway.chat_request import DeveloperMessage, SystemMessage, UserMessa
 from apps.gateway.directory import TeamContext
 from apps.gateway.encoder import ENCODER_VERSION, EncoderPool
 from apps.gateway.guardrails import SafeChatRequest
+from apps.gateway.prompts import PromptUsed
 from apps.gateway.providers.types import Completion, Delta, Usage
 from apps.gateway.questions import Question, disagreement, read_question
 from apps.gateway.routing import Route
@@ -92,7 +93,13 @@ class Draft:
 
 
 def ineligible(
-    chat: SafeChatRequest, *, enabled: bool, chaos: bool, declined: bool, personal_data: bool
+    chat: SafeChatRequest,
+    *,
+    enabled: bool,
+    chaos: bool,
+    declined: bool,
+    personal_data: bool,
+    templated: bool = False,
 ) -> str | None:
     """Why this request must not use the cache, before looking at the question itself."""
     messages = chat.messages
@@ -100,6 +107,8 @@ def ineligible(
         "disabled_for_team": not enabled,
         "chaos": chaos,
         "requested": declined,
+        # Two filled-in templates look alike even when their values mean different things.
+        "prompt_template": templated,
         "tools": chat.uses_tools,
         "response_format": chat.response_format is not None and chat.response_format.type != "text",
         # Asking for variety. Leaving temperature out does not count.
@@ -125,7 +134,7 @@ def scope_of(
     *,
     mode: str,
     locale: str,
-    prompt_version: str | None = None,  # filled by the prompt registry in Phase 08
+    prompt_version: str | None = None,
 ) -> bytes:
     """Everything besides the question that can change an answer. Only equal scopes ever meet."""
     settings, _ = chat.payload_for(model)
@@ -180,8 +189,9 @@ class SemanticCache:
         personal_data: bool,
         declined: bool,
         locale: str,
+        prompt: PromptUsed | None = None,
     ) -> Lookup:
-        seen = await self._look_up(chat, team, route, personal_data, declined, locale)
+        seen = await self._look_up(chat, team, route, personal_data, declined, locale, prompt)
         day = self._clock().date()
         self._counts[team.team_id, day, seen.result, seen.reason] += 1
         return seen
@@ -194,6 +204,7 @@ class SemanticCache:
         personal_data: bool,
         declined: bool,
         locale: str,
+        prompt: PromptUsed | None,
     ) -> Lookup:
         reason = ineligible(
             chat,
@@ -201,6 +212,7 @@ class SemanticCache:
             chaos=route.chaos is not None,
             declined=declined,
             personal_data=personal_data,
+            templated=prompt is not None and prompt.fills_in_questions,
         )
         if reason:
             return Lookup("bypass", reason)
@@ -212,7 +224,8 @@ class SemanticCache:
         if time.monotonic() < self._paused_until:
             return Lookup("bypass", "cache_unavailable")
         model = route.ranked[0]
-        scope = scope_of(chat, team, model, mode=self._mode, locale=locale)
+        version = prompt.label if prompt else None
+        scope = scope_of(chat, team, model, mode=self._mode, locale=locale, prompt_version=version)
         try:
             async with asyncio.timeout(self._timeout):
                 embedding = await self._encoder.encode(question.text)

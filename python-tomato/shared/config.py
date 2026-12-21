@@ -96,6 +96,21 @@ class TraceWorkerSettings(ServiceSettings):
     trace_retention_days: int = Field(default=30, ge=1)
 
 
+class EvalWorkerSettings(ServiceSettings):
+    # Inside the private network. Runs go through the gateway like any other client.
+    eval_gateway_url: str = Field(pattern=r"^https?://")
+    eval_concurrency: int = Field(default=4, ge=1, le=64)
+    eval_case_attempts: int = Field(default=3, ge=1, le=10)
+    eval_retry_base_seconds: float = Field(default=1, gt=0, le=60)
+    eval_retry_max_seconds: float = Field(default=20, gt=0, le=300)
+    # A little longer than the gateway's own deadline.
+    eval_request_timeout_seconds: float = Field(default=310, gt=0, le=3700)
+    eval_poll_seconds: float = Field(default=2, gt=0, le=60)
+    # Another worker takes over a run this long after its worker was last heard from.
+    eval_lease_seconds: float = Field(default=60, gt=0)
+    eval_max_starts: int = Field(default=5, ge=1)
+
+
 class GatewaySettings(ServiceSettings):
     """Only the gateway receives provider keys."""
 

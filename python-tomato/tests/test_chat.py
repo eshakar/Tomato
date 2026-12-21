@@ -57,6 +57,7 @@ def start(monkeypatch: pytest.MonkeyPatch, redis_url: str) -> Iterator[Start]:
             EncoderPool(settings.encoder_folder, 1),
             settings,
         )
+        app.state.directory = None  # no test here uses a stored prompt
         app.state.billing = Billing(FreeLedger(), load_catalog(), settings)
         team = TeamContext(
             team_id=uuid.uuid4(),

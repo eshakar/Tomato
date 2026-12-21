@@ -1,118 +1,19 @@
 """Teams, keys, hooks and the gateway's view of them, with both applications on one database."""
 
 import asyncio
-import contextlib
-import time
 import uuid
-from collections.abc import AsyncIterator, Awaitable, Callable
-from dataclasses import dataclass
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-import asyncpg
-import httpx
 import pytest
-from fastapi import FastAPI
 from sqlalchemy import insert
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from apps.control.app import create_app as create_control
-from apps.gateway.app import create_app as create_gateway
-from apps.gateway.directory import TeamDirectory
-from shared.config import ControlSettings, GatewaySettings
 from shared.models import CacheCount, CacheEntry
+from tests.platforms import ADMIN_TOKEN, PROBE, Platform, bearer, eventually
 
 pytestmark = pytest.mark.integration
-ADMIN_TOKEN = "test-admin-token-" + "a" * 32
-PROBE = "/v1/tomato/probe"
-
-
-def bearer(token: str) -> dict[str, str]:
-    return {"Authorization": f"Bearer {token}"}
-
-
-@dataclass
-class Platform:
-    public: httpx.AsyncClient  # control API without credentials
-    admin: httpx.AsyncClient
-    gateway: httpx.AsyncClient
-    directory: TeamDirectory
-    database: str
-
-    async def team(self, **config: Any) -> tuple[str, dict[str, Any]]:
-        """Creates a team with one key. Returns its admin URL and the issued key."""
-        created = await self.admin.post("/api/admin/teams", json={"name": "t", "config": config})
-        assert created.status_code == 201, created.text
-        url = f"/api/admin/teams/{created.json()['id']}"
-        issued = await self.admin.post(f"{url}/keys")
-        assert issued.status_code == 201, issued.text
-        return url, issued.json()
-
-    async def probe(self, secret: str) -> httpx.Response:
-        return await self.gateway.get(PROBE, headers=bearer(secret))
-
-    async def sql(self, statement: str, *args: object) -> Any:
-        conn = await asyncpg.connect(self.database.replace("+asyncpg", "", 1))
-        try:
-            return await conn.fetchval(statement, *args)
-        finally:
-            await conn.close()
-
-
-async def eventually(condition: Callable[[], Awaitable[bool]], limit: float = 5) -> None:
-    deadline = time.monotonic() + limit
-    while not await condition():
-        assert time.monotonic() < deadline, "condition was not met in time"
-        await asyncio.sleep(0.02)
-
-
-@pytest.fixture
-async def start(
-    monkeypatch: pytest.MonkeyPatch, migrated_database: str, redis_url: str
-) -> AsyncIterator[Callable[..., Awaitable[Platform]]]:
-    async with contextlib.AsyncExitStack() as stack:
-
-        async def client(app: FastAPI, **headers: str) -> httpx.AsyncClient:
-            transport = httpx.ASGITransport(app, raise_app_exceptions=False)
-            return await stack.enter_async_context(
-                httpx.AsyncClient(transport=transport, base_url="http://test", headers=headers)
-            )
-
-        async def run(**overrides: str) -> Platform:
-            env = {
-                "TOMATO_DATABASE_URL": migrated_database,
-                "TOMATO_REDIS_URL": redis_url,
-                "TOMATO_PORT": "8000",
-                "TOMATO_ADMIN_TOKEN": ADMIN_TOKEN,
-                "TOMATO_EVAL_ENABLED": "true",
-                # Long, so a passing test proves invalidation rather than expiry.
-                "TOMATO_CONFIG_CACHE_TTL_SECONDS": "60",
-            }
-            for name, value in (env | overrides).items():
-                monkeypatch.setenv(name, value)
-            control, gateway = create_control(ControlSettings()), create_gateway(GatewaySettings())
-            for app in (control, gateway):
-                await stack.enter_async_context(app.router.lifespan_context(app))
-            directory: TeamDirectory = gateway.state.directory
-
-            async def listening() -> bool:
-                return directory.listening
-
-            await eventually(listening)
-            return Platform(
-                public=await client(control),
-                admin=await client(control, **bearer(ADMIN_TOKEN)),
-                gateway=await client(gateway),
-                directory=directory,
-                database=migrated_database,
-            )
-
-        yield run
-
-
-@pytest.fixture
-async def platform(start: Callable[..., Awaitable[Platform]]) -> Platform:
-    return await start()
 
 
 # Evaluator hooks
@@ -189,17 +90,19 @@ async def test_providers_hook_matches_the_contract(platform: Platform) -> None:
     assert (reply.status_code, reply.json()) == (200, {"providers": ["openai", "gemini"]})
 
 
-async def test_disabled_hooks_do_not_exist(start: Callable[..., Awaitable[Platform]]) -> None:
-    platform = await start(TOMATO_EVAL_ENABLED="false")
+async def test_disabled_hooks_do_not_exist(
+    start_platform: Callable[..., Awaitable[Platform]],
+) -> None:
+    platform = await start_platform(TOMATO_EVAL_ENABLED="false")
     assert (await platform.public.post("/api/eval/team")).status_code == 404
     assert (await platform.public.get("/api/eval/providers")).status_code == 404
     assert await platform.sql("SELECT count(*) FROM teams") == 0
 
 
 async def test_evaluator_teams_expire_and_are_limited(
-    start: Callable[..., Awaitable[Platform]],
+    start_platform: Callable[..., Awaitable[Platform]],
 ) -> None:
-    platform = await start(TOMATO_EVAL_MAX_TEAMS_PER_HOUR="2")
+    platform = await start_platform(TOMATO_EVAL_MAX_TEAMS_PER_HOUR="2")
     first = (await platform.public.post("/api/eval/team")).json()["api_key"]
     assert (await platform.probe(first)).json()["key_valid_until"] is not None
     assert (await platform.public.post("/api/eval/team")).status_code == 200
@@ -238,6 +141,27 @@ async def test_every_admin_route_needs_the_token(platform: Platform, token: str 
         ("GET", f"{team}/ledger"),
         ("GET", f"{team}/cache"),
         ("DELETE", f"{team}/cache"),
+        ("GET", f"{team}/prompts"),
+        ("POST", f"{team}/prompts"),
+        ("POST", f"{team}/prompts/preview"),
+        ("GET", f"{team}/prompts/p"),
+        ("POST", f"{team}/prompts/p/versions"),
+        ("POST", f"{team}/prompts/p/versions/1/preview"),
+        ("GET", f"{team}/prompts/p/diff"),
+        ("POST", f"{team}/prompts/p/promote"),
+        ("POST", f"{team}/prompts/p/rollback"),
+        ("GET", f"{team}/prompts/p/releases"),
+        ("GET", f"{team}/datasets"),
+        ("POST", f"{team}/datasets"),
+        ("GET", f"{team}/datasets/d"),
+        ("POST", f"{team}/examples/refunds"),
+        ("POST", f"{team}/evals/estimate"),
+        ("GET", f"{team}/evals"),
+        ("POST", f"{team}/evals"),
+        ("GET", f"{team}/evals/{uuid.uuid4()}"),
+        ("POST", f"{team}/evals/{uuid.uuid4()}/cancel"),
+        ("GET", f"{team}/evals/{uuid.uuid4()}/results"),
+        ("GET", f"{team}/evals/{uuid.uuid4()}/export"),
         ("GET", "/api/admin/audit"),
         ("GET", "/api/admin/traces"),
         ("GET", "/api/admin/traces/health"),

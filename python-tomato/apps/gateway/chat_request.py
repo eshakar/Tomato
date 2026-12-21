@@ -8,11 +8,21 @@ import json
 from functools import cached_property
 from typing import Annotated, Any, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    TypeAdapter,
+    ValidationError,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
 from starlette.requests import Request
 
 from apps.gateway.errors import GatewayError
 from shared.catalog import ModelSpec
+from shared.prompts import TomatoOptions
 
 # Refused when set to anything but null, false or empty.
 UNSUPPORTED = {
@@ -166,7 +176,9 @@ class StreamOptions(Lenient):
 
 class ChatRequest(Strict):
     model: str = Field(default="auto", min_length=1, max_length=200)
-    messages: list[Message] = Field(min_length=1)
+    # Ours, not OpenAI's. Declared before messages, whose check needs it.
+    tomato: TomatoOptions | None = None
+    messages: list[Message]
     stream: bool = False
     stream_options: StreamOptions | None = None
     max_tokens: int | None = Field(default=None, ge=1)
@@ -184,6 +196,16 @@ class ChatRequest(Strict):
     response_format: ResponseFormat | None = None
     n: Literal[1] | None = None
     modalities: list[Literal["text"]] | None = None
+
+    @field_validator("messages")
+    @classmethod
+    def _there_is_something_to_answer(
+        cls, messages: list[Message], info: ValidationInfo
+    ) -> list[Message]:
+        options = info.data.get("tomato")
+        if not messages and not (options and options.prompt):
+            raise ValueError("needs at least one message")
+        return messages
 
     @model_validator(mode="after")
     def _tools_are_consistent(self) -> Self:
@@ -257,7 +279,15 @@ class ChatRequest(Strict):
             mode="json",
             by_alias=True,
             exclude_none=True,
-            exclude={"model", "stream", "stream_options", "n", "modalities", "max_tokens"},
+            exclude={
+                "model",
+                "stream",
+                "stream_options",
+                "n",
+                "modalities",
+                "max_tokens",
+                "tomato",
+            },
         )
         if not self.tools:
             for name in ("tools", "tool_choice", "parallel_tool_calls"):
@@ -268,6 +298,13 @@ class ChatRequest(Strict):
         for name in dropped:
             del payload[name]
         return payload, dropped
+
+
+_MESSAGES: TypeAdapter[list[Message]] = TypeAdapter(list[Message])
+
+
+def parse_messages(messages: list[dict[str, str]]) -> list[Message]:
+    return _MESSAGES.validate_python(messages)
 
 
 def _refuse(message: str, param: str | None, code: str = "invalid_value") -> GatewayError:

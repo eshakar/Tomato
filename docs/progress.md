@@ -7,13 +7,40 @@
 - [x] Phase 04: Guardrails and safe output (offline checks passed; live provider checks pending)
 - [x] Phase 05: RPM, token budgets and rupee accounting (offline checks passed; live provider checks pending)
 - [x] Phase 06: Semantic cache (offline checks and CI passed)
-- [x] Phase 07: Traces and dashboard APIs (offline checks passed; CI pending, live provider checks pending)
-- [ ] Phase 08: Prompt registry and asynchronous evals
+- [x] Phase 07: Traces and dashboard APIs (offline checks and CI passed; live provider checks pending)
+- [x] Phase 08: Prompt registry and asynchronous evals (offline checks passed; CI pending, live comparison pending)
 - [ ] Phase 09: Refund-resolution agent
 - [ ] Phase 10: Next.js operations console
 - [ ] Phase 11: Contract audit and performance
 - [ ] Phase 12: Deployment and evaluator walkthrough
 - [ ] Phase 13: Optional extensions
+
+## Phase 08 evidence, 21 December 2026
+
+Same machine. PostgreSQL is real and Redis is the labelled fake. Provider replies came from fixtures or scripted providers. **No live provider call has been made.**
+
+### Passed
+
+| Check | Result |
+|---|---|
+| Lockfile, format, lint and strict types (Windows and Linux) | Clean |
+| `pytest -n 8` | 682 tests passed |
+| `scripts\check.ps1 -Only web` | Lint, types and production build clean |
+| `scripts\smoke.ps1` | 18 of 18, with hooks on and with hooks off |
+| `scripts\contract.ps1` | 99 of 99 with hooks on, 71 of 71 with hooks off, now including prompts and evals |
+| `scripts\sdk.ps1` | 22 of 22, fixture mode |
+| `scripts\evals.ps1` | 96 fixture calls, all four cells complete. With `-Live` it refused to run on a fixture platform |
+| Service logs from both runs | No team key, admin token or test personal detail found |
+
+- `tests/test_prompts.py`: hostile values, wrong and missing variables, previews, diffs, simultaneous saves and promotions, promotion and rollback on a running gateway, a promotion in the middle of a request, cache separation, traces and the OpenAI SDK.
+- `tests/test_evals.py`: a scripted comparison with known scores and costs in all four cells, a provider that is down without a stand-in, retries, budgets, cancellation, repeated requests, a stopped worker, a lost lease, and a worker process that is killed halfway.
+
+The fixture scores are made-up answers, so they are not reported here as results.
+
+### Pending
+
+- CI on this phase.
+- The live comparison. At the prices in the catalogue, its 96 calls can cost at most INR 15.12 if none is retried. It needs both provider keys and a chosen budget.
 
 ## Phase 07 evidence, 21 December 2026
 
@@ -41,7 +68,7 @@ Same machine. PostgreSQL is real and Redis is the labelled fake. Provider replie
 
 ### Pending
 
-- CI on this phase. It runs the stream and worker tests against real Redis for the first time.
+- ~~CI on this phase.~~ Passed on commit `9d4e982`, including the stream and worker tests on real Redis: [run 50750390194](https://github.com/eshakar/Tomato/actions/runs/50750390194).
 - Speed of the report endpoints with many traces (Phase 11).
 
 ## Phase 06 evidence, 21 December 2026
