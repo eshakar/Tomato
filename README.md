@@ -2,7 +2,7 @@
 
 An OpenAI-compatible gateway with routing, guardrails, rupee budgets, traces and evals, plus a refund agent built on it.
 
-**Status: Phase 00 of 12.** The processes, database, proxy and status page run. No product feature exists yet: `/v1/chat/completions` returns 404. See [docs/progress.md](docs/progress.md).
+**Status: Phase 01 of 12.** Teams, API keys, the admin API and the evaluator hooks work. Limits are stored but not enforced yet, and `/v1/chat/completions` returns 404 until Phase 02. See [docs/progress.md](docs/progress.md).
 
 ## Quickstart on Windows
 
@@ -29,6 +29,20 @@ powershell -ExecutionPolicy Bypass -File scripts\smoke.ps1
 ```
 
 This mode uses a real embedded PostgreSQL with pgvector, but an in-memory **fake** Redis and a small stand-in for the Caddy proxy. It also uses ports 8101 to 8107 on loopback.
+
+To turn on the evaluator hooks, set this before starting:
+
+```powershell
+$env:TOMATO_EVAL_ENABLED = 'true'
+```
+
+Then check teams, keys and hooks. Use `-Hooks off` if you left the setting alone. This creates test teams.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\contract.ps1 -Hooks on
+```
+
+Without a `.env` file, the admin token is generated into `.local\admin-token`, which Git ignores.
 
 ### With Docker Desktop
 
@@ -59,6 +73,26 @@ This runs lockfile, format, lint, type and test checks for Python, then lint, ty
 ## Configuration
 
 [.env.example](.env.example) lists every setting. Invalid combinations stop a process at startup, for example real mode without both provider keys.
+
+## Create a team and key
+
+```powershell
+$admin = @{ Authorization = "Bearer $(Get-Content .local\admin-token)" }
+```
+
+```powershell
+$team = Invoke-RestMethod http://127.0.0.1:8080/api/admin/teams -Method Post -Headers $admin -ContentType application/json -Body '{"name":"Support","config":{"rpm":30}}'
+```
+
+```powershell
+$key = Invoke-RestMethod "http://127.0.0.1:8080/api/admin/teams/$($team.id)/keys" -Method Post -Headers $admin
+```
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:8080/v1/tomato/probe -Headers @{ Authorization = "Bearer $($key.api_key)" }
+```
+
+The [admin API reference](docs/architecture.md#admin-api) lists every route.
 
 ## Documents
 

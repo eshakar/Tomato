@@ -30,6 +30,23 @@ async def test_empty_database_migrates_up_down_and_up_again(empty_database: str)
     assert distance == 1.0
 
 
+@pytest.mark.integration
+def test_models_match_migrations(migrated_database: str) -> None:
+    result = alembic(migrated_database, "check")
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+@pytest.mark.integration
+async def test_audit_log_cannot_be_rewritten(migrated_database: str) -> None:
+    await query(
+        migrated_database,
+        "INSERT INTO audit_log (actor, action, detail) VALUES ('a', 'b', '{}') RETURNING id",
+    )
+    for change in ("UPDATE audit_log SET actor = 'x'", "DELETE FROM audit_log"):
+        with pytest.raises(asyncpg.RaiseError, match="append-only"):
+            await query(migrated_database, change)
+
+
 def test_schema_state_blocks_old_schemas_but_allows_rolling_deploys() -> None:
     head, _ = known_revisions()
     assert schema_state(head) is SchemaState.CURRENT

@@ -5,6 +5,7 @@ Startup order matches Compose: data stores, one-shot migration, services, then t
 
 import argparse
 import os
+import secrets
 import shutil
 import signal
 import subprocess
@@ -29,7 +30,10 @@ SERVICES = {
 }
 REDIS_PORT = 8106
 WEB_PORT = 8107
-PROVIDER_KEYS = ("OPENAI_API_KEY", "GEMINI_API_KEY")
+ADMIN_TOKEN = "TOMATO_ADMIN_TOKEN"  # noqa: S105 - a variable name, not a token
+# Which process may see which secret. Nothing else inherits them.
+SECRETS = {"gateway": ("OPENAI_API_KEY", "GEMINI_API_KEY"), "control": (ADMIN_TOKEN,)}
+TOKEN_FILE = REPO / ".local" / "admin-token"
 
 Process = subprocess.Popen[bytes]
 
@@ -70,10 +74,21 @@ def wait_for(url: str, process: Process, timeout: float = 60) -> None:
     raise SystemExit(f"[native] timed out waiting for {url}")
 
 
+def ensure_admin_token() -> None:
+    """Uses TOMATO_ADMIN_TOKEN when set, otherwise a random one kept in a git-ignored file."""
+    if os.environ.get(ADMIN_TOKEN):
+        return
+    if not TOKEN_FILE.exists():
+        TOKEN_FILE.parent.mkdir(exist_ok=True)
+        TOKEN_FILE.write_text(secrets.token_hex(24), encoding="utf-8")
+    os.environ[ADMIN_TOKEN] = TOKEN_FILE.read_text(encoding="utf-8").strip()
+    say(f"admin token is in {TOKEN_FILE}")
+
+
 def launch(running: dict[str, Process], database_url: str, port: int, node: str) -> None:
     python = sys.executable
-    base = {k: v for k, v in os.environ.items() if k not in PROVIDER_KEYS}
-    keys = {k: os.environ[k] for k in PROVIDER_KEYS if k in os.environ}
+    hidden = {name for names in SECRETS.values() for name in names}
+    base = {k: v for k, v in os.environ.items() if k not in hidden}
     env = base | {
         "TOMATO_DATABASE_URL": database_url,
         "TOMATO_REDIS_URL": f"redis://127.0.0.1:{REDIS_PORT}/0",
@@ -86,8 +101,7 @@ def launch(running: dict[str, Process], database_url: str, port: int, node: str)
 
     for name, (module, service_port) in SERVICES.items():
         service_env = env | {"TOMATO_PORT": str(service_port)}
-        if name == "gateway":
-            service_env |= keys
+        service_env |= {k: os.environ[k] for k in SECRETS.get(name, ()) if k in os.environ}
         running[name] = start([python, "-m", module], service_env)
     next_cli = str(WEB / "node_modules" / "next" / "dist" / "bin" / "next")
     running["web"] = start(
@@ -123,6 +137,7 @@ def main() -> None:
     if sys.platform == "win32":
         signal.signal(signal.SIGBREAK, interrupt)
 
+    ensure_admin_token()
     running: dict[str, Process] = {}
     with embedded_postgres(args.data_dir) as database_url:
         try:

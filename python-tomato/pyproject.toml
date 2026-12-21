@@ -62,6 +62,6 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
 pythonpath = ["."]
-# One worker per file: files share no state, tests inside a file may.
-addopts = "-ra --strict-markers -n 4 --dist loadfile"
+# Each worker has its own PostgreSQL databases and Redis, so tests can be spread freely.
+addopts = "-ra --strict-markers -n 4 --dist load"
 markers = ["integration: needs PostgreSQL (external or embedded)"]

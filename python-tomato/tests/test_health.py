@@ -9,7 +9,7 @@ from fastapi import FastAPI
 from redis.asyncio import Redis
 
 from apps.control.app import create_app
-from shared.config import ServiceSettings
+from shared.config import ControlSettings
 from shared.contracts import CheckState, Heartbeat, ServiceName
 from shared.heartbeat import heartbeat_key
 
@@ -18,12 +18,13 @@ DEAD_DATABASE = "postgresql+asyncpg://canary-user:canary-secret@127.0.0.1:1/db"
 DEAD_REDIS = "redis://:canary-secret@127.0.0.1:1/0"
 
 
-def configure(monkeypatch: pytest.MonkeyPatch, database: str, redis: str) -> ServiceSettings:
+def configure(monkeypatch: pytest.MonkeyPatch, database: str, redis: str) -> ControlSettings:
     monkeypatch.setenv("TOMATO_DATABASE_URL", database)
     monkeypatch.setenv("TOMATO_REDIS_URL", redis)
     monkeypatch.setenv("TOMATO_PORT", "8000")
     monkeypatch.setenv("TOMATO_HEARTBEAT_INTERVAL_SECONDS", "0.1")
-    return ServiceSettings()
+    monkeypatch.setenv("TOMATO_ADMIN_TOKEN", "t" * 32)
+    return ControlSettings()
 
 
 @contextlib.asynccontextmanager

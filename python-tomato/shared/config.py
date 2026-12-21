@@ -65,8 +65,19 @@ class ServiceSettings(DatabaseSettings):
         return self
 
 
+class ControlSettings(ServiceSettings):
+    """Only the control API receives the admin token."""
+
+    admin_token: SecretStr = Field(min_length=32)
+    eval_team_ttl_hours: int = Field(default=24, ge=1, le=24 * 30)
+    eval_max_teams_per_hour: int = Field(default=1000, ge=1)
+
+
 class GatewaySettings(ServiceSettings):
     """Only the gateway receives provider keys."""
+
+    config_cache_ttl_seconds: float = Field(default=10, ge=0, le=60)
+    config_cache_max_entries: int = Field(default=10_000, ge=1)
 
     openai_api_key: SecretStr | None = Field(default=None, validation_alias="OPENAI_API_KEY")
     gemini_api_key: SecretStr | None = Field(default=None, validation_alias="GEMINI_API_KEY")

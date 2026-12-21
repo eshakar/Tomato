@@ -1,13 +1,14 @@
-"""Gateway process. Will own /v1/* from Phase 01; today it only serves health probes."""
+"""Gateway process."""
 
+from apps.gateway.app import create_app
 from shared.config import GatewaySettings
 from shared.contracts import ServiceName
-from shared.service import create_service, run_service
+from shared.service import run_service
 
 
 def main() -> None:
     settings = GatewaySettings()
-    run_service(ServiceName.GATEWAY, create_service(ServiceName.GATEWAY, settings), settings)
+    run_service(ServiceName.GATEWAY, create_app(settings), settings)
 
 
 if __name__ == "__main__":

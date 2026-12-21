@@ -88,7 +88,9 @@ services:
   control:
     <<: *python
     command: ["python", "-m", "apps.control"]
-    environment: *env
+    environment:
+      <<: *env
+      TOMATO_ADMIN_TOKEN: ${TOMATO_ADMIN_TOKEN:?run scripts/init-env.ps1}
 
   refund-agent:
     <<: *python

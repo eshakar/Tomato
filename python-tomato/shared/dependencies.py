@@ -6,7 +6,7 @@ from collections.abc import Awaitable, Callable
 
 from redis.asyncio import Redis
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker, create_async_engine
 
 from shared.config import ServiceSettings
 from shared.contracts import Check, CheckState
@@ -25,6 +25,7 @@ class Dependencies:
             connect_args={"timeout": self._timeout},
             hide_parameters=True,
         )
+        self.sessions = async_sessionmaker(self.engine, expire_on_commit=False)
         self.redis: Redis = Redis.from_url(
             settings.redis_url.get_secret_value(),
             decode_responses=True,

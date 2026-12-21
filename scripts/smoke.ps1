@@ -47,11 +47,13 @@ Assert-That 'Unbuilt features are declared' (@($body.not_implemented).Count -gt 
 $page = Get-Reply '/'
 Assert-That 'Status page loads' ($page.Status -eq 200 -and $page.Body.Contains('Tomato status')) "$($page.Status)"
 
-# These routes reach the right service, which correctly says the feature does not exist yet.
+# Status and header together prove which service answered. No credentials are sent.
 Assert-Route '/healthz' 200 'web'
 Assert-Route '/v1/chat/completions' 404 'gateway'
-Assert-Route '/api/eval/providers' 404 'control'
-Assert-Route '/api/admin/teams' 404 'control'
+Assert-Route '/v1/tomato/probe' 401 'gateway'
+Assert-Route '/api/admin/teams' 401 'control'
+$hooks = Get-Reply '/api/eval/providers'
+Assert-That '/api/eval/providers answers 200 or 404 from control' ($hooks.Status -in 200, 404 -and $hooks.Service -eq 'control') "$($hooks.Status) from '$($hooks.Service)'"
 Assert-Route '/api/refunds/sessions' 404 'refund-agent'
 Assert-Route '/api/unknown' 404 ''
 

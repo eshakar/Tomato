@@ -1,13 +1,13 @@
 """Control API process."""
 
 from apps.control.app import create_app
-from shared.config import ServiceSettings
+from shared.config import ControlSettings
 from shared.contracts import ServiceName
 from shared.service import run_service
 
 
 def main() -> None:
-    settings = ServiceSettings()
+    settings = ControlSettings()
     run_service(ServiceName.CONTROL, create_app(settings), settings)
 
 

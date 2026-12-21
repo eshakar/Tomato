@@ -71,11 +71,20 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with: { persist-credentials: false }
+      - uses: astral-sh/setup-uv@v10.4.2
+        with: { version: "0.14.0" }
+      - run: uv sync --locked
+        working-directory: python-tomato
       - run: ./scripts/init-env.ps1
       - run: ./scripts/compose.ps1 config --quiet
       - run: ./scripts/compose.ps1 run --rm --no-deps proxy caddy validate --config /etc/caddy/Caddyfile
       - run: ./scripts/compose.ps1 up --build --wait --wait-timeout 300
       - run: ./scripts/smoke.ps1
+      - run: ./scripts/contract.ps1 -Hooks off
+      - name: Turn the evaluator hooks on
+        run: ./scripts/compose.ps1 up --wait --wait-timeout 120
+        env: { TOMATO_EVAL_ENABLED: "true" }
+      - run: ./scripts/contract.ps1 -Hooks on
       - if: failure()
         run: ./scripts/compose.ps1 logs --no-color --tail 200
       - if: always()

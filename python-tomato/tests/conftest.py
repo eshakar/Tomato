@@ -68,18 +68,36 @@ def alembic(database_url: str, *args: str) -> subprocess.CompletedProcess[str]:
     )
 
 
+@pytest.fixture(scope="session")
+def template_database(postgres_admin_url: str) -> Iterator[str]:
+    """Migrated once per worker. Tests get copies, which is far quicker than migrating each."""
+    name = f"tomato_template_{uuid.uuid4().hex[:12]}"
+    _execute(postgres_admin_url, f"CREATE DATABASE {name}")
+    try:
+        result = alembic(postgres_admin_url.rsplit("/", 1)[0] + f"/{name}", "upgrade", "head")
+        assert result.returncode == 0, result.stderr
+        yield name
+    finally:
+        _execute(postgres_admin_url, f"DROP DATABASE {name} WITH (FORCE)")
+
+
 @pytest.fixture
-def migrated_database(empty_database: str) -> str:
-    result = alembic(empty_database, "upgrade", "head")
-    assert result.returncode == 0, result.stderr
-    return empty_database
+def migrated_database(postgres_admin_url: str, template_database: str) -> Iterator[str]:
+    name = f"tomato_test_{uuid.uuid4().hex[:12]}"
+    _execute(postgres_admin_url, f"CREATE DATABASE {name} TEMPLATE {template_database}")
+    try:
+        yield postgres_admin_url.rsplit("/", 1)[0] + f"/{name}"
+    finally:
+        _execute(postgres_admin_url, f"DROP DATABASE {name} WITH (FORCE)")
 
 
 @pytest.fixture(scope="session")
-def redis_url() -> Iterator[str]:
+def redis_url(worker_id: str) -> Iterator[str]:
     """Real Redis when TOMATO_TEST_REDIS_URL is set (as in CI), otherwise a labelled FAKE."""
     if external := os.environ.get("TOMATO_TEST_REDIS_URL"):
-        yield external
+        # Parallel workers share that server, so each one takes its own numbered database.
+        number = int(worker_id.removeprefix("gw")) if worker_id.startswith("gw") else 0
+        yield external.rsplit("/", 1)[0] + f"/{number}"
         return
     server = TcpFakeServer(("127.0.0.1", 0), server_type="redis")
     server.daemon_threads = True

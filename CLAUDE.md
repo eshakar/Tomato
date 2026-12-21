@@ -19,6 +19,7 @@ Work on one phase at a time. Read those three files and `git status` first, run 
 - `python-tomato/apps/<service>`: one process each. Services never import each other; `tests/test_boundaries.py` enforces it.
 - `python-tomato/shared`: contracts and libraries. `python-tomato/devtools`: local tooling, never shipped in the image.
 - `infra/Caddyfile` is the public proxy. `devtools/dev_proxy.py` mirrors it for native runs; a test keeps the routes equal.
+- Database changes that affect a key or team must notify the `tomato_config` channel, or gateways serve stale settings.
 - Migrations must stay compatible with the previous release, because readiness accepts a newer schema.
 
 ## Commands (PowerShell, repo root)
@@ -28,6 +29,7 @@ powershell -ExecutionPolicy Bypass -File scripts\setup.ps1
 powershell -ExecutionPolicy Bypass -File scripts\check.ps1
 powershell -ExecutionPolicy Bypass -File scripts\dev.ps1
 powershell -ExecutionPolicy Bypass -File scripts\smoke.ps1
+powershell -ExecutionPolicy Bypass -File scripts\contract.ps1 -Hooks on
 ```
 
 ## Version constraints

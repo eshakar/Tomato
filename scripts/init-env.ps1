@@ -1,4 +1,4 @@
-# Creates .env from .env.example with random internal passwords. Refuses to overwrite.
+# Creates .env from .env.example with random passwords and an admin token. Refuses to overwrite.
 . "$PSScriptRoot/_common.ps1"
 
 $target = Join-Path $Repo '.env'
@@ -12,7 +12,7 @@ function New-Password {
 }
 
 $lines = Get-Content (Join-Path $Repo '.env.example') | ForEach-Object {
-    if ($_ -match '^(POSTGRES|REDIS)_PASSWORD=$') { $_ + (New-Password) } else { $_ }
+    if ($_ -match '^(POSTGRES_PASSWORD|REDIS_PASSWORD|TOMATO_ADMIN_TOKEN)=$') { $_ + (New-Password) } else { $_ }
 }
 [System.IO.File]::WriteAllText($target, ($lines -join "`n") + "`n")
-Write-Host 'Created .env with new internal passwords.' -ForegroundColor Green
+Write-Host 'Created .env with new passwords and an admin token.' -ForegroundColor Green

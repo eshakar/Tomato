@@ -1,12 +1,16 @@
-"""Control API. Will own /api/admin/* and /api/eval/* from Phase 01."""
+"""Control API: /api/admin/*, /api/eval/* and the public health summary."""
 
 import logging
 from datetime import UTC, datetime
 
 from fastapi import FastAPI, Request, Response
+from starlette.responses import JSONResponse
 
+from apps.control.admin import create_admin_router
+from apps.control.evaluator import create_evaluator_router
+from apps.control.teams import ConflictError, NotFoundError
 from shared.capabilities import NOT_IMPLEMENTED
-from shared.config import ServiceSettings
+from shared.config import ControlSettings
 from shared.contracts import CheckState, OverallState, ServiceName, ServiceStatus, SystemStatus
 from shared.dependencies import Dependencies
 from shared.heartbeat import read_service_statuses
@@ -27,8 +31,19 @@ async def _services(deps: Dependencies) -> list[ServiceStatus]:
         ]
 
 
-def create_app(settings: ServiceSettings) -> FastAPI:
+def create_app(settings: ControlSettings) -> FastAPI:
     app = create_service(ServiceName.CONTROL, settings)
+    app.include_router(create_admin_router(settings.admin_token.get_secret_value()))
+    if settings.eval_enabled:
+        app.include_router(create_evaluator_router(settings))
+
+    @app.exception_handler(NotFoundError)
+    async def not_found(_: Request, error: NotFoundError) -> JSONResponse:
+        return JSONResponse({"detail": str(error)}, 404)
+
+    @app.exception_handler(ConflictError)
+    async def conflict(_: Request, error: ConflictError) -> JSONResponse:
+        return JSONResponse({"detail": str(error)}, 409)
 
     @app.get("/api/health")
     async def system_status(request: Request, response: Response) -> SystemStatus:

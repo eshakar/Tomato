@@ -7,6 +7,7 @@ import asyncio
 import contextlib
 import logging
 from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import AbstractAsyncContextManager
 
 import uvicorn
 from fastapi import FastAPI, Request, Response
@@ -26,7 +27,14 @@ def get_dependencies(request: Request) -> Dependencies:
     return deps
 
 
-def create_service(name: ServiceName, settings: ServiceSettings) -> FastAPI:
+Resources = Callable[[FastAPI, Dependencies], AbstractAsyncContextManager[None]]
+
+
+def create_service(
+    name: ServiceName, settings: ServiceSettings, resources: Resources | None = None
+) -> FastAPI:
+    """`resources` holds anything service-specific that must live as long as the process."""
+
     @contextlib.asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         deps = Dependencies(settings)
@@ -36,7 +44,8 @@ def create_service(name: ServiceName, settings: ServiceSettings) -> FastAPI:
         )
         log.info("service_started")
         try:
-            yield
+            async with resources(app, deps) if resources else contextlib.nullcontext():
+                yield
         finally:
             beats.cancel()
             with contextlib.suppress(asyncio.CancelledError):

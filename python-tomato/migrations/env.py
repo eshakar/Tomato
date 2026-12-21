@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
 
 from shared.config import DatabaseSettings
+from shared.models import Base
 
 # Arbitrary constant. Two migration runs started together take turns instead of racing.
 MIGRATION_LOCK_ID = 7_602_511
@@ -16,7 +17,7 @@ MIGRATION_LOCK_ID = 7_602_511
 def run(connection: Connection) -> None:
     # Taken before Alembic reads the current revision, and held until the commit below.
     connection.execute(text("SELECT pg_advisory_xact_lock(:id)"), {"id": MIGRATION_LOCK_ID})
-    context.configure(connection=connection, target_metadata=None)
+    context.configure(connection=connection, target_metadata=Base.metadata)
     with context.begin_transaction():
         context.run_migrations()
 

@@ -36,10 +36,16 @@ def test_every_service_waits_for_the_migration(compose: dict[str, Any]) -> None:
         assert condition == "service_completed_successfully"
 
 
-def test_provider_keys_reach_only_the_gateway(compose: dict[str, Any]) -> None:
-    holders = {
-        name
-        for name, service in compose["services"].items()
-        if {"OPENAI_API_KEY", "GEMINI_API_KEY"} & set(service.get("environment", {}))
-    }
-    assert holders == {"gateway"}
+@pytest.mark.parametrize(
+    ("secret", "owner"),
+    [
+        ("OPENAI_API_KEY", "gateway"),
+        ("GEMINI_API_KEY", "gateway"),
+        ("TOMATO_ADMIN_TOKEN", "control"),
+    ],
+)
+def test_each_secret_reaches_only_its_owner(
+    compose: dict[str, Any], secret: str, owner: str
+) -> None:
+    services = compose["services"].items()
+    assert [n for n, s in services if secret in s.get("environment", {})] == [owner]
