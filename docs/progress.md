@@ -6,14 +6,43 @@
 - [x] Phase 03: Routing and outage recovery (offline checks passed; live provider checks pending)
 - [x] Phase 04: Guardrails and safe output (offline checks passed; live provider checks pending)
 - [x] Phase 05: RPM, token budgets and rupee accounting (offline checks passed; live provider checks pending)
-- [x] Phase 06: Semantic cache (offline checks passed; image build pending in CI)
-- [ ] Phase 07: Traces and dashboard APIs
+- [x] Phase 06: Semantic cache (offline checks and CI passed)
+- [x] Phase 07: Traces and dashboard APIs (offline checks passed; CI pending, live provider checks pending)
 - [ ] Phase 08: Prompt registry and asynchronous evals
 - [ ] Phase 09: Refund-resolution agent
 - [ ] Phase 10: Next.js operations console
 - [ ] Phase 11: Contract audit and performance
 - [ ] Phase 12: Deployment and evaluator walkthrough
 - [ ] Phase 13: Optional extensions
+
+## Phase 07 evidence, 21 December 2026
+
+Same machine. PostgreSQL is real and Redis is the labelled fake. Provider replies came from fixtures or scripted providers. **No live provider call has been made.**
+
+### Passed
+
+| Check | Result |
+|---|---|
+| `scripts\check.ps1 -Only python` | Lockfile, format, lint and strict types clean; 604 tests passed |
+| `scripts\check.ps1 -Only web` | Lint, types and production build clean |
+| `scripts\smoke.ps1` | 18 of 18, with hooks on and with hooks off |
+| `scripts\contract.ps1` | 88 of 88 with hooks on, 60 of 60 with hooks off, now including traces |
+| `scripts\sdk.ps1` | 22 of 22, fixture mode |
+| Service logs from both runs | No team key, admin token or test personal detail found |
+
+- `tests/test_traces.py`: every way a request can end, a failed stream, duplicate events, poison entries, a crashed and a stopped worker, a database outage, a full buffer, a full stream, a trace outage with rate limits still shared, and a complete Redis outage.
+- `tests/test_reports.py`: percentiles, rates, paging, filters, provider health and ledger spending on a fixed dataset with known answers.
+- Recording and queueing one trace took 27 microseconds (median) and 176 (99th percentile) over 20,000 runs. The example trace was 1,283 bytes.
+
+### Found on the way and fixed
+
+- Answers to unexpected errors (500) had no `X-Request-Id`.
+- During an outage the batch being sent kept growing past the buffer's limit.
+
+### Pending
+
+- CI on this phase. It runs the stream and worker tests against real Redis for the first time.
+- Speed of the report endpoints with many traces (Phase 11).
 
 ## Phase 06 evidence, 21 December 2026
 
@@ -40,7 +69,7 @@ Same machine. The encoder and pgvector are real. Provider replies came from fixt
 
 ### Pending
 
-- CI on this phase, which builds the image with the encoder inside. That cannot run here without Docker.
+- CI has since passed on this phase, including the image with the encoder inside: [run 50746730485](https://github.com/eshakar/Tomato/actions/runs/50746730485).
 - Hit rates and false hits on real traffic.
 
 ## Phase 05 evidence, 21 December 2026

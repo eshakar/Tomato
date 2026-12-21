@@ -168,7 +168,10 @@ def _canonical_models(catalog: Catalog, names: list[str]) -> list[str]:
 
 
 def create_admin_router(
-    admin_token: str, catalog: Catalog, ledger_for: Callable[[Dependencies], Ledger]
+    admin_token: str,
+    catalog: Catalog,
+    ledger_for: Callable[[Dependencies], Ledger],
+    reports: APIRouter,
 ) -> APIRouter:
     expected = _digest(admin_token)
     bearer = HTTPBearer(auto_error=False)
@@ -189,6 +192,8 @@ def create_admin_router(
     router = APIRouter(
         prefix="/api/admin", dependencies=[Depends(require_admin), Depends(never_store)]
     )
+
+    router.include_router(reports)  # behind the same token
 
     @router.post("/teams", status_code=201)
     async def create_team(body: TeamCreate, deps: Deps) -> TeamView:

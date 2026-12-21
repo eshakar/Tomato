@@ -26,6 +26,7 @@ from apps.gateway.health import ProviderHealth
 from apps.gateway.metering import Billing
 from apps.gateway.providers.registry import build_providers
 from apps.gateway.ratelimit import RateLimiter
+from apps.gateway.traces import Trace, TracePublisher, TraceRequests
 from shared.billing import Ledger
 from shared.catalog import load_catalog
 from shared.config import GatewaySettings
@@ -69,6 +70,7 @@ class ProbeResponse(BaseModel):
 def create_app(settings: GatewaySettings) -> FastAPI:
     catalog = load_catalog(settings.catalog_path)
     providers = build_providers(settings)
+    traces = TracePublisher(settings)
 
     @contextlib.asynccontextmanager
     async def directory(app: FastAPI, deps: Dependencies) -> AsyncIterator[None]:
@@ -95,6 +97,7 @@ def create_app(settings: GatewaySettings) -> FastAPI:
             asyncio.create_task(cache.run_forever()),
             asyncio.create_task(app.state.directory.listen()),
             asyncio.create_task(billing.reconcile_forever()),
+            asyncio.create_task(traces.run_forever(deps.redis, app.state.limiter)),
         ]
         try:
             yield
@@ -104,17 +107,23 @@ def create_app(settings: GatewaySettings) -> FastAPI:
             await asyncio.gather(*background, return_exceptions=True)
             await billing.drain()
             await cache.drain()
+            await traces.drain(deps.redis)
             encoder.close()
             for provider in providers.values():
                 await provider.close()
 
     app = create_service(ServiceName.GATEWAY, settings, resources=directory)
     install_error_handlers(app)
+    app.add_middleware(TraceRequests, publisher=traces, provider_mode=settings.provider_mode.value)
+    app.state.traces = traces
 
     @app.post("/v1/chat/completions", response_model=None)
     async def chat_completions(request: Request, team: AuthenticatedTeam) -> Response:
+        trace: Trace = request.state.trace
+        trace.team = team
         # First, so that every request with a valid key counts once, even one refused later.
         turn = await request.app.state.limiter.take(team.key_id, team.config.rpm)
+        trace.shared_rate_limit = turn.shared
         if not turn.allowed:
             raise turn.refusal()
         try:
@@ -127,6 +136,7 @@ def create_app(settings: GatewaySettings) -> FastAPI:
                 health=request.app.state.health,
                 billing=request.app.state.billing,
                 cache=request.app.state.cache,
+                trace=trace,
             )
         except GatewayError as error:
             error.headers = turn.headers() | (error.headers or {})

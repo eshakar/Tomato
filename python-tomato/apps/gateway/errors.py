@@ -62,7 +62,8 @@ def temporarily_unavailable() -> GatewayError:
 
 def install_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(GatewayError)
-    async def on_gateway_error(_: Request, error: GatewayError) -> JSONResponse:
+    async def on_gateway_error(request: Request, error: GatewayError) -> JSONResponse:
+        request.state.error_code = error.code  # for the trace
         return error.response()
 
     @app.exception_handler(HTTPException)
@@ -72,8 +73,13 @@ def install_error_handlers(app: FastAPI) -> None:
         return GatewayError(error.status_code, code, str(error.detail), headers=headers).response()
 
     @app.exception_handler(Exception)
-    async def on_unexpected_error(_: Request, error: Exception) -> JSONResponse:
+    async def on_unexpected_error(request: Request, error: Exception) -> JSONResponse:
         log.error("unhandled_error", exc_info=error)
         return GatewayError(
-            500, "internal_error", "The gateway hit an unexpected error.", type_="server_error"
+            500,
+            "internal_error",
+            "The gateway hit an unexpected error.",
+            type_="server_error",
+            # This answer is sent from outside the layer that adds the id to all others.
+            headers={"X-Request-Id": request.state.request_id},
         ).response()

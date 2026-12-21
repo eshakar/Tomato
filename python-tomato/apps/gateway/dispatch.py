@@ -150,7 +150,7 @@ class Dispatcher:
     async def _attempt(
         self, route: Route, model: ModelSpec, permit: Permit, chat: SafeChatRequest, hold: Hold
     ) -> Answer:
-        attempt = Attempt(model)
+        attempt = Attempt(model, hold=hold)
         route.attempts.append(attempt)
         started = self._clock()
         payload, dropped = chat.payload_for(model)
@@ -170,7 +170,6 @@ class Dispatcher:
                 completion = await provider.complete(call)
                 attempt.duration_ms = round((self._clock() - started) * 1000)
                 await hold.settle(completion.usage, otherwise="not_reported")
-                attempt.usage, attempt.cost_inr = completion.usage, hold.cost_inr
                 answer = Answer(model, dropped, completion=completion)
             await self._health.succeeded(model, permit)
             attempt.outcome = "ok"

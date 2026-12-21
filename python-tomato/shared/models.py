@@ -163,6 +163,8 @@ class UsageEntry(AttemptFacts, Base):
     __table_args__ = (
         UniqueConstraint("attempt_id", "entry", name="uq_usage_ledger_attempt_entry"),
         Index("ix_usage_ledger_team_id_id", "team_id", "id"),
+        Index("ix_usage_ledger_request_id", "request_id"),
+        Index("ix_usage_ledger_at", "at"),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
@@ -180,6 +182,62 @@ class UsageEntry(AttemptFacts, Base):
     output_tokens: Mapped[int | None] = mapped_column(BigInteger)
     reasoning_tokens: Mapped[int | None] = mapped_column(BigInteger)
     reason: Mapped[str | None] = mapped_column(String(32))
+
+
+class RequestTrace(Base):
+    """What happened to one chat request. shared/traces.py describes the fields.
+
+    No foreign keys: a trace must still fit after its team or key has gone. Amounts here are what
+    was known when the request ended. The ledger is the authority on spending.
+    """
+
+    __tablename__ = "request_traces"
+    __table_args__ = (
+        UniqueConstraint("request_id", name="uq_request_traces_request_id"),
+        Index("ix_request_traces_started_at_id", "started_at", "id"),
+        Index("ix_request_traces_team_id_started_at_id", "team_id", "started_at", "id"),
+        Index(
+            "ix_request_traces_agent_run_id",
+            "agent_run_id",
+            postgresql_where=text("agent_run_id IS NOT NULL"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    request_id: Mapped[str] = mapped_column(String(64))
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    stored_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    provider_mode: Mapped[str] = mapped_column(String(32))
+    team_id: Mapped[uuid.UUID | None]
+    key_id: Mapped[uuid.UUID | None]
+    key_prefix: Mapped[str | None] = mapped_column(String(32))
+    status: Mapped[int]
+    outcome: Mapped[str] = mapped_column(String(16))
+    error_code: Mapped[str | None] = mapped_column(String(64))
+    streamed: Mapped[bool | None]
+    first_token_ms: Mapped[int | None]
+    total_ms: Mapped[int]
+    requested_model: Mapped[str | None] = mapped_column(String(200))
+    strategy: Mapped[str | None] = mapped_column(String(32))
+    chaos: Mapped[str | None] = mapped_column(String(32))
+    provider: Mapped[str | None] = mapped_column(String(32))
+    model: Mapped[str | None] = mapped_column(String(200))
+    prompt_version: Mapped[str | None] = mapped_column(String(200))
+    fallback: Mapped[bool]
+    repair: Mapped[str] = mapped_column(String(16))
+    input_tokens: Mapped[int] = mapped_column(BigInteger)
+    output_tokens: Mapped[int] = mapped_column(BigInteger)
+    cost_inr: Mapped[Decimal] = mapped_column(MONEY)
+    billing: Mapped[str] = mapped_column(String(16))
+    cache_result: Mapped[str | None] = mapped_column(String(32))
+    cache_reason: Mapped[str | None] = mapped_column(String(32))
+    cache_similarity: Mapped[float | None]
+    shared_rate_limit: Mapped[bool | None]
+    redactions: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    agent_run_id: Mapped[uuid.UUID | None]
+    agent_step: Mapped[int | None]
+    decision: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    attempts: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
 
 
 class CacheEntry(Base):

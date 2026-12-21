@@ -26,7 +26,7 @@ flowchart LR
     trace[Trace consumer]
     evals[Eval worker]
   end
-  gateway -.->|Phase 07: Redis Streams| trace
+  gateway -.->|Redis Stream| trace
   trace -.-> pg
   evals -.->|Phase 08| gateway
 ```
@@ -75,6 +75,9 @@ All under `/api/admin`, with `Authorization: Bearer <TOMATO_ADMIN_TOKEN>`.
 | `GET /teams/{id}/cache?days=` | Hits, misses, hit rate and bypass reasons |
 | `DELETE /teams/{id}/cache` | Forget every cached answer of a team, for example a wrong one |
 | `GET /audit?team_id=&before_id=&limit=` | Read the audit trail |
+| `GET /traces`, `GET /traces/{request_id}` | List requests, or see one with its attempts and ledger lines |
+| `GET /traces/health` | How well traces are travelling: buffers, waiting entries, drops, retries |
+| `GET /metrics/summary`, `/series`, `/providers`, `/spend` | Figures for a date range. See [Traces](#traces-and-figures). |
 
 `GET /v1/tomato/probe` shows a team key its own team and settings. It uses the same key check as chat completions.
 
@@ -124,7 +127,7 @@ A single failure is normally invisible to the client, because another model answ
 
 ## Guardrails
 
-Every chat request is redacted, then checked for blocked topics, before a model is chosen. The cache comes after this step too, and so will traces. Only this step can create the request type that the dispatcher accepts, so the type checker refuses code that skips it.
+Every chat request is redacted, then checked for blocked topics, before a model is chosen. The cache comes after this step too, and traces hold no message at all. Only this step can create the request type that the dispatcher accepts, so the type checker refuses code that skips it.
 
 ### Personal details
 
@@ -194,7 +197,7 @@ Rate limits, server errors, timeouts, broken connections and malformed replies a
 
 **Chaos.** With `TOMATO_EVAL_ENABLED=true`, `X-Tomato-Chaos: fail-provider=<name>` excludes that provider from one request. It never touches the breaker. An unknown name gets a 400, so a typo cannot look like a passed test. With the flag off the header does nothing.
 
-**Seeing the decision.** `X-Tomato-Route` and `X-Tomato-Attempts` show the strategy and each attempt, for example `openai/gpt-6-luna=chaos, gemini/gemini-3.5-flash-lite=ok`. The gateway also logs one `route` line per request with every model's rank or reason for exclusion. Phase 07 will store it as a trace.
+**Seeing the decision.** `X-Tomato-Route` and `X-Tomato-Attempts` show the strategy and each attempt, for example `openai/gpt-6-luna=chaos, gemini/gemini-3.5-flash-lite=ok`. The same facts are stored in the request's [trace](#traces-and-figures), and logged in case the trace is lost.
 
 Every limit above is a `TOMATO_` setting in [config.py](../python-tomato/shared/config.py).
 
@@ -324,6 +327,60 @@ The encoder loads after the gateway starts, and requests bypass the cache until 
 
 The encoder is `all-MiniLM-L6-v2` (Apache 2.0), pinned to one revision and checked by SHA-256. `scripts/setup.ps1`, CI and the image build download it. Serving never does.
 
+## Traces and figures
+
+One trace is made for every `POST /v1/chat/completions`, whatever happens to it: an answer, a refusal, a cache hit, a crash, a broken stream or a client that leaves. Its ID is the `X-Request-Id` of the response.
+
+A trace holds the team, key prefix, routing decision, every attempt, normalised error code, tokens, rupees, billing state, cache result, repair, fallback, first-token time and total time. It never holds messages, answers, unknown model names or keys. `prompt_version` stays empty until Phase 08.
+
+An agent can send `X-Tomato-Agent-Run` (a UUID) and `X-Tomato-Agent-Step` (0 to 999) to link its requests. Anything else in those headers is ignored, so free text cannot get into a trace.
+
+### How a trace travels
+
+1. When the response has ended, the gateway puts the trace in a memory buffer with `put_nowait`. This never waits. It took about 27 microseconds here (median).
+2. A background task sends batches to the Redis Stream `tomato:traces`.
+3. The trace worker reads them in a consumer group, inserts them into `request_traces`, commits, and only then acknowledges and removes them from the stream.
+
+An entry can arrive twice, but `request_id` is unique, so it is stored once. If a worker dies, another takes over its entries after 60 seconds. An entry that cannot be read, that PostgreSQL refuses, or that was handed out more than five times goes to `tomato:traces:quarantine`, which keeps the latest 1,000. A database outage is never blamed on an entry: the worker waits.
+
+Traces are deleted after 30 days (`TOMATO_TRACE_RETENTION_DAYS`).
+
+### What can be lost
+
+Billing does not depend on traces. The ledger is written separately, so a lost trace never changes spending.
+
+| Event | Lost traces | Counted? |
+|---|---|---|
+| Redis or the stream is unavailable | None, until the gateway's buffer is full: 5,000 plus one batch of 100. Then new ones are dropped. | Yes, `dropped` |
+| The worker is down | None, until the stream holds about 20,000. Then gateways hold traces back as above. | Yes, `dropped` |
+| A gateway crashes | What is in its buffer. Normally a few milliseconds of traffic, but the whole buffer during an outage. Also requests still in progress. | No |
+| Redis crashes | Up to about a second of entries, with the append-only file that Compose turns on | No |
+| The worker crashes | None. They are delivered again. | - |
+| More than 5 requests a second with an invalid key, per gateway | The rest of those refusals, so that strangers cannot push out real traces | Yes, `unknown_callers_skipped` |
+
+### Telling outages apart
+
+`GET /traces/health` names each problem separately:
+
+- `trace_transport_unavailable`: a gateway cannot add to the stream, or the stream is full. Answers, limits and billing are unaffected.
+- `rate_limit_store_unavailable`: a gateway is counting requests per minute by itself, so limits are looser. Traces of those requests have `shared_rate_limit: false`.
+- `no_worker_running`, `trace_database_unavailable` and `worker_lagging` (oldest entry over a minute old): traces arrive late.
+- `no_gateway_reporting`: no gateway has reported for 15 seconds.
+
+Both of the first two use the same Redis, so a complete Redis outage causes both. The endpoint then answers `unavailable`, and details are in the gateway logs.
+
+### What the figures mean
+
+All of them take `from`, `to` (24 hours by default, 92 days at most) and `team_id`. Only traces from the current provider mode count, so fixture results never mix with real ones.
+
+- **Error rate** is failed / (ok + failed). Failed means a 5xx or a stream that broke. Refusals (4xx) and cancelled requests are in neither number. The response states this too.
+- **Latency** covers requests that ended ok, from arrival to last byte. `uncached_total_ms` leaves out cache hits. First-token time covers streams only.
+- **Cache hit rate** is hits / (hits + misses).
+- **Provider health** counts calls, not requests, and leaves out injected chaos. `breaker: open` means it opened and no call has succeeded since.
+- **Spend by team** adds up the ledger by the time of each charge. `estimated_inr` is the part no provider confirmed.
+
+A trace shows money as it was when the request ended. Its detail also lists the ledger lines, which may have moved on, for example from pending to estimated.
+
 ## Decisions
 
 | Decision | Reason | Cost |
@@ -354,6 +411,9 @@ The encoder is `all-MiniLM-L6-v2` (Apache 2.0), pinned to one revision and check
 | Exact vector search | 10 ms at the largest size a team can have | Must be measured again if the share per team grows |
 | Zero `usage` on a hit | Adding up `usage` matches the ledger | Clients cannot see the original answer's size |
 | No waiting for an identical question already in progress | One slow call cannot hold up others | Several equal questions at once are each paid for |
+| Gateways stop at a stream limit, instead of letting Redis trim | Every dropped trace is counted | A long worker outage loses the newest traces, not the oldest |
+| Traces are recorded by one ASGI layer | Refusals, crashes and stream ends cannot be forgotten in some branch | None |
+| Percentiles are computed from stored rows | Exact, and any filter works | Will need summary tables at high volume |
 | One admin token | Enough until Phase 10 adds sessions | The audit trail cannot tell admins apart |
 | One route policy per team, stored on the team | The contract says "the team's current route policy" | A second named route would need a new table |
 | Readiness accepts a schema newer than the build | Old instances stay up during a rolling deploy | Migrations must be backward compatible |
@@ -368,4 +428,5 @@ The encoder is `all-MiniLM-L6-v2` (Apache 2.0), pinned to one revision and check
 - Compose uses one PostgreSQL superuser for everything. Phase 12 should split migration and application roles.
 - Image tags are pinned by version, not by digest.
 - A wrong cache hit is still possible when two questions differ in a way the rules do not know. Shorten the lifetime, raise the threshold, or clear the team's cache.
+- Report endpoints read every trace in the range. Speed at large volumes has not been measured. Phase 11 does that.
 - The encoder and the word rules know English only. Questions in other languages always go to a model.

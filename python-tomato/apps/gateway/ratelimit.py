@@ -47,6 +47,7 @@ class Turn:
     limit: int
     remaining: int
     retry_after_ms: int
+    shared: bool = True  # False if only this gateway counted, because Redis did not answer
 
     def headers(self) -> dict[str, str]:
         return {
@@ -82,6 +83,10 @@ class RateLimiter:
         self._take = redis.register_script(_TAKE)
         self._local: dict[uuid.UUID, deque[int]] = {}
 
+    @property
+    def shared(self) -> bool:
+        return self._redis.answering
+
     async def take(self, key_id: uuid.UUID, limit: int) -> Turn:
         args: Args = [self._clock_ms(), WINDOW_MS, limit, uuid.uuid4().hex]
         key = f"{self._prefix}:{key_id}"
@@ -100,6 +105,6 @@ class RateLimiter:
             seen.popleft()
         if len(seen) < limit:
             seen.append(now)
-            return Turn(True, limit, limit - len(seen), 0)
+            return Turn(True, limit, limit - len(seen), 0, shared=False)
         wait = seen[len(seen) - limit] + WINDOW_MS - now if limit else WINDOW_MS
-        return Turn(False, limit, 0, wait)
+        return Turn(False, limit, 0, wait, shared=False)

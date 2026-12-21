@@ -8,6 +8,7 @@ from typing import Any
 
 from apps.gateway.chat_request import ChatRequest
 from apps.gateway.errors import GatewayError
+from apps.gateway.metering import Hold
 from apps.gateway.providers.types import Usage
 from shared.catalog import Catalog, ModelSpec
 from shared.providers import ProviderName
@@ -23,9 +24,17 @@ class Attempt:
     outcome: str = "started"  # then ok, chaos, cancelled, invalid_output or a FailureKind
     status: int | None = None
     duration_ms: int | None = None
-    # Every generation is paid for, including one that is later replaced. Unknown for streams.
-    usage: Usage | None = None
-    cost_inr: Decimal | None = None
+    # Every generation is paid for, including one that is later replaced. For a stream, the usage
+    # and cost are only known once it has ended.
+    hold: Hold | None = None
+
+    @property
+    def usage(self) -> Usage | None:
+        return self.hold.usage if self.hold else None
+
+    @property
+    def cost_inr(self) -> Decimal | None:
+        return self.hold.cost_inr if self.hold else None
 
 
 @dataclass
@@ -41,14 +50,24 @@ class Route:
     skipped_open: list[str] = field(default_factory=list)
     over_limit: list[str] = field(default_factory=list)
 
+    @property
+    def used_fallback(self) -> bool:
+        first = next((note["model"] for note in self.considered if note.get("rank") == 1), None)
+        return any(attempt.model.id != first for attempt in self.attempts)
+
+    def decision(self) -> dict[str, Any]:
+        return {
+            "considered": self.considered,
+            "breaker_open": self.skipped_open,
+            "over_limit": self.over_limit,
+        }
+
     def record(self) -> dict[str, Any]:
         return {
             "strategy": self.strategy.value,
             "requested": self.requested,
             "chaos": self.chaos.value if self.chaos else None,
-            "considered": self.considered,
-            "breaker_open": self.skipped_open,
-            "over_limit": self.over_limit,
+            **self.decision(),
             "attempts": [
                 {
                     "provider": attempt.model.provider.value,

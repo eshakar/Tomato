@@ -28,6 +28,7 @@ class QuickRedis:
         self._timeout = timeout_seconds
         self._event = event
         self._paused_until = 0.0
+        self.answering = True  # what the last call saw
 
     async def run(self, call: Callable[[], Awaitable[Any]]) -> Any | None:
         """The result, or None when Redis cannot answer quickly."""
@@ -35,8 +36,11 @@ class QuickRedis:
             return None
         try:
             async with timeout(self._timeout):
-                return await call()
+                result = await call()
+            self.answering = True
+            return result
         except (RedisError, OSError):  # TimeoutError is an OSError
+            self.answering = False
             self._paused_until = time.monotonic() + PAUSE_SECONDS
             log.warning(self._event, exc_info=True)
             return None

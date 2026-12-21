@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
-from starlette.requests import Request
+from starlette.requests import ClientDisconnect, Request
 from starlette.responses import JSONResponse, Response
 from starlette.types import Receive, Scope, Send
 
@@ -33,13 +33,14 @@ from apps.gateway.providers.types import (
 )
 from apps.gateway.routing import parse_chaos, plan_route
 from apps.gateway.structured import OutputContract, run_structured
+from apps.gateway.traces import CLIENT_CLOSED_REQUEST, Trace
 from shared.catalog import Catalog, ModelSpec
 from shared.config import GatewaySettings
 from shared.providers import ProviderName
 from shared.teams import RouteStrategy
 
 log = logging.getLogger(__name__)
-CLIENT_CLOSED_REQUEST = 499
+DEADLINE = "gateway_deadline"  # marks our own time limit, which is not the provider's fault
 
 
 class ClientDisconnectedError(Exception):
@@ -186,12 +187,14 @@ class EventStream(Response):
         events: AsyncGenerator[str],
         headers: dict[str, str],
         cleanup: Callable[[], Awaitable[None]],
+        on_disconnect: Callable[[], None],
     ) -> None:
         self.status_code = 200
         self.background = None
         self.body = b""
         self._events = events
         self._cleanup = cleanup
+        self._on_disconnect = on_disconnect
         self.init_headers(headers | {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
         del self.headers["content-length"]
 
@@ -211,6 +214,7 @@ class EventStream(Response):
                 sending.result()
             else:
                 log.info("client_disconnected streaming=true")
+                self._on_disconnect()
         finally:
             sending.cancel()
             gone.cancel()
@@ -237,7 +241,7 @@ async def _events(
     provider: ProviderName,
     include_usage: bool,
     deadline: float,
-    on_failure: Callable[[], Awaitable[None]],
+    on_failure: Callable[[ProviderError, str], Awaitable[None]],
     on_success: Callable[[Completion], None],
 ) -> AsyncGenerator[str]:
     # With include_usage, OpenAI puts "usage": null on every chunk except the last.
@@ -272,7 +276,7 @@ async def _events(
         failure = (
             error
             if isinstance(error, ProviderError)
-            else ProviderError(provider, FailureKind.TIMEOUT)
+            else ProviderError(provider, FailureKind.TIMEOUT, upstream_code=DEADLINE)
         )
         log.warning(
             "stream_failed provider=%s kind=%s code=%s",
@@ -280,11 +284,11 @@ async def _events(
             failure.kind.value,
             failure.upstream_code,
         )
-        if isinstance(error, ProviderError):  # our own deadline is not the provider's fault
-            await on_failure()
+        body = to_gateway_error(failure).body()
+        await on_failure(failure, str(body["code"]))
         # The 200 is already sent, so the stream itself reports the failure. There is no
         # finish_reason and no [DONE]: the answer must not look complete.
-        yield _event({"error": to_gateway_error(failure).body()})
+        yield _event({"error": body})
         return
     on_success(draft.completion())
     yield "data: [DONE]\n\n"
@@ -301,13 +305,14 @@ async def _respond(
     completion: Completion,
     headers: dict[str, str],
     deadline: float,
+    trace: Trace,
 ) -> Response:
     """Sends a reply that is already complete, as a stream if the client asked for one."""
     reply = Reply(model.id)
     if not chat.stream:
         return JSONResponse(_completion_body(reply, completion), headers=headers)
 
-    async def nothing_to_report() -> None:
+    async def nothing_to_report(failure: ProviderError, code: str) -> None:
         pass
 
     source = _replay(completion)
@@ -319,9 +324,9 @@ async def _respond(
         include_usage=chat.include_usage,
         deadline=deadline,
         on_failure=nothing_to_report,
-        on_success=lambda _: None,
+        on_success=lambda _: trace.completed(),
     )
-    return EventStream(events, headers, cleanup=source.aclose)
+    return EventStream(events, headers, cleanup=source.aclose, on_disconnect=trace.client_left)
 
 
 async def create_chat_completion(
@@ -334,11 +339,18 @@ async def create_chat_completion(
     health: ProviderHealth,
     billing: Billing,
     cache: SemanticCache,
+    trace: Trace,
 ) -> Response:
     deadline = asyncio.get_running_loop().time() + settings.request_deadline_seconds
     chaos = parse_chaos(request.headers.get("x-tomato-chaos"), enabled=settings.eval_enabled)
-    received = await read_chat_request(request, settings.max_request_bytes)
+    try:
+        received = await read_chat_request(request, settings.max_request_bytes)
+    except ClientDisconnect:
+        trace.client_left()
+        return Response(status_code=CLIENT_CLOSED_REQUEST)
+    trace.streamed = received.stream
     chat, redactor = await guard(received, team.config.blocked_topics)
+    trace.redactions = dict(redactor.counts)
     if chat.output_limit is None:
         chat = chat.changed(max_completion_tokens=settings.default_max_output_tokens)
     wanted = chat.response_format and chat.response_format.json_schema
@@ -354,6 +366,7 @@ async def create_chat_completion(
         today=datetime.now(UTC).date(),
         chaos=chaos,
     )
+    trace.route = route
     mode = {"X-Tomato-Provider-Mode": settings.provider_mode.value}
     if redactor.counts:
         found = sorted(redactor.counts.items())
@@ -367,13 +380,14 @@ async def create_chat_completion(
         locale=request.headers.get("accept-language", "").strip().lower()[:100],
     )
     mode["X-Tomato-Cache"] = seen.header()
-    # Until Phase 07 stores traces, this line is the record of the decision.
+    trace.cache = seen
+    # Traces can be lost in an outage, so the decision is in the log as well.
     record = {"request_id": request.state.request_id, "cache": seen.record()}
     if seen.completion:
         log.info("route %s", json.dumps(record | route.record()))
-        model = route.ranked[0]
+        trace.model = model = route.ranked[0]
         headers = {"X-Tomato-Provider": model.provider.value, **mode, **route.headers()}
-        return await _respond(chat, model, seen.completion, headers, deadline)
+        return await _respond(chat, model, seen.completion, headers, deadline, trace)
     meter = billing.meter(team, request.state.request_id)
     dispatcher = Dispatcher(providers, health, settings, meter)
     try:
@@ -385,6 +399,7 @@ async def create_chat_completion(
         answer = await until_disconnect(request.receive, work, deadline)
     except ClientDisconnectedError:
         log.info("client_disconnected streaming=%s", chat.stream)
+        trace.client_left()
         return Response(status_code=CLIENT_CLOSED_REQUEST)
     except (TimeoutError, ProviderError, GatewayError) as error:
         if isinstance(error, TimeoutError):
@@ -398,18 +413,25 @@ async def create_chat_completion(
     finally:
         log.info("route %s", json.dumps(record | route.record()))
 
-    model = answer.model
+    trace.model = model = answer.model
     headers = {"X-Tomato-Provider": model.provider.value, **mode, **route.headers()}
     if answer.dropped:
         headers["X-Tomato-Dropped-Params"] = ",".join(answer.dropped)
     if answer.completion:
         cache.keep(seen, model, answer.completion)
-        return await _respond(chat, model, answer.completion, headers, deadline)
+        return await _respond(chat, model, answer.completion, headers, deadline, trace)
     if answer.first is None or answer.rest is None:
         raise RuntimeError("a stream needs its first output")
 
-    async def failed_midway() -> None:
-        await health.failed(model, Permit(allowed=True))
+    async def failed_midway(failure: ProviderError, code: str) -> None:
+        ours = failure.upstream_code == DEADLINE
+        trace.stream_failed("deadline" if ours else failure.kind.value, code)
+        if not ours:
+            await health.failed(model, Permit(allowed=True))
+
+    def finished(completion: Completion) -> None:
+        trace.completed()
+        cache.keep(seen, model, completion)
 
     events = _events(
         Reply(model.id),
@@ -419,6 +441,6 @@ async def create_chat_completion(
         include_usage=chat.include_usage,
         deadline=deadline,
         on_failure=failed_midway,
-        on_success=lambda completion: cache.keep(seen, model, completion),
+        on_success=finished,
     )
-    return EventStream(events, headers, cleanup=answer.rest.aclose)
+    return EventStream(events, headers, cleanup=answer.rest.aclose, on_disconnect=trace.client_left)

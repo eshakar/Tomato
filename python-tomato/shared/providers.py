@@ -10,3 +10,11 @@ from enum import StrEnum
 class ProviderName(StrEnum):
     OPENAI = "openai"
     GEMINI = "gemini"
+
+
+HEALTH_PREFIX = "tomato:health"
+
+
+def health_key(prefix: str, kind: str, provider: ProviderName, model: str) -> str:
+    """Where gateways share what they know about a model. `prefix` ends with the provider mode."""
+    return f"{prefix}:{kind}:{provider.value}:{model}"

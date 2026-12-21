@@ -19,6 +19,7 @@ from redis.asyncio import Redis
 from apps.gateway.quick_redis import NOW, Args, QuickRedis
 from shared.catalog import ModelSpec
 from shared.config import GatewaySettings
+from shared.providers import HEALTH_PREFIX, health_key
 
 log = logging.getLogger(__name__)
 TTFT_WINDOW_MS = 10 * 60 * 1000
@@ -108,7 +109,7 @@ class ProviderHealth:
         settings: GatewaySettings,
         *,
         clock_ms: Callable[[], int] | None = None,
-        prefix: str = "tomato:health",
+        prefix: str = HEALTH_PREFIX,
     ) -> None:
         self._clock_ms = clock_ms or (lambda: 0)
         # Fixture results must never influence real routing on a shared Redis.
@@ -126,7 +127,7 @@ class ProviderHealth:
         self._read_ttft = redis.register_script(_READ_TTFT)
 
     def _key(self, kind: str, model: ModelSpec) -> str:
-        return f"{self._prefix}:{kind}:{model.provider.value}:{model.id}"
+        return health_key(self._prefix, kind, model.provider, model.id)
 
     async def acquire(self, model: ModelSpec) -> Permit:
         """Ask before every call. A permit with a probe must be settled by one of the below."""

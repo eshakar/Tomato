@@ -18,7 +18,7 @@ from apps.gateway.directory import TeamContext
 from apps.gateway.errors import GatewayError
 from apps.gateway.guardrails import SafeChatRequest
 from apps.gateway.providers.types import Delta, ProviderError, Usage
-from shared.billing import Limit, OverLimitError, Period, Reservation, TokenUsage
+from shared.billing import Limit, OverLimitError, Period, Reservation, State, TokenUsage
 from shared.catalog import Catalog, ModelSpec
 from shared.config import GatewaySettings
 
@@ -176,13 +176,16 @@ class Hold:
         self._billing = billing
         self._id = attempt_id
         self._closed = False
+        # For traces. The ledger is the authority, and may move on after the request has ended.
+        self.state = State.RESERVED
+        self.usage: Usage | None = None
         self.cost_inr: Decimal | None = None
 
     async def settle(self, usage: Usage | None, *, otherwise: str) -> None:
         """`otherwise` says why there may be no usage."""
         if usage is None:
             ledger = self._billing.ledger
-            await self._close(lambda: ledger.mark_pending(self._id, otherwise))
+            await self._close(State.PENDING, lambda: ledger.mark_pending(self._id, otherwise))
             return
         reported = TokenUsage(
             input_tokens=usage.prompt_tokens,
@@ -191,23 +194,31 @@ class Hold:
             cache_write_tokens=usage.cache_write_tokens,
             reasoning_tokens=usage.reasoning_tokens,
         )
-        self.cost_inr = await self._close(lambda: self._billing.ledger.settle(self._id, reported))
+        if not self._closed:
+            self.usage = usage
+        ledger = self._billing.ledger
+        cost = await self._close(State.SETTLED, lambda: ledger.settle(self._id, reported))
+        self.cost_inr = self.cost_inr if cost is None else cost
 
     async def failed(self, error: ProviderError) -> None:
         reason = error.kind.value
         if error.may_be_billed:
             await self.settle(None, otherwise=reason)
         else:
-            await self._close(lambda: self._billing.ledger.release(self._id, reason))
+            ledger = self._billing.ledger
+            await self._close(State.RELEASED, lambda: ledger.release(self._id, reason))
 
-    async def _close[T](self, close: Callable[[], Awaitable[T]]) -> T | None:
+    async def _close[T](self, state: State, close: Callable[[], Awaitable[T]]) -> T | None:
         if self._closed:
             return None
         self._closed = True
         task = self._billing.start(self._billing.close_hold(self._id, close))
         # A slow database must not hold back an answer that is already paid for.
         await asyncio.wait({task}, timeout=self._billing.timeout)
-        return task.result() if task.done() else None
+        result = task.result() if task.done() else None
+        if result is not None and result is not False:
+            self.state = state
+        return result
 
     def abandon(self, reserving: asyncio.Task[None]) -> None:
         """Nothing was sent. Gives back whatever the unfinished reservation may still take."""

@@ -1,4 +1,4 @@
-"""Black-box checks of teams, keys, routing, guardrails, limits and cache. Public URL only."""
+"""Black-box checks of everything built so far, through the public URL only."""
 
 import argparse
 import os
@@ -307,6 +307,65 @@ def check_cache(client: httpx.Client, admin_token: str) -> None:
         check("nothing hits after that", seen == "miss; reason=no_match", seen)
 
 
+def check_traces(client: httpx.Client, admin_token: str, hooks: bool) -> None:
+    admin = httpx.Client(base_url=client.base_url, headers=bearer(admin_token), trust_env=False)
+    words = "contract-canary words"
+
+    def ask(**body: Any) -> httpx.Response:
+        headers = bearer(key) | ({"X-Tomato-Chaos": "fail-provider=openai"} if hooks else {})
+        messages = [{"role": "user", "content": words}]
+        return client.post(CHAT, headers=headers, json={"messages": messages} | body)
+
+    def read(path: str, **params: Any) -> Any:
+        return admin.get(f"/api/admin{path}", params=here | params).json()
+
+    with admin:
+        body = {"name": "trace check", "config": {"rpm": 3}}
+        team = admin.post("/api/admin/teams", json=body).raise_for_status().json()["id"]
+        key = admin.post(f"/api/admin/teams/{team}/keys").raise_for_status().json()["api_key"]
+        here = {"team_id": team}
+        replies = [ask(), ask(stream=True), ask(made_up=1), ask()]
+        ids = [reply.headers["x-request-id"] for reply in replies]
+        wait("all four requests have a trace", lambda: len(read("/traces")["items"]) == 4)
+        items = read("/traces")["items"]
+        check(
+            "traces have the ids of the responses",
+            sorted(ids) == sorted(i["request_id"] for i in items),
+        )
+        codes = {i["request_id"]: (i["status"], i["error_code"]) for i in items}
+        seen = [codes.get(request_id) for request_id in ids]
+        expected = [
+            (200, None),
+            (200, None),
+            (400, "invalid_value"),
+            (429, "rate_limit_exceeded"),
+        ]
+        check("each trace has the right ending", seen == expected, seen)
+        detail = read(f"/traces/{ids[1]}")
+        check("a stream has its first-token time", detail["first_token_ms"] is not None, detail)
+        same = float(detail["ledger_inr"]) == float(detail["cost_inr"]) > 0
+        check("its cost matches the ledger", same, (detail["ledger_inr"], detail["cost_inr"]))
+        answered = replies[1].headers["x-tomato-provider"]
+        check("the answering provider is recorded", detail["provider"] == answered, detail)
+        if hooks:
+            tried = [(a["provider"], a["outcome"]) for a in detail["attempts"]]
+            check(
+                "the fallback is visible", tried == [("openai", "chaos"), ("gemini", "ok")], tried
+            )
+        leaked = words in str(detail) or key in str(detail)
+        check("no message or key is in the trace", not leaked)
+        summary = read("/metrics/summary")
+        figures = {name: summary[name] for name in ("requests", "ok", "refused", "failed")}
+        right = {"requests": 4, "ok": 2, "refused": 2, "failed": 0}
+        check("the summary counts them", figures == right, figures)
+        check("refusals are not errors", summary["error_rate"] == 0, summary["error_rate"])
+        spend = read("/metrics/spend")["teams"]
+        usage = read(f"/teams/{team}/usage")["spent_inr"]
+        check("spend matches the team's usage", float(spend[0]["spend_inr"]) == float(usage), spend)
+        health = read("/traces/health")
+        check("trace delivery is healthy", health["state"] == "ok", health["problems"])
+
+
 def wait(name: str, condition: Any, limit: float = 5) -> None:
     started = time.monotonic()
     while not (passed := condition()) and time.monotonic() - started < limit:
@@ -331,8 +390,9 @@ def main() -> int:
             check_guardrails(client, admin_token)
             check_limits(client, admin_token, args.hooks == "on")
             check_cache(client, admin_token)
+            check_traces(client, admin_token, args.hooks == "on")
         else:
-            print("SKIP  routing, chaos, guardrails, limits and cache: they send paid requests")
+            print("SKIP  routing, guardrails, limits, cache and traces: they send paid requests")
     print(f"{failures} contract check(s) failed" if failures else "Contract checks passed")
     return 1 if failures else 0
 

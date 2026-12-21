@@ -25,6 +25,7 @@ Work on one phase at a time. Read those three files and `git status` first, run 
 - Nothing may read chat text before `apps/gateway/guardrails.py` has redacted it. New stores, logs and calls take a `SafeChatRequest`.
 - Every provider call goes through `apps/gateway/metering.py`: hold first, then settle exactly once. `usage_ledger` is append-only.
 - After changing `apps/gateway/questions.py`, raise `RULES_VERSION` in `cache.py` and repeat the measurements in docs/architecture.md.
+- Traces hold no message, model output, unknown model name or key. A new field goes into `shared/traces.py`, `shared/models.py` and a migration. Spending figures come from the ledger, never from traces.
 - `python-tomato/shared/catalog.json` is the only place model names and abilities live. Check official docs before changing it.
 
 ## Commands (PowerShell, repo root)

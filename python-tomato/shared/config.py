@@ -54,6 +54,8 @@ class ServiceSettings(DatabaseSettings):
     shutdown_grace_seconds: int = Field(default=20, ge=1, le=300)
     heartbeat_interval_seconds: float = Field(default=5, gt=0, le=60)
     dependency_timeout_seconds: float = Field(default=2, gt=0, le=10)
+    # The Redis Stream that carries traces. Also the prefix of the keys used to monitor it.
+    trace_stream: str = Field(default="tomato:traces", min_length=1, max_length=100)
     catalog_path: Path | None = None
     # Monthly limits start again at midnight on the 1st in this time zone.
     billing_timezone: str = "Asia/Kolkata"
@@ -85,6 +87,15 @@ class ControlSettings(ServiceSettings):
     eval_max_teams_per_hour: int = Field(default=1000, ge=1)
 
 
+class TraceWorkerSettings(ServiceSettings):
+    trace_batch_size: int = Field(default=100, ge=1, le=500)
+    # A trace that another worker took this long ago, and never finished, is taken over.
+    trace_claim_idle_seconds: float = Field(default=60, gt=0)
+    # A trace that was handed out this often without being stored is set aside.
+    trace_max_deliveries: int = Field(default=5, ge=1)
+    trace_retention_days: int = Field(default=30, ge=1)
+
+
 class GatewaySettings(ServiceSettings):
     """Only the gateway receives provider keys."""
 
@@ -111,6 +122,11 @@ class GatewaySettings(ServiceSettings):
     cache_max_entries_per_team: int = Field(default=10_000, ge=0)
     cache_purge_seconds: float = Field(default=300, gt=0)
     encoder_folder: Path = Path(__file__).resolve().parent.parent / "encoder"
+
+    # Finished traces wait here for Redis. When it is full, new ones are dropped and counted.
+    trace_buffer_size: int = Field(default=5000, ge=1)
+    # Gateways stop adding to the stream at about this length, until the worker catches up.
+    trace_stream_max_length: int = Field(default=20_000, ge=1)
 
     provider_max_attempts: int = Field(default=4, ge=1, le=10)
     retry_base_seconds: float = Field(default=0.25, gt=0, le=10)

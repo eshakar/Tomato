@@ -1,15 +1,14 @@
-"""Trace consumer process. Consumes nothing until Phase 07; today only health probes."""
+"""Trace worker process: stores request traces from the Redis Stream in PostgreSQL."""
 
-from shared.config import ServiceSettings
+from apps.trace_worker.app import create_app
+from shared.config import TraceWorkerSettings
 from shared.contracts import ServiceName
-from shared.service import create_service, run_service
+from shared.service import run_service
 
 
 def main() -> None:
-    settings = ServiceSettings()
-    run_service(
-        ServiceName.TRACE_WORKER, create_service(ServiceName.TRACE_WORKER, settings), settings
-    )
+    settings = TraceWorkerSettings()
+    run_service(ServiceName.TRACE_WORKER, create_app(settings), settings)
 
 
 if __name__ == "__main__":

@@ -239,6 +239,13 @@ async def test_every_admin_route_needs_the_token(platform: Platform, token: str 
         ("GET", f"{team}/cache"),
         ("DELETE", f"{team}/cache"),
         ("GET", "/api/admin/audit"),
+        ("GET", "/api/admin/traces"),
+        ("GET", "/api/admin/traces/health"),
+        ("GET", "/api/admin/traces/req_x"),
+        ("GET", "/api/admin/metrics/summary"),
+        ("GET", "/api/admin/metrics/series"),
+        ("GET", "/api/admin/metrics/providers"),
+        ("GET", "/api/admin/metrics/spend"),
     ):
         reply = await platform.public.request(method, path, headers=headers)
         assert reply.status_code == 401, f"{method} {path}"
