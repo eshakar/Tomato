@@ -1,19 +1,17 @@
-"""/api/admin/*: every route needs the admin token."""
+"""/api/admin/*: every route needs the admin token or a console session."""
 
-import hashlib
-import hmac
 import uuid
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy import delete, func, select
 
 from apps.control import teams
+from apps.control.sessions import actor
 from shared.billing import Ledger
 from shared.catalog import Catalog
 from shared.dependencies import Dependencies
@@ -21,8 +19,6 @@ from shared.models import ApiKey, AuditEntry, CacheCount, CacheEntry, Team, Usag
 from shared.service import get_dependencies
 from shared.teams import TeamConfig, TeamConfigPatch, TeamKind
 
-# One shared admin credential, so one actor. Phase 10 adds named sessions.
-ACTOR = "admin"
 TeamName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 Deps = Annotated[Dependencies, Depends(get_dependencies)]
 Limit = Annotated[int, Query(ge=1, le=200)]
@@ -150,12 +146,24 @@ class CacheView(BaseModel):
     bypass_reasons: dict[str, int]
 
 
+class ModelView(BaseModel):
+    """What a team can be routed to. Prices are those in force today."""
+
+    id: str
+    provider: str
+    quality_score: int = Field(description="Set by the operator, not measured")
+    tools: bool
+    input_inr_per_million: Decimal
+    output_inr_per_million: Decimal
+
+
+class CatalogView(BaseModel):
+    pricing_version: str
+    models: list[ModelView]
+
+
 class CacheCleared(BaseModel):
     removed: int
-
-
-def _digest(value: str) -> bytes:
-    return hashlib.sha256(value.encode()).digest()
 
 
 def _canonical_models(catalog: Catalog, names: list[str]) -> list[str]:
@@ -168,24 +176,11 @@ def _canonical_models(catalog: Catalog, names: list[str]) -> list[str]:
 
 
 def create_admin_router(
-    admin_token: str,
+    require_admin: Callable[..., Awaitable[None]],
     catalog: Catalog,
     ledger_for: Callable[[Dependencies], Ledger],
     *parts: APIRouter,
 ) -> APIRouter:
-    expected = _digest(admin_token)
-    bearer = HTTPBearer(auto_error=False)
-
-    async def require_admin(
-        credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
-    ) -> None:
-        if credentials is None or not hmac.compare_digest(
-            _digest(credentials.credentials), expected
-        ):
-            raise HTTPException(
-                401, "A valid admin token is required", headers={"WWW-Authenticate": "Bearer"}
-            )
-
     async def never_store(response: Response) -> None:
         response.headers["Cache-Control"] = "no-store"
 
@@ -200,7 +195,9 @@ def create_admin_router(
     async def create_team(body: TeamCreate, deps: Deps) -> TeamView:
         body.config.allowed_models = _canonical_models(catalog, body.config.allowed_models)
         async with deps.sessions.begin() as session:
-            team = await teams.create_team(session, actor=ACTOR, name=body.name, config=body.config)
+            team = await teams.create_team(
+                session, actor=actor(), name=body.name, config=body.config
+            )
             return TeamView.of(team)
 
     @router.get("/teams")
@@ -233,7 +230,7 @@ def create_admin_router(
             team = await teams.update_team(
                 session,
                 team_id,
-                actor=ACTOR,
+                actor=actor(),
                 expected_version=body.expected_version,
                 config=body.config,
                 name=body.name,
@@ -254,7 +251,7 @@ def create_admin_router(
     async def issue_key(team_id: uuid.UUID, deps: Deps) -> IssuedKey:
         async with deps.sessions.begin() as session:
             await teams.get_team(session, team_id)
-            key, new = await teams.issue_key(session, team_id, actor=ACTOR)
+            key, new = await teams.issue_key(session, team_id, actor=actor())
             return IssuedKey(**KeyView.model_validate(key).model_dump(), api_key=new.secret)
 
     @router.post("/teams/{team_id}/keys/{key_id}/rotate", status_code=201)
@@ -264,14 +261,14 @@ def create_admin_router(
         overlap = timedelta(seconds=(body or RotateRequest()).overlap_seconds)
         async with deps.sessions.begin() as session:
             key, new = await teams.rotate_key(
-                session, team_id, key_id, actor=ACTOR, overlap=overlap
+                session, team_id, key_id, actor=actor(), overlap=overlap
             )
             return IssuedKey(**KeyView.model_validate(key).model_dump(), api_key=new.secret)
 
     @router.delete("/teams/{team_id}/keys/{key_id}")
     async def revoke_key(team_id: uuid.UUID, key_id: uuid.UUID, deps: Deps) -> KeyView:
         async with deps.sessions.begin() as session:
-            key = await teams.revoke_key(session, team_id, key_id, actor=ACTOR)
+            key = await teams.revoke_key(session, team_id, key_id, actor=actor())
             return KeyView.model_validate(key)
 
     @router.get("/teams/{team_id}/usage")
@@ -349,8 +346,28 @@ def create_admin_router(
                 delete(CacheEntry).where(CacheEntry.team_id == team_id).returning(CacheEntry.id)
             )
             count = len(removed.all())
-            teams.record(session, ACTOR, "cache.cleared", team_id, removed=count)
+            teams.record(session, actor(), "cache.cleared", team_id, removed=count)
             return CacheCleared(removed=count)
+
+    @router.get("/catalog")
+    async def get_catalog() -> CatalogView:
+        today = datetime.now(UTC).date()
+        views = []
+        for model in catalog.models:
+            rates = catalog.rates(model, today)
+            views.append(
+                ModelView(
+                    id=model.id,
+                    provider=model.provider.value,
+                    quality_score=model.quality_score,
+                    tools=model.tools,
+                    input_inr_per_million=rates.price.input_usd_per_million
+                    * rates.exchange.usd_inr,
+                    output_inr_per_million=rates.price.output_usd_per_million
+                    * rates.exchange.usd_inr,
+                )
+            )
+        return CatalogView(pricing_version=catalog.pricing_version, models=views)
 
     @router.get("/audit")
     async def list_audit(

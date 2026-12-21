@@ -1,0 +1,206 @@
+$narrow: 900px;
+
+.shell {
+  display: grid;
+  grid-template-columns: var(--nav) minmax(0, 1fr);
+  min-height: 100dvh;
+
+  @media (max-width: $narrow) {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+  }
+}
+
+.skip {
+  position: absolute;
+  z-index: 3;
+  top: 8px;
+  left: 8px;
+  padding: 8px 14px;
+  background: var(--ink);
+  color: var(--canvas);
+
+  &:not(:focus) {
+    transform: translateY(-200%);
+  }
+}
+
+.side {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  padding: 20px 12px 20px 24px;
+  border-right: 1px solid var(--rule);
+
+  @media (max-width: $narrow) {
+    position: static;
+    height: auto;
+    padding: 12px 20px 0;
+    border-right: 0;
+    border-bottom: 1px solid var(--rule);
+  }
+}
+
+.brand {
+  color: var(--tomato);
+  font-size: 1.375rem;
+  font-stretch: 118%;
+  font-weight: 740;
+  letter-spacing: -0.035em;
+  text-decoration: none;
+}
+
+.nav {
+  margin-top: 28px;
+
+  ul {
+    display: grid;
+    gap: 2px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  a {
+    position: relative;
+    display: block;
+    padding: 6px 0 6px 18px;
+    color: var(--ink-soft);
+    font-weight: 560;
+    text-decoration: none;
+
+    &:hover {
+      color: var(--ink);
+    }
+
+    &[aria-current="page"] {
+      color: var(--ink);
+      font-weight: 680;
+
+      // The fruit on the vine marks where you are.
+      &::before {
+        content: "";
+        position: absolute;
+        top: calc(50% - 5px);
+        left: 0;
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: var(--tomato);
+      }
+    }
+  }
+
+  @media (max-width: $narrow) {
+    // Every page stays visible and one tap away, so there is no menu to open.
+    overflow-x: auto;
+    margin: 6px -20px 0;
+    padding: 0 20px 6px;
+
+    ul {
+      display: flex;
+      gap: 18px;
+    }
+
+    a {
+      padding: 8px 0;
+      white-space: nowrap;
+
+      &[aria-current="page"] {
+        text-decoration: underline;
+        text-decoration-color: var(--tomato);
+        text-decoration-thickness: 3px;
+        text-underline-offset: 7px;
+
+        &::before {
+          display: none;
+        }
+      }
+    }
+  }
+}
+
+.foot {
+  margin-top: auto;
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+
+  p {
+    margin: 0 0 4px;
+    overflow-wrap: anywhere;
+  }
+
+  @media (max-width: $narrow) {
+    position: absolute;
+    top: 12px;
+    right: 20px;
+    display: flex;
+    gap: 12px;
+    max-width: 60%;
+
+    p:not(.readOnly) {
+      display: none;
+    }
+  }
+}
+
+.body {
+  min-width: 0;
+}
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+  padding: 12px clamp(20px, 2.6vw, 40px);
+  border-bottom: 1px solid var(--rule);
+
+  label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    color: var(--ink-soft);
+    font-size: 0.875rem;
+  }
+
+  select {
+    min-width: 0;
+    max-width: 15rem;
+    min-height: 34px;
+    padding: 4px 8px;
+    border: 1px solid var(--rule-strong);
+    border-radius: 6px;
+    background: #fff;
+    color: var(--ink);
+    font-size: 0.9375rem;
+  }
+
+  @media (max-width: 480px) {
+    label {
+      flex: 1 1 100%;
+      justify-content: space-between;
+    }
+  }
+}
+
+.mode {
+  margin: 0 0 0 auto;
+  font-size: 0.875rem;
+
+  @media (max-width: $narrow) {
+    margin: 0;
+  }
+}
+
+.main {
+  max-width: 1360px;
+  padding: 28px clamp(20px, 2.6vw, 40px) 80px;
+
+  &:focus {
+    outline: none;
+  }
+}

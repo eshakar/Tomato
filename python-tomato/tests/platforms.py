@@ -92,7 +92,7 @@ async def start_platform(
             async def listening() -> bool:
                 return directory.listening
 
-            await eventually(listening)
+            await eventually(listening, 20)  # setup, on a busy machine
             return Platform(
                 public=await client(control),
                 admin=await client(control, **bearer(ADMIN_TOKEN)),

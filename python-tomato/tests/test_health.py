@@ -72,7 +72,7 @@ async def test_status_is_ok_only_when_every_process_reports(
             await beat(redis, name)
         healthy = await client.get("/api/health")
         assert (healthy.status_code, healthy.json()["status"]) == (200, "ok")
-        assert healthy.json()["not_implemented"], "unbuilt features must be declared"
+        assert healthy.json()["not_implemented"] == [], "every planned feature is built"
 
         await beat(redis, others[0], ready=False)
         assert (await client.get("/api/health")).status_code == 503

@@ -31,6 +31,9 @@ Work on one phase at a time. Read those three files and `git status` first, run 
 - Traces hold no message, model output, unknown model name or key. A new field goes into `shared/traces.py`, `shared/models.py` and a migration. Spending figures come from the ledger, never from traces.
 - The refund agent's model only suggests. Ownership, policy, amounts and confirmation are decided in `shared/refunds.py` and `apps/refund_agent/store.py`, never by a prompt. A refund is issued only by the customer's confirm request.
 - The refund agent reaches models only through the gateway. It never gets a provider key.
+- After changing a control or refund route or response, run `scripts\api-types.ps1`.
+- The console never stores a credential in the browser. Its session is an HttpOnly cookie, and changes need the `X-Tomato-Console` header.
+- One animation library per element: Framer Motion for drawers and figures, GSAP for the route replay, React Three Fiber for the provider picture.
 - `python-tomato/shared/catalog.json` is the only place model names and abilities live. Check official docs before changing it.
 
 ## Commands (PowerShell, repo root)
@@ -44,6 +47,8 @@ powershell -ExecutionPolicy Bypass -File scripts\contract.ps1 -Hooks on
 powershell -ExecutionPolicy Bypass -File scripts\sdk.ps1
 powershell -ExecutionPolicy Bypass -File scripts\evals.ps1
 powershell -ExecutionPolicy Bypass -File scripts\refunds.ps1
+powershell -ExecutionPolicy Bypass -File scripts\api-types.ps1
+powershell -ExecutionPolicy Bypass -File scripts\e2e.ps1
 ```
 
 ## Version constraints
@@ -51,4 +56,4 @@ powershell -ExecutionPolicy Bypass -File scripts\refunds.ps1
 - Sass stays on 1.x: Next.js 16.5 does not accept 2.x.
 - TypeScript stays below 6.1: required by `eslint-config-next` 16.5.
 - ESLint stays on 9.x: the React, import and jsx-a11y plugins do not support 10.
-- React must stay below 19.4 for React Three Fiber 9 (Phase 10).
+- React must stay below 19.4 for React Three Fiber 9.

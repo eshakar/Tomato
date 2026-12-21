@@ -64,7 +64,7 @@ Each process writes its readiness to an expiring Redis key every 5 seconds. The 
 
 ### Admin API
 
-All under `/api/admin`, with `Authorization: Bearer <TOMATO_ADMIN_TOKEN>`.
+All under `/api/admin`, with `Authorization: Bearer <TOMATO_ADMIN_TOKEN>` or a [console session](#operations-console).
 
 | Method and path | Purpose |
 |---|---|
@@ -92,6 +92,9 @@ All under `/api/admin`, with `Authorization: Bearer <TOMATO_ADMIN_TOKEN>`.
 | `POST .../evals/{run_id}/cancel` | Stop a run |
 | `POST /refund-demo/customers` | Make an invented customer with six mock orders. Returns that customer's token once, valid for a day |
 | `GET /audit?team_id=&before_id=&limit=` | Read the audit trail |
+| `POST /session`, `GET /session`, `DELETE /session` | Sign in to the console, see who is signed in, sign out |
+| `GET /catalog` | The models a team can use, with today's prices in rupees |
+| `GET /metrics/budgets` | This month's budget of each active team, closest to its limit first |
 | `GET /traces`, `GET /traces/{request_id}` | List requests, or see one with its attempts and ledger lines |
 | `GET /traces/health` | How well traces are travelling: buffers, waiting entries, drops, retries |
 | `GET /metrics/summary`, `/series`, `/providers`, `/spend` | Figures for a date range. See [Traces](#traces-and-figures). |
@@ -499,6 +502,40 @@ The proposal's id is the idempotency key. `refunds` has a unique constraint on i
 
 `TOMATO_REFUND_MODEL` chooses a model, and `auto` follows the team's route. With fixture providers the stand-in goes through the tools by matching text. That tests the rules and the plumbing, not a model's judgement.
 
+## Operations console
+
+A Next.js app at `/`. The pages are static files without any data. Everything they show is read from the public API by the browser, through the same proxy as other callers. `/status` needs no sign-in.
+
+### Signing in
+
+1. The browser sends the admin token once, to `POST /api/admin/session`.
+2. The control API answers with a random session in a cookie. Page scripts cannot read it, it goes only to `/api/admin`, and other sites cannot make the browser send it. It ends after 8 hours, at sign-out, or when the admin token is changed. PostgreSQL keeps only its hash.
+3. Every change also needs the `X-Tomato-Console` header, which another site cannot add. A wrong bearer token is refused even beside a good cookie.
+
+A session can be read-only. The API enforces that, and the buttons only reflect it. The audit trail shows the name that was typed at sign-in, marked `(console)`. It is not verified, because everyone shares one token.
+
+New team keys and demo customers' tokens are kept in the page's memory only. Nothing is written to browser storage.
+
+### Types
+
+`scripts\api-types.ps1` describes the control and refund APIs and generates TypeScript types from them. A Python test and the web check fail if the committed files are out of date.
+
+### Who moves what
+
+Each animated element belongs to one library.
+
+| Library | Used for |
+|---|---|
+| Framer Motion | Drawers and boxes, and the total that counts up |
+| GSAP | Replaying the attempts of one request, when asked |
+| React Three Fiber | The provider picture. Its code is fetched only after a click, and the tables beside it hold the same facts |
+
+With reduced motion, nothing moves by itself. The counting figure is adapted from React Bits. See `web-tomato/THIRD_PARTY_LICENSES.md`.
+
+### States
+
+Each block loads, fails and recovers alone. If a later read fails, the last figures stay, faded, with the time they are from. A hidden tab stops asking until it is seen again. The team, the period and the open request are in the address, so a view can be shared.
+
 ## Decisions
 
 | Decision | Reason | Cost |
@@ -540,7 +577,9 @@ The proposal's id is the idempotency key. `refunds` has a unique constraint on i
 | The agent's key is made before the platform starts | Compose and native runs need no manual step | The key is in `.env`, like the other local secrets |
 | Confirmation is an API call by the customer, not a tool | A model that is wrong or tricked cannot spend anything | One more click |
 | Conversation history in one JSON column | A turn is saved in one step | Rows grow, up to the turn limit |
-| One admin token | Enough until Phase 10 adds sessions | The audit trail cannot tell admins apart |
+| One admin token, exchanged for a session | Page scripts never hold a lasting credential, and no user accounts are needed | Names in the audit trail are not verified |
+| The browser calls the public API, with no server between | One API to secure and test | Pages show nothing until scripts run |
+| Our own SVG chart | One chart does not justify a library | We maintain its keyboard and table views |
 | One route policy per team, stored on the team | The contract says "the team's current route policy" | A second named route would need a new table |
 | Readiness accepts a schema newer than the build | Old instances stay up during a rolling deploy | Migrations must be backward compatible |
 | Native mode uses embedded PostgreSQL and fakeredis | The build machine has no Docker | Real Redis is only exercised in CI and Compose |

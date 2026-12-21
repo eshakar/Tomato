@@ -23,3 +23,6 @@ next-env.d.ts
 
 # Sentence encoder, downloaded by scripts/setup.ps1
 python-tomato/encoder/
+
+# Browser test results and screenshots
+web-tomato/test-results/

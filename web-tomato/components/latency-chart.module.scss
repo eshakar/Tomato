@@ -1,0 +1,114 @@
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.875rem;
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+}
+
+.key {
+  flex: none;
+  width: 18px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--series);
+}
+
+.plot {
+  position: relative;
+  touch-action: pan-y;
+
+  svg {
+    display: block;
+    width: 100%;
+    overflow: visible;
+  }
+}
+
+.grid {
+  stroke: var(--rule);
+  stroke-width: 1;
+}
+
+.tick {
+  fill: var(--ink-soft);
+  font-size: 13px;
+}
+
+.line {
+  fill: none;
+  stroke: var(--series);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.dot {
+  fill: var(--series);
+  stroke: var(--canvas);
+  stroke-width: 2;
+}
+
+.end {
+  fill: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.crosshair {
+  stroke: var(--ink-soft);
+  stroke-width: 1;
+}
+
+.tip {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  min-width: 150px;
+  padding: 8px 12px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 6px;
+  background: #fff;
+  font-size: 0.875rem;
+  pointer-events: none;
+
+  p {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    color: var(--ink-soft);
+  }
+
+  strong {
+    color: var(--ink);
+    font-weight: 680;
+  }
+}
+
+.details {
+  margin-top: 8px;
+  font-size: 0.875rem;
+
+  summary {
+    width: fit-content;
+    cursor: pointer;
+    text-decoration: underline;
+    text-decoration-color: var(--rule-strong);
+    text-underline-offset: 3px;
+  }
+
+  > div {
+    max-height: 260px;
+    margin-top: 8px;
+    overflow-y: auto;
+  }
+}

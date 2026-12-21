@@ -1,0 +1,30 @@
+.page {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  min-height: 100dvh;
+  padding: 32px 20px;
+}
+
+.panel {
+  width: min(100%, 25rem);
+}
+
+.title {
+  margin: 0 0 6px;
+  font-size: 2.5rem;
+  font-stretch: 118%;
+  font-weight: 720;
+  letter-spacing: -0.035em;
+  line-height: 1;
+}
+
+.lead {
+  margin: 0 0 28px;
+  color: var(--ink-soft);
+}
+
+.form {
+  display: grid;
+  gap: 18px;
+}

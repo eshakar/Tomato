@@ -19,7 +19,8 @@ from sqlalchemy import func, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.control import prompts, teams
-from apps.control.prompts import ACTOR, Deps, Limit, Strict, refuse_unusable, strings_in
+from apps.control.prompts import Deps, Limit, Strict, refuse_unusable, strings_in
+from apps.control.sessions import actor
 from apps.control.teams import ConflictError, NotFoundError
 from shared.catalog import Catalog
 from shared.config import ControlSettings, ProviderMode
@@ -471,7 +472,7 @@ def create_evals_router(settings: ControlSettings, catalog: Catalog) -> APIRoute
     @router.post("/datasets", status_code=201)
     async def save_dataset(team_id: uuid.UUID, body: DatasetCreate, deps: Deps) -> DatasetView:
         async with deps.sessions.begin() as session:
-            dataset = await add_dataset(session, team_id, body, actor=ACTOR)
+            dataset = await add_dataset(session, team_id, body, actor=actor())
             await session.refresh(dataset)
             return DatasetView.model_validate(dataset)
 
@@ -523,15 +524,15 @@ def create_evals_router(settings: ControlSettings, catalog: Catalog) -> APIRoute
                 prompt = await prompts.get_prompt(session, team_id, name, lock=True)
             except NotFoundError:
                 new = prompts.PromptCreate.model_validate(example["prompt"])
-                prompt = await prompts.create_prompt(session, team_id, new, actor=ACTOR)
+                prompt = await prompts.create_prompt(session, team_id, new, actor=actor())
                 for version in example["versions"]:
                     body = prompts.VersionCreate.model_validate(version)
-                    await prompts.add_version(session, prompt, body, actor=ACTOR)
-                await prompts.promote(session, prompt, 1, None, actor=ACTOR)
+                    await prompts.add_version(session, prompt, body, actor=actor())
+                await prompts.promote(session, prompt, 1, None, actor=actor())
             try:
                 dataset = await _get_dataset(session, team_id, wanted.name, None)
             except NotFoundError:
-                dataset = await add_dataset(session, team_id, wanted, actor=ACTOR)
+                dataset = await add_dataset(session, team_id, wanted, actor=actor())
             return ExamplesView(
                 prompt=name,
                 versions=list(range(1, await prompts.last_number(session, prompt) + 1)),
@@ -614,7 +615,7 @@ def create_evals_router(settings: ControlSettings, catalog: Catalog) -> APIRoute
             await session.execute(insert(EvalResult), results)
             teams.record(
                 session,
-                ACTOR,
+                actor(),
                 "eval.queued",
                 team_id,
                 run_id=str(run.id),
@@ -659,7 +660,7 @@ def create_evals_router(settings: ControlSettings, catalog: Catalog) -> APIRoute
                 raise ConflictError(f"This run has already {run.status}")
             if run.status in OPEN_RUNS and not run.cancel_requested:
                 run.cancel_requested = True
-                teams.record(session, ACTOR, "eval.cancel_requested", team_id, run_id=str(run.id))
+                teams.record(session, actor(), "eval.cancel_requested", team_id, run_id=str(run.id))
                 await session.flush()
             return await _view(session, run)
 

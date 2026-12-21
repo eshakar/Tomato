@@ -9,7 +9,7 @@ from pathlib import Path
 import httpx
 import pytest
 from fastapi import FastAPI, Request
-from starlette.responses import StreamingResponse
+from starlette.responses import Response, StreamingResponse
 
 from devtools.dev_proxy import ROUTES, create_proxy, resolve
 from tests.conftest import serve
@@ -113,3 +113,25 @@ def test_request_is_forwarded_unchanged(proxied: tuple[str, threading.Event]) ->
         trust_env=False,
     )
     assert reply.json() == {"body": "नमस्ते", "query": "a=b%20c", "auth": "Bearer test"}
+
+
+def test_the_stand_in_never_gives_one_callers_cookie_to_another() -> None:
+    upstream = FastAPI()
+
+    @upstream.get("/sign-in")
+    async def sign_in(response: Response) -> None:
+        response.set_cookie("session", "canary", httponly=True)
+
+    @upstream.get("/who")
+    async def who(request: Request) -> dict[str, str]:
+        return dict(request.cookies)
+
+    server, address = serve(upstream)
+    proxy, public = serve(create_proxy({"web": address}))
+    try:
+        with httpx.Client(base_url=public) as asha, httpx.Client(base_url=public) as ravi:
+            assert asha.get("/sign-in").cookies["session"] == "canary"
+            assert asha.get("/who").json() == {"session": "canary"}
+            assert ravi.get("/who").json() == {}
+    finally:
+        server.should_exit = proxy.should_exit = True

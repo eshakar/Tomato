@@ -98,7 +98,7 @@ export function StatusBoard() {
     <>
       <header className={styles.header}>
         <p className={styles.product}>Tomato status</p>
-        <h1 className={styles.headline} role="status">
+        <h1 className={styles.headline} aria-live="polite">
           {headline(view)}
         </h1>
         {error && (

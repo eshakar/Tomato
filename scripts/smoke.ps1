@@ -42,9 +42,11 @@ foreach ($item in @($body.dependencies) + @($body.services)) {
     Assert-That "$($item.name) is ok" ($item.state -eq 'ok') "$($item.state): $($item.detail)"
 }
 Assert-That 'All five services are reported' (@($body.services).Count -eq 5) "$(@($body.services).Count)"
-Assert-That 'Unbuilt features are declared' (@($body.not_implemented).Count -gt 0) 'none'
+Assert-That 'No feature is still unbuilt' (@($body.not_implemented).Count -eq 0) "$(@($body.not_implemented).Count)"
 
 $page = Get-Reply '/'
+Assert-That 'Console loads' ($page.Status -eq 200 -and $page.Body.Contains('Checking your session')) "$($page.Status)"
+$page = Get-Reply '/status'
 Assert-That 'Status page loads' ($page.Status -eq 200 -and $page.Body.Contains('Tomato status')) "$($page.Status)"
 
 # Status and header together prove which service answered. No credentials are sent.

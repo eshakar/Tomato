@@ -89,6 +89,19 @@ jobs:
         env: { TOMATO_EVAL_ENABLED: "true" }
       - run: ./scripts/contract.ps1 -Hooks on
       - run: ./scripts/sdk.ps1
+      - uses: pnpm/action-setup@v6.1.1
+        with: { package_json_file: web-tomato/package.json }
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: web-tomato/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+        working-directory: web-tomato
+      - run: pnpm exec playwright install --with-deps chromium-headless-shell
+        working-directory: web-tomato
+      - run: ./scripts/e2e.ps1
+        env: { TOMATO_BROWSER: "" }
       - if: failure()
         run: ./scripts/compose.ps1 logs --no-color --tail 200
       - if: always()

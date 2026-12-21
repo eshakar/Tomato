@@ -15,6 +15,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.control import teams
+from apps.control.sessions import actor
 from apps.control.teams import ConflictError, NotFoundError
 from shared.dependencies import Dependencies
 from shared.models import Prompt, PromptRelease, PromptVersion
@@ -22,7 +23,6 @@ from shared.prompts import PromptContent, PromptError, PromptName, Variable
 from shared.redaction import Redactor, redact_text
 from shared.service import get_dependencies
 
-ACTOR = "admin"
 Deps = Annotated[Dependencies, Depends(get_dependencies)]
 Name = Annotated[str, Path(pattern=r"^[a-z][a-z0-9-]{0,62}$")]
 Number = Annotated[int, Path(ge=1, le=2**31 - 1)]
@@ -309,7 +309,7 @@ def create_prompts_router() -> APIRouter:
     @router.post("", status_code=201)
     async def create(team_id: uuid.UUID, body: PromptCreate, deps: Deps) -> PromptView:
         async with deps.sessions.begin() as session:
-            prompt = await create_prompt(session, team_id, body, actor=ACTOR)
+            prompt = await create_prompt(session, team_id, body, actor=actor())
             await session.refresh(prompt)
             return PromptView.model_validate(prompt)
 
@@ -341,7 +341,7 @@ def create_prompts_router() -> APIRouter:
         """Saved, but not used until it is promoted."""
         async with deps.sessions.begin() as session:
             prompt = await get_prompt(session, team_id, name, lock=True)
-            version = await add_version(session, prompt, body, actor=ACTOR)
+            version = await add_version(session, prompt, body, actor=actor())
             await session.refresh(version)
             return VersionView.model_validate(version)
 
@@ -372,7 +372,7 @@ def create_prompts_router() -> APIRouter:
     ) -> PromptView:
         async with deps.sessions.begin() as session:
             prompt = await get_prompt(session, team_id, name, lock=True)
-            await promote(session, prompt, body.version, body.expected_active, actor=ACTOR)
+            await promote(session, prompt, body.version, body.expected_active, actor=actor())
             return PromptView.model_validate(prompt)
 
     @router.post("/{name}/rollback")
@@ -381,7 +381,7 @@ def create_prompts_router() -> APIRouter:
     ) -> PromptView:
         async with deps.sessions.begin() as session:
             prompt = await get_prompt(session, team_id, name, lock=True)
-            await roll_back(session, prompt, body.expected_active, actor=ACTOR)
+            await roll_back(session, prompt, body.expected_active, actor=actor())
             return PromptView.model_validate(prompt)
 
     @router.get("/{name}/releases")

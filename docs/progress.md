@@ -9,11 +9,63 @@
 - [x] Phase 06: Semantic cache (offline checks and CI passed)
 - [x] Phase 07: Traces and dashboard APIs (offline checks and CI passed; live provider checks pending)
 - [x] Phase 08: Prompt registry and asynchronous evals (offline checks and CI passed; live comparison pending)
-- [x] Phase 09: Refund-resolution agent (offline checks passed; CI and Compose pending, live provider checks pending)
-- [ ] Phase 10: Next.js operations console
+- [x] Phase 09: Refund-resolution agent (offline checks and CI passed; live provider checks pending)
+- [x] Phase 10: Next.js operations console (native checks passed; CI and Compose pending)
 - [ ] Phase 11: Contract audit and performance
 - [ ] Phase 12: Deployment and evaluator walkthrough
 - [ ] Phase 13: Optional extensions
+
+## Phase 10 evidence, 21 December 2026
+
+Same machine. PostgreSQL is real and Redis is the labelled fake. Provider replies came from fixtures. **No live provider call has been made.** The browser was Microsoft Edge, driven by Playwright.
+
+### Passed
+
+| Check | Result |
+|---|---|
+| Lockfile, format, lint and strict types (Windows and Linux) | Clean |
+| `pytest -n 8` | 758 tests passed |
+| `scripts\check.ps1 -Only web` | Lint, current API types, types and production build clean |
+| `scripts\e2e.ps1` | 22 of 22 |
+| `scripts\smoke.ps1` | 19 of 19, with hooks on and with hooks off |
+| `scripts\contract.ps1` | 107 of 107 with hooks on, 79 of 79 with hooks off |
+| `scripts\sdk.ps1`, `scripts\evals.ps1`, `scripts\refunds.ps1` | 22 of 22, complete, 8 of 8, all in fixture mode. With `-Live` the last two refused to run |
+| Service logs from both runs | No team key, agent key, admin token, customer token or test personal detail found |
+
+What the specification asks to verify, in `web-tomato/e2e`:
+
+| Asked for | Evidence |
+|---|---|
+| Key creation | Shown once, works on the gateway, gone from the page afterwards, replaced and revoked |
+| Budget edit | Saved, refused by the gateway at zero, named in the audit trail. A change made elsewhere meanwhile is not overwritten |
+| Fallback trace | Opened with the keyboard. Both attempts in order, the reason, cost and ledger lines. Focus stays inside and returns to the row |
+| Promotion | Preview with values, a diff before promoting, and rollback |
+| Confirmed refund | Nothing is paid before the confirmation. Sending it again reports the same refund |
+| 390, 768 and 1440 pixels | All eight pages: no sideways scrolling and no WCAG A or AA problem that axe can find |
+| States | Loading, empty, error, stale, read-only and signed out |
+| WebGL | No script with Three.js is fetched until the 3D view is asked for |
+| Hydration | Any page error or console error fails a test |
+
+Screenshots were inspected. The latency line was also viewed once with invented figures, because test traffic falls into a single period.
+
+### Tools used
+
+The frontend-design plugin and the dataviz skill guided the design. The two chart colours passed its colour blindness and contrast check. No React review plugin was installed.
+
+### Found on the way and fixed
+
+- The local stand-in for Caddy shared one cookie jar between all callers. With the new session cookie, any browser was signed in as whoever signed in last. It now keeps no cookies, and a test covers it. Caddy never had this fault.
+- A page opened in a hidden tab never loaded.
+- Opening a request dropped what was typed into the page behind it.
+- An older success message was shown again in the next confirmation box.
+- pnpm had added an exception to its minimum release age for `three` 0.188.0, published the same day. 0.187.0 is used instead, without an exception.
+
+### Pending
+
+- CI on this phase. It is the first run of the console in Compose, behind the real Caddy, and with Playwright's own Chromium.
+- The console with real providers.
+- Screen reader testing by a person. axe finds only part of what can be wrong.
+- `openapi-typescript` declares support for TypeScript 5 only. It works with 6.0.3 here, with a warning on install.
 
 ## Phase 09 evidence, 21 December 2026
 
@@ -56,7 +108,7 @@ An earlier full run had one failure: `test_without_redis_answers_and_billing_go_
 
 ### Pending
 
-- CI on this phase. It is also the first run of the new Compose job, network and key, because this machine has no Docker.
+- ~~CI on this phase, with the first run of the new Compose job.~~ Passed on commit `77905d5`: [run 50767312542](https://github.com/eshakar/Tomato/actions/runs/50767312542).
 - A real tool-call round trip through each provider. It needs both keys and permission to spend: `scripts\refunds.ps1 -Live`, once with `TOMATO_REFUND_MODEL` set to a model of each provider.
 - How well a real model follows the prompt. Fixtures cannot show that.
 

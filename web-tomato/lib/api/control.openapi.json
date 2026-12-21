@@ -1,0 +1,7278 @@
+{
+ "components": {
+  "schemas": {
+   "AuditView": {
+    "properties": {
+     "action": {
+      "title": "Action",
+      "type": "string"
+     },
+     "actor": {
+      "title": "Actor",
+      "type": "string"
+     },
+     "at": {
+      "format": "date-time",
+      "title": "At",
+      "type": "string"
+     },
+     "detail": {
+      "additionalProperties": true,
+      "title": "Detail",
+      "type": "object"
+     },
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "team_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Team Id"
+     }
+    },
+    "required": [
+     "id",
+     "at",
+     "actor",
+     "action",
+     "team_id",
+     "detail"
+    ],
+    "title": "AuditView",
+    "type": "object"
+   },
+   "Bucket": {
+    "properties": {
+     "at": {
+      "format": "date-time",
+      "title": "At",
+      "type": "string"
+     },
+     "failed": {
+      "title": "Failed",
+      "type": "integer"
+     },
+     "first_token_ms": {
+      "$ref": "#/components/schemas/Percentiles"
+     },
+     "requests": {
+      "title": "Requests",
+      "type": "integer"
+     },
+     "total_ms": {
+      "$ref": "#/components/schemas/Percentiles"
+     }
+    },
+    "required": [
+     "at",
+     "requests",
+     "failed",
+     "total_ms",
+     "first_token_ms"
+    ],
+    "title": "Bucket",
+    "type": "object"
+   },
+   "BudgetsView": {
+    "description": "This month's budgets of active standard teams, closest to their limit first.",
+    "properties": {
+     "period": {
+      "format": "date",
+      "title": "Period",
+      "type": "string"
+     },
+     "resets_at": {
+      "format": "date-time",
+      "title": "Resets At",
+      "type": "string"
+     },
+     "teams": {
+      "items": {
+       "$ref": "#/components/schemas/TeamBudget"
+      },
+      "title": "Teams",
+      "type": "array"
+     }
+    },
+    "required": [
+     "period",
+     "resets_at",
+     "teams"
+    ],
+    "title": "BudgetsView",
+    "type": "object"
+   },
+   "CacheCleared": {
+    "properties": {
+     "removed": {
+      "title": "Removed",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "removed"
+    ],
+    "title": "CacheCleared",
+    "type": "object"
+   },
+   "CacheView": {
+    "description": "Counted per UTC day, a few seconds late. Bypassed requests never looked in the cache.",
+    "properties": {
+     "bypass_reasons": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "title": "Bypass Reasons",
+      "type": "object"
+     },
+     "entries": {
+      "description": "Answers that can still be used",
+      "title": "Entries",
+      "type": "integer"
+     },
+     "hit_rate": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "hits / (hits + misses). null without either",
+      "title": "Hit Rate"
+     },
+     "hits": {
+      "title": "Hits",
+      "type": "integer"
+     },
+     "miss_reasons": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "title": "Miss Reasons",
+      "type": "object"
+     },
+     "misses": {
+      "title": "Misses",
+      "type": "integer"
+     },
+     "since": {
+      "format": "date",
+      "title": "Since",
+      "type": "string"
+     }
+    },
+    "required": [
+     "since",
+     "entries",
+     "hits",
+     "misses",
+     "hit_rate",
+     "miss_reasons",
+     "bypass_reasons"
+    ],
+    "title": "CacheView",
+    "type": "object"
+   },
+   "CaseBody": {
+    "additionalProperties": false,
+    "properties": {
+     "expected": {
+      "title": "Expected",
+      "type": "string"
+     },
+     "id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+      "title": "Id",
+      "type": "string"
+     },
+     "variables": {
+      "default": {},
+      "maxProperties": 50,
+      "patternProperties": {
+       "^[a-z][a-z0-9_]{0,62}$": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "integer"
+         },
+         {
+          "type": "number"
+         },
+         {
+          "type": "boolean"
+         }
+        ]
+       }
+      },
+      "title": "Variables",
+      "type": "object"
+     }
+    },
+    "required": [
+     "id",
+     "expected"
+    ],
+    "title": "CaseBody",
+    "type": "object"
+   },
+   "CaseStatus": {
+    "enum": [
+     "pending",
+     "answered",
+     "failed",
+     "skipped"
+    ],
+    "title": "CaseStatus",
+    "type": "string"
+   },
+   "CatalogView": {
+    "properties": {
+     "models": {
+      "items": {
+       "$ref": "#/components/schemas/ModelView"
+      },
+      "title": "Models",
+      "type": "array"
+     },
+     "pricing_version": {
+      "title": "Pricing Version",
+      "type": "string"
+     }
+    },
+    "required": [
+     "pricing_version",
+     "models"
+    ],
+    "title": "CatalogView",
+    "type": "object"
+   },
+   "Cell": {
+    "description": "One prompt version on one model.",
+    "properties": {
+     "accuracy": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Accuracy"
+     },
+     "answered": {
+      "title": "Answered",
+      "type": "integer"
+     },
+     "cases": {
+      "title": "Cases",
+      "type": "integer"
+     },
+     "correct": {
+      "title": "Correct",
+      "type": "integer"
+     },
+     "cost_inr": {
+      "description": "From the ledger, with failed tries included",
+      "title": "Cost Inr",
+      "type": "string"
+     },
+     "coverage": {
+      "description": "Answered cases, out of all cases",
+      "title": "Coverage",
+      "type": "number"
+     },
+     "failed": {
+      "title": "Failed",
+      "type": "integer"
+     },
+     "input_tokens": {
+      "title": "Input Tokens",
+      "type": "integer"
+     },
+     "latency_ms_p50": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Of answered cases",
+      "title": "Latency Ms P50"
+     },
+     "latency_ms_p95": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Latency Ms P95"
+     },
+     "model": {
+      "title": "Model",
+      "type": "string"
+     },
+     "output_tokens": {
+      "title": "Output Tokens",
+      "type": "integer"
+     },
+     "pending": {
+      "title": "Pending",
+      "type": "integer"
+     },
+     "prompt_version": {
+      "title": "Prompt Version",
+      "type": "integer"
+     },
+     "skipped": {
+      "title": "Skipped",
+      "type": "integer"
+     },
+     "unknown_label": {
+      "description": "Answered, but not with one of the labels",
+      "title": "Unknown Label",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "prompt_version",
+     "model",
+     "cases",
+     "answered",
+     "failed",
+     "skipped",
+     "pending",
+     "coverage",
+     "correct",
+     "unknown_label",
+     "accuracy",
+     "latency_ms_p50",
+     "latency_ms_p95",
+     "input_tokens",
+     "output_tokens",
+     "cost_inr"
+    ],
+    "title": "Cell",
+    "type": "object"
+   },
+   "CellEstimate": {
+    "properties": {
+     "maximum_inr": {
+      "title": "Maximum Inr",
+      "type": "string"
+     },
+     "model": {
+      "title": "Model",
+      "type": "string"
+     },
+     "most_input_tokens": {
+      "title": "Most Input Tokens",
+      "type": "integer"
+     },
+     "most_output_tokens": {
+      "title": "Most Output Tokens",
+      "type": "integer"
+     },
+     "prompt_version": {
+      "title": "Prompt Version",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "prompt_version",
+     "model",
+     "most_input_tokens",
+     "most_output_tokens",
+     "maximum_inr"
+    ],
+    "title": "CellEstimate",
+    "type": "object"
+   },
+   "Check": {
+    "properties": {
+     "detail": {
+      "title": "Detail",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "state": {
+      "$ref": "#/components/schemas/CheckState"
+     }
+    },
+    "required": [
+     "name",
+     "state",
+     "detail"
+    ],
+    "title": "Check",
+    "type": "object"
+   },
+   "CheckState": {
+    "enum": [
+     "ok",
+     "failed",
+     "unknown"
+    ],
+    "title": "CheckState",
+    "type": "string"
+   },
+   "DatasetCreate": {
+    "additionalProperties": false,
+    "description": "Saving under a name that exists adds its next version. Older versions never change.",
+    "properties": {
+     "cases": {
+      "items": {
+       "$ref": "#/components/schemas/CaseBody"
+      },
+      "maxItems": 500,
+      "minItems": 1,
+      "title": "Cases",
+      "type": "array"
+     },
+     "labels": {
+      "items": {
+       "pattern": "^[A-Za-z0-9][A-Za-z0-9 _-]{0,63}$",
+       "type": "string"
+      },
+      "maxItems": 50,
+      "minItems": 2,
+      "title": "Labels",
+      "type": "array"
+     },
+     "name": {
+      "pattern": "^[a-z][a-z0-9-]{0,62}$",
+      "title": "Name",
+      "type": "string"
+     },
+     "note": {
+      "default": "",
+      "maxLength": 1000,
+      "title": "Note",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "labels",
+     "cases"
+    ],
+    "title": "DatasetCreate",
+    "type": "object"
+   },
+   "DatasetDetail": {
+    "properties": {
+     "cases": {
+      "items": {
+       "$ref": "#/components/schemas/CaseBody"
+      },
+      "title": "Cases",
+      "type": "array"
+     },
+     "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+     },
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "labels": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Labels",
+      "type": "array"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "note": {
+      "title": "Note",
+      "type": "string"
+     },
+     "team_id": {
+      "format": "uuid",
+      "title": "Team Id",
+      "type": "string"
+     },
+     "version": {
+      "title": "Version",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "team_id",
+     "name",
+     "version",
+     "labels",
+     "note",
+     "created_at",
+     "cases"
+    ],
+    "title": "DatasetDetail",
+    "type": "object"
+   },
+   "DatasetView": {
+    "properties": {
+     "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+     },
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "labels": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Labels",
+      "type": "array"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "note": {
+      "title": "Note",
+      "type": "string"
+     },
+     "team_id": {
+      "format": "uuid",
+      "title": "Team Id",
+      "type": "string"
+     },
+     "version": {
+      "title": "Version",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "team_id",
+     "name",
+     "version",
+     "labels",
+     "note",
+     "created_at"
+    ],
+    "title": "DatasetView",
+    "type": "object"
+   },
+   "DemoCustomer": {
+    "properties": {
+     "customer_id": {
+      "format": "uuid",
+      "title": "Customer Id",
+      "type": "string"
+     },
+     "expires_at": {
+      "format": "date-time",
+      "title": "Expires At",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "orders": {
+      "items": {
+       "$ref": "#/components/schemas/DemoOrder"
+      },
+      "title": "Orders",
+      "type": "array"
+     },
+     "token": {
+      "description": "Shown this once. Use it as the bearer token for /api/refunds",
+      "title": "Token",
+      "type": "string"
+     }
+    },
+    "required": [
+     "customer_id",
+     "name",
+     "token",
+     "expires_at",
+     "orders"
+    ],
+    "title": "DemoCustomer",
+    "type": "object"
+   },
+   "DemoOrder": {
+    "properties": {
+     "delivered_on": {
+      "anyOf": [
+       {
+        "format": "date",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Delivered On"
+     },
+     "final_sale": {
+      "title": "Final Sale",
+      "type": "boolean"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "item": {
+      "title": "Item",
+      "type": "string"
+     },
+     "price_inr": {
+      "title": "Price Inr",
+      "type": "string"
+     },
+     "shows": {
+      "description": "What this order is meant to demonstrate",
+      "title": "Shows",
+      "type": "string"
+     },
+     "status": {
+      "$ref": "#/components/schemas/OrderStatus"
+     }
+    },
+    "required": [
+     "id",
+     "item",
+     "price_inr",
+     "status",
+     "delivered_on",
+     "final_sale",
+     "shows"
+    ],
+    "title": "DemoOrder",
+    "type": "object"
+   },
+   "DiffView": {
+    "properties": {
+     "after": {
+      "title": "After",
+      "type": "integer"
+     },
+     "before": {
+      "title": "Before",
+      "type": "integer"
+     },
+     "lines": {
+      "description": "Unified diff. Lines start with a space, +, - or @@",
+      "items": {
+       "type": "string"
+      },
+      "title": "Lines",
+      "type": "array"
+     },
+     "variables_added": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Variables Added",
+      "type": "array"
+     },
+     "variables_changed": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Variables Changed",
+      "type": "array"
+     },
+     "variables_removed": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Variables Removed",
+      "type": "array"
+     }
+    },
+    "required": [
+     "before",
+     "after",
+     "lines",
+     "variables_added",
+     "variables_removed",
+     "variables_changed"
+    ],
+    "title": "DiffView",
+    "type": "object"
+   },
+   "DraftPreviewRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "content": {
+      "$ref": "#/components/schemas/PromptContent"
+     },
+     "values": {
+      "additionalProperties": true,
+      "default": {},
+      "title": "Values",
+      "type": "object"
+     }
+    },
+    "required": [
+     "content"
+    ],
+    "title": "DraftPreviewRequest",
+    "type": "object"
+   },
+   "Estimate": {
+    "description": "An upper bound for trying every case once. Real costs are usually far lower, and retries\nadd to them, but a run can never spend more than its budget.",
+    "properties": {
+     "calls": {
+      "title": "Calls",
+      "type": "integer"
+     },
+     "cells": {
+      "items": {
+       "$ref": "#/components/schemas/CellEstimate"
+      },
+      "title": "Cells",
+      "type": "array"
+     },
+     "maximum_inr": {
+      "title": "Maximum Inr",
+      "type": "string"
+     },
+     "pricing_version": {
+      "title": "Pricing Version",
+      "type": "string"
+     },
+     "provider_mode": {
+      "$ref": "#/components/schemas/ProviderMode"
+     }
+    },
+    "required": [
+     "provider_mode",
+     "calls",
+     "maximum_inr",
+     "pricing_version",
+     "cells"
+    ],
+    "title": "Estimate",
+    "type": "object"
+   },
+   "ExamplesView": {
+    "properties": {
+     "active_version": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Active Version"
+     },
+     "cases": {
+      "title": "Cases",
+      "type": "integer"
+     },
+     "dataset": {
+      "title": "Dataset",
+      "type": "string"
+     },
+     "dataset_version": {
+      "title": "Dataset Version",
+      "type": "integer"
+     },
+     "prompt": {
+      "title": "Prompt",
+      "type": "string"
+     },
+     "versions": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "Versions",
+      "type": "array"
+     }
+    },
+    "required": [
+     "prompt",
+     "versions",
+     "active_version",
+     "dataset",
+     "dataset_version",
+     "cases"
+    ],
+    "title": "ExamplesView",
+    "type": "object"
+   },
+   "HTTPValidationError": {
+    "properties": {
+     "detail": {
+      "items": {
+       "$ref": "#/components/schemas/ValidationError"
+      },
+      "title": "Detail",
+      "type": "array"
+     }
+    },
+    "title": "HTTPValidationError",
+    "type": "object"
+   },
+   "IssuedKey": {
+    "properties": {
+     "api_key": {
+      "description": "Shown this once. It cannot be retrieved again.",
+      "title": "Api Key",
+      "type": "string"
+     },
+     "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+     },
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "prefix": {
+      "title": "Prefix",
+      "type": "string"
+     },
+     "revoked_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Revoked At"
+     },
+     "team_id": {
+      "format": "uuid",
+      "title": "Team Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "team_id",
+     "prefix",
+     "created_at",
+     "revoked_at",
+     "api_key"
+    ],
+    "title": "IssuedKey",
+    "type": "object"
+   },
+   "KeyView": {
+    "properties": {
+     "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+     },
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "prefix": {
+      "title": "Prefix",
+      "type": "string"
+     },
+     "revoked_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Revoked At"
+     },
+     "team_id": {
+      "format": "uuid",
+      "title": "Team Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "team_id",
+     "prefix",
+     "created_at",
+     "revoked_at"
+    ],
+    "title": "KeyView",
+    "type": "object"
+   },
+   "LedgerLine": {
+    "properties": {
+     "at": {
+      "format": "date-time",
+      "title": "At",
+      "type": "string"
+     },
+     "attempt": {
+      "title": "Attempt",
+      "type": "integer"
+     },
+     "entry": {
+      "title": "Entry",
+      "type": "string"
+     },
+     "hold_inr": {
+      "title": "Hold Inr",
+      "type": "string"
+     },
+     "input_tokens": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Input Tokens"
+     },
+     "model": {
+      "title": "Model",
+      "type": "string"
+     },
+     "output_tokens": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Output Tokens"
+     },
+     "provider": {
+      "title": "Provider",
+      "type": "string"
+     },
+     "reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reason"
+     },
+     "spend_inr": {
+      "title": "Spend Inr",
+      "type": "string"
+     },
+     "spend_tokens": {
+      "title": "Spend Tokens",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "at",
+     "entry",
+     "attempt",
+     "provider",
+     "model",
+     "hold_inr",
+     "spend_inr",
+     "spend_tokens",
+     "input_tokens",
+     "output_tokens",
+     "reason"
+    ],
+    "title": "LedgerLine",
+    "type": "object"
+   },
+   "LedgerView": {
+    "properties": {
+     "at": {
+      "format": "date-time",
+      "title": "At",
+      "type": "string"
+     },
+     "attempt": {
+      "title": "Attempt",
+      "type": "integer"
+     },
+     "attempt_id": {
+      "format": "uuid",
+      "title": "Attempt Id",
+      "type": "string"
+     },
+     "cache_write_tokens": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cache Write Tokens"
+     },
+     "cached_input_tokens": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cached Input Tokens"
+     },
+     "entry": {
+      "title": "Entry",
+      "type": "string"
+     },
+     "hold_inr": {
+      "title": "Hold Inr",
+      "type": "string"
+     },
+     "hold_tokens": {
+      "title": "Hold Tokens",
+      "type": "integer"
+     },
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "input_tokens": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Input Tokens"
+     },
+     "key_id": {
+      "format": "uuid",
+      "title": "Key Id",
+      "type": "string"
+     },
+     "model": {
+      "title": "Model",
+      "type": "string"
+     },
+     "output_tokens": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Output Tokens"
+     },
+     "period": {
+      "format": "date",
+      "title": "Period",
+      "type": "string"
+     },
+     "provider": {
+      "title": "Provider",
+      "type": "string"
+     },
+     "provider_mode": {
+      "title": "Provider Mode",
+      "type": "string"
+     },
+     "reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reason"
+     },
+     "reasoning_tokens": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reasoning Tokens"
+     },
+     "request_id": {
+      "title": "Request Id",
+      "type": "string"
+     },
+     "spend_inr": {
+      "title": "Spend Inr",
+      "type": "string"
+     },
+     "spend_tokens": {
+      "title": "Spend Tokens",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "at",
+     "entry",
+     "attempt_id",
+     "key_id",
+     "request_id",
+     "attempt",
+     "provider",
+     "model",
+     "provider_mode",
+     "period",
+     "hold_inr",
+     "hold_tokens",
+     "spend_inr",
+     "spend_tokens",
+     "input_tokens",
+     "cached_input_tokens",
+     "cache_write_tokens",
+     "output_tokens",
+     "reasoning_tokens",
+     "reason"
+    ],
+    "title": "LedgerView",
+    "type": "object"
+   },
+   "Liveness": {
+    "properties": {
+     "alive": {
+      "default": true,
+      "title": "Alive",
+      "type": "boolean"
+     },
+     "service": {
+      "$ref": "#/components/schemas/ServiceName"
+     }
+    },
+    "required": [
+     "service"
+    ],
+    "title": "Liveness",
+    "type": "object"
+   },
+   "ModelView": {
+    "description": "What a team can be routed to. Prices are those in force today.",
+    "properties": {
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "input_inr_per_million": {
+      "title": "Input Inr Per Million",
+      "type": "string"
+     },
+     "output_inr_per_million": {
+      "title": "Output Inr Per Million",
+      "type": "string"
+     },
+     "provider": {
+      "title": "Provider",
+      "type": "string"
+     },
+     "quality_score": {
+      "description": "Set by the operator, not measured",
+      "title": "Quality Score",
+      "type": "integer"
+     },
+     "tools": {
+      "title": "Tools",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "id",
+     "provider",
+     "quality_score",
+     "tools",
+     "input_inr_per_million",
+     "output_inr_per_million"
+    ],
+    "title": "ModelView",
+    "type": "object"
+   },
+   "OrderStatus": {
+    "enum": [
+     "processing",
+     "shipped",
+     "delivered",
+     "cancelled"
+    ],
+    "title": "OrderStatus",
+    "type": "string"
+   },
+   "Outcome": {
+    "enum": [
+     "ok",
+     "refused",
+     "failed",
+     "cancelled"
+    ],
+    "title": "Outcome",
+    "type": "string"
+   },
+   "OverallState": {
+    "enum": [
+     "ok",
+     "degraded"
+    ],
+    "title": "OverallState",
+    "type": "string"
+   },
+   "Percentiles": {
+    "properties": {
+     "count": {
+      "title": "Count",
+      "type": "integer"
+     },
+     "p50": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "P50"
+     },
+     "p95": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "P95"
+     }
+    },
+    "required": [
+     "count",
+     "p50",
+     "p95"
+    ],
+    "title": "Percentiles",
+    "type": "object"
+   },
+   "PipelineHealth": {
+    "description": "How well traces travel. None of this affects answers or billing.",
+    "properties": {
+     "pipeline": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/PipelineState"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "problems": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Problems",
+      "type": "array"
+     },
+     "state": {
+      "enum": [
+       "ok",
+       "degraded",
+       "unavailable"
+      ],
+      "title": "State",
+      "type": "string"
+     }
+    },
+    "required": [
+     "state",
+     "problems",
+     "pipeline"
+    ],
+    "title": "PipelineHealth",
+    "type": "object"
+   },
+   "PipelineState": {
+    "description": "Numbers from Redis. `waiting` and `in_progress` together are what is not stored yet.",
+    "properties": {
+     "in_progress": {
+      "title": "In Progress",
+      "type": "integer"
+     },
+     "instances": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Instances",
+      "type": "array"
+     },
+     "oldest_seconds": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Oldest Seconds"
+     },
+     "quarantined": {
+      "title": "Quarantined",
+      "type": "integer"
+     },
+     "totals": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "title": "Totals",
+      "type": "object"
+     },
+     "waiting": {
+      "title": "Waiting",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "waiting",
+     "in_progress",
+     "oldest_seconds",
+     "quarantined",
+     "totals",
+     "instances"
+    ],
+    "title": "PipelineState",
+    "type": "object"
+   },
+   "PlannedCapability": {
+    "description": "A feature that does not exist yet. Reported so nobody mistakes it for healthy.",
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "phase": {
+      "title": "Phase",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "name",
+     "phase"
+    ],
+    "title": "PlannedCapability",
+    "type": "object"
+   },
+   "Preview": {
+    "description": "What a model would receive, after personal details have been replaced.",
+    "properties": {
+     "messages": {
+      "items": {
+       "additionalProperties": {
+        "type": "string"
+       },
+       "type": "object"
+      },
+      "title": "Messages",
+      "type": "array"
+     },
+     "redactions": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "title": "Redactions",
+      "type": "object"
+     }
+    },
+    "required": [
+     "messages",
+     "redactions"
+    ],
+    "title": "Preview",
+    "type": "object"
+   },
+   "PreviewRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "values": {
+      "additionalProperties": true,
+      "default": {},
+      "title": "Values",
+      "type": "object"
+     }
+    },
+    "title": "PreviewRequest",
+    "type": "object"
+   },
+   "PromotionRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "expected_active": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The active version you saw. null: none",
+      "title": "Expected Active"
+     },
+     "version": {
+      "maximum": 2147483647.0,
+      "minimum": 1.0,
+      "title": "Version",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "version",
+     "expected_active"
+    ],
+    "title": "PromotionRequest",
+    "type": "object"
+   },
+   "PromptContent": {
+    "additionalProperties": false,
+    "description": "Everything in one version of a prompt.",
+    "properties": {
+     "messages": {
+      "items": {
+       "$ref": "#/components/schemas/PromptMessage"
+      },
+      "maxItems": 20,
+      "minItems": 1,
+      "title": "Messages",
+      "type": "array"
+     },
+     "variables": {
+      "default": {},
+      "maxProperties": 50,
+      "patternProperties": {
+       "^[a-z][a-z0-9_]{0,62}$": {
+        "$ref": "#/components/schemas/Variable"
+       }
+      },
+      "title": "Variables",
+      "type": "object"
+     }
+    },
+    "required": [
+     "messages"
+    ],
+    "title": "PromptContent",
+    "type": "object"
+   },
+   "PromptCreate": {
+    "additionalProperties": false,
+    "properties": {
+     "description": {
+      "default": "",
+      "maxLength": 1000,
+      "title": "Description",
+      "type": "string"
+     },
+     "name": {
+      "pattern": "^[a-z][a-z0-9-]{0,62}$",
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "title": "PromptCreate",
+    "type": "object"
+   },
+   "PromptDetail": {
+    "properties": {
+     "active_version": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Active Version"
+     },
+     "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+     },
+     "description": {
+      "title": "Description",
+      "type": "string"
+     },
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "team_id": {
+      "format": "uuid",
+      "title": "Team Id",
+      "type": "string"
+     },
+     "versions": {
+      "description": "Newest first, at most 200",
+      "items": {
+       "$ref": "#/components/schemas/VersionView"
+      },
+      "title": "Versions",
+      "type": "array"
+     }
+    },
+    "required": [
+     "id",
+     "team_id",
+     "name",
+     "description",
+     "active_version",
+     "created_at",
+     "versions"
+    ],
+    "title": "PromptDetail",
+    "type": "object"
+   },
+   "PromptMessage": {
+    "additionalProperties": false,
+    "properties": {
+     "content": {
+      "maxLength": 50000,
+      "minLength": 1,
+      "title": "Content",
+      "type": "string"
+     },
+     "role": {
+      "enum": [
+       "system",
+       "developer",
+       "user",
+       "assistant"
+      ],
+      "title": "Role",
+      "type": "string"
+     }
+    },
+    "required": [
+     "role",
+     "content"
+    ],
+    "title": "PromptMessage",
+    "type": "object"
+   },
+   "PromptView": {
+    "properties": {
+     "active_version": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Active Version"
+     },
+     "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+     },
+     "description": {
+      "title": "Description",
+      "type": "string"
+     },
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "team_id": {
+      "format": "uuid",
+      "title": "Team Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "team_id",
+     "name",
+     "description",
+     "active_version",
+     "created_at"
+    ],
+    "title": "PromptView",
+    "type": "object"
+   },
+   "ProviderMode": {
+    "enum": [
+     "fixture",
+     "real"
+    ],
+    "title": "ProviderMode",
+    "type": "string"
+   },
+   "ProviderName": {
+    "enum": [
+     "openai",
+     "gemini"
+    ],
+    "title": "ProviderName",
+    "type": "string"
+   },
+   "ProviderView": {
+    "properties": {
+     "breaker": {
+      "enum": [
+       "closed",
+       "open",
+       "unknown"
+      ],
+      "title": "Breaker",
+      "type": "string"
+     },
+     "calls": {
+      "title": "Calls",
+      "type": "integer"
+     },
+     "duration_ms": {
+      "$ref": "#/components/schemas/Percentiles",
+      "description": "Calls that worked. For streams, up to the first output"
+     },
+     "error_rate": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Error Rate"
+     },
+     "failed": {
+      "title": "Failed",
+      "type": "integer"
+     },
+     "failures": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "title": "Failures",
+      "type": "object"
+     },
+     "model": {
+      "title": "Model",
+      "type": "string"
+     },
+     "ok": {
+      "title": "Ok",
+      "type": "integer"
+     },
+     "opened_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Opened At"
+     },
+     "provider": {
+      "$ref": "#/components/schemas/ProviderName"
+     }
+    },
+    "required": [
+     "provider",
+     "model",
+     "breaker",
+     "opened_at",
+     "calls",
+     "ok",
+     "failed",
+     "error_rate",
+     "failures",
+     "duration_ms"
+    ],
+    "title": "ProviderView",
+    "type": "object"
+   },
+   "ProvidersView": {
+    "properties": {
+     "error_rate_basis": {
+      "default": "failed / (ok + failed), counting calls to the provider, not requests. Injected chaos, cancelled calls and requests the provider rejected as invalid are not in either number.",
+      "title": "Error Rate Basis",
+      "type": "string"
+     },
+     "models": {
+      "items": {
+       "$ref": "#/components/schemas/ProviderView"
+      },
+      "title": "Models",
+      "type": "array"
+     }
+    },
+    "required": [
+     "models"
+    ],
+    "title": "ProvidersView",
+    "type": "object"
+   },
+   "Readiness": {
+    "properties": {
+     "checks": {
+      "items": {
+       "$ref": "#/components/schemas/Check"
+      },
+      "title": "Checks",
+      "type": "array"
+     },
+     "ready": {
+      "title": "Ready",
+      "type": "boolean"
+     },
+     "service": {
+      "$ref": "#/components/schemas/ServiceName"
+     }
+    },
+    "required": [
+     "service",
+     "ready",
+     "checks"
+    ],
+    "title": "Readiness",
+    "type": "object"
+   },
+   "ReleaseView": {
+    "properties": {
+     "action": {
+      "enum": [
+       "promoted",
+       "rolled_back"
+      ],
+      "title": "Action",
+      "type": "string"
+     },
+     "actor": {
+      "title": "Actor",
+      "type": "string"
+     },
+     "at": {
+      "format": "date-time",
+      "title": "At",
+      "type": "string"
+     },
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "previous": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Previous"
+     },
+     "version": {
+      "title": "Version",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "at",
+     "actor",
+     "action",
+     "version",
+     "previous"
+    ],
+    "title": "ReleaseView",
+    "type": "object"
+   },
+   "ResultView": {
+    "properties": {
+     "actual": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Actual"
+     },
+     "case_id": {
+      "title": "Case Id",
+      "type": "string"
+     },
+     "correct": {
+      "title": "Correct",
+      "type": "boolean"
+     },
+     "error_code": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Error Code"
+     },
+     "expected": {
+      "title": "Expected",
+      "type": "string"
+     },
+     "finished_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Finished At"
+     },
+     "input_tokens": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Input Tokens"
+     },
+     "latency_ms": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Latency Ms"
+     },
+     "model": {
+      "title": "Model",
+      "type": "string"
+     },
+     "output_tokens": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Output Tokens"
+     },
+     "prompt_version": {
+      "title": "Prompt Version",
+      "type": "integer"
+     },
+     "reply": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reply"
+     },
+     "request_ids": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Request Ids",
+      "type": "array"
+     },
+     "status": {
+      "$ref": "#/components/schemas/CaseStatus"
+     },
+     "tries": {
+      "title": "Tries",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "prompt_version",
+     "model",
+     "case_id",
+     "expected",
+     "actual",
+     "correct",
+     "status",
+     "reply",
+     "error_code",
+     "tries",
+     "latency_ms",
+     "input_tokens",
+     "output_tokens",
+     "request_ids",
+     "finished_at"
+    ],
+    "title": "ResultView",
+    "type": "object"
+   },
+   "RollbackRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "expected_active": {
+      "description": "The active version you want to leave",
+      "title": "Expected Active",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "expected_active"
+    ],
+    "title": "RollbackRequest",
+    "type": "object"
+   },
+   "RotateRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "overlap_seconds": {
+      "default": 0,
+      "description": "How long the old key keeps working",
+      "maximum": 86400.0,
+      "minimum": 0.0,
+      "title": "Overlap Seconds",
+      "type": "integer"
+     }
+    },
+    "title": "RotateRequest",
+    "type": "object"
+   },
+   "RouteStrategy": {
+    "enum": [
+     "cheapest",
+     "fastest",
+     "best_quality"
+    ],
+    "title": "RouteStrategy",
+    "type": "string"
+   },
+   "RunCreate": {
+    "additionalProperties": false,
+    "properties": {
+     "budget_inr": {
+      "anyOf": [
+       {
+        "maximum": 1000000000.0,
+        "minimum": 0.0,
+        "type": "number"
+       },
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The most this run may spend. Required for real providers",
+      "title": "Budget Inr"
+     },
+     "dataset": {
+      "pattern": "^[a-z][a-z0-9-]{0,62}$",
+      "title": "Dataset",
+      "type": "string"
+     },
+     "dataset_version": {
+      "anyOf": [
+       {
+        "maximum": 2147483647.0,
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "null: the newest",
+      "title": "Dataset Version"
+     },
+     "idempotency_key": {
+      "anyOf": [
+       {
+        "pattern": "^[\\x21-\\x7e]{1,100}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Repeating it starts nothing new",
+      "title": "Idempotency Key"
+     },
+     "max_output_tokens": {
+      "default": 1024,
+      "maximum": 16384.0,
+      "minimum": 16.0,
+      "title": "Max Output Tokens",
+      "type": "integer"
+     },
+     "models": {
+      "items": {
+       "maxLength": 200,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 4,
+      "minItems": 1,
+      "title": "Models",
+      "type": "array"
+     },
+     "prompt": {
+      "pattern": "^[a-z][a-z0-9-]{0,62}$",
+      "title": "Prompt",
+      "type": "string"
+     },
+     "prompt_versions": {
+      "items": {
+       "maximum": 2147483647.0,
+       "minimum": 1.0,
+       "type": "integer"
+      },
+      "maxItems": 4,
+      "minItems": 1,
+      "title": "Prompt Versions",
+      "type": "array"
+     },
+     "provider_mode": {
+      "$ref": "#/components/schemas/ProviderMode"
+     }
+    },
+    "required": [
+     "prompt",
+     "prompt_versions",
+     "models",
+     "dataset",
+     "provider_mode"
+    ],
+    "title": "RunCreate",
+    "type": "object"
+   },
+   "RunDetail": {
+    "properties": {
+     "budget_inr": {
+      "title": "Budget Inr",
+      "type": "string"
+     },
+     "cancel_requested": {
+      "title": "Cancel Requested",
+      "type": "boolean"
+     },
+     "cases_done": {
+      "title": "Cases Done",
+      "type": "integer"
+     },
+     "cases_total": {
+      "title": "Cases Total",
+      "type": "integer"
+     },
+     "cells": {
+      "items": {
+       "$ref": "#/components/schemas/Cell"
+      },
+      "title": "Cells",
+      "type": "array"
+     },
+     "cost_inr": {
+      "title": "Cost Inr",
+      "type": "string"
+     },
+     "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+     },
+     "dataset": {
+      "title": "Dataset",
+      "type": "string"
+     },
+     "dataset_version": {
+      "title": "Dataset Version",
+      "type": "integer"
+     },
+     "estimate": {
+      "$ref": "#/components/schemas/Estimate"
+     },
+     "finished_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Finished At"
+     },
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "identity_team_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The temporary team that pays",
+      "title": "Identity Team Id"
+     },
+     "max_output_tokens": {
+      "title": "Max Output Tokens",
+      "type": "integer"
+     },
+     "models": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Models",
+      "type": "array"
+     },
+     "problem": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Problem"
+     },
+     "prompt": {
+      "title": "Prompt",
+      "type": "string"
+     },
+     "prompt_versions": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "Prompt Versions",
+      "type": "array"
+     },
+     "provider_mode": {
+      "$ref": "#/components/schemas/ProviderMode",
+      "description": "fixture: the results say nothing real"
+     },
+     "reserved_inr": {
+      "description": "Held for calls whose usage is not known yet",
+      "title": "Reserved Inr",
+      "type": "string"
+     },
+     "started_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Started At"
+     },
+     "starts": {
+      "description": "More than 1: a worker stopped and another carried on",
+      "title": "Starts",
+      "type": "integer"
+     },
+     "status": {
+      "$ref": "#/components/schemas/RunStatus"
+     },
+     "team_id": {
+      "format": "uuid",
+      "title": "Team Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "team_id",
+     "status",
+     "cancel_requested",
+     "problem",
+     "provider_mode",
+     "prompt",
+     "prompt_versions",
+     "models",
+     "dataset",
+     "dataset_version",
+     "max_output_tokens",
+     "budget_inr",
+     "estimate",
+     "created_at",
+     "started_at",
+     "finished_at",
+     "identity_team_id",
+     "starts",
+     "cases_done",
+     "cases_total",
+     "cost_inr",
+     "reserved_inr",
+     "cells"
+    ],
+    "title": "RunDetail",
+    "type": "object"
+   },
+   "RunPlan": {
+    "additionalProperties": false,
+    "properties": {
+     "dataset": {
+      "pattern": "^[a-z][a-z0-9-]{0,62}$",
+      "title": "Dataset",
+      "type": "string"
+     },
+     "dataset_version": {
+      "anyOf": [
+       {
+        "maximum": 2147483647.0,
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "null: the newest",
+      "title": "Dataset Version"
+     },
+     "max_output_tokens": {
+      "default": 1024,
+      "maximum": 16384.0,
+      "minimum": 16.0,
+      "title": "Max Output Tokens",
+      "type": "integer"
+     },
+     "models": {
+      "items": {
+       "maxLength": 200,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 4,
+      "minItems": 1,
+      "title": "Models",
+      "type": "array"
+     },
+     "prompt": {
+      "pattern": "^[a-z][a-z0-9-]{0,62}$",
+      "title": "Prompt",
+      "type": "string"
+     },
+     "prompt_versions": {
+      "items": {
+       "maximum": 2147483647.0,
+       "minimum": 1.0,
+       "type": "integer"
+      },
+      "maxItems": 4,
+      "minItems": 1,
+      "title": "Prompt Versions",
+      "type": "array"
+     }
+    },
+    "required": [
+     "prompt",
+     "prompt_versions",
+     "models",
+     "dataset"
+    ],
+    "title": "RunPlan",
+    "type": "object"
+   },
+   "RunStatus": {
+    "enum": [
+     "queued",
+     "running",
+     "finished",
+     "cancelled",
+     "failed"
+    ],
+    "title": "RunStatus",
+    "type": "string"
+   },
+   "RunView": {
+    "properties": {
+     "budget_inr": {
+      "title": "Budget Inr",
+      "type": "string"
+     },
+     "cancel_requested": {
+      "title": "Cancel Requested",
+      "type": "boolean"
+     },
+     "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+     },
+     "dataset": {
+      "title": "Dataset",
+      "type": "string"
+     },
+     "dataset_version": {
+      "title": "Dataset Version",
+      "type": "integer"
+     },
+     "estimate": {
+      "$ref": "#/components/schemas/Estimate"
+     },
+     "finished_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Finished At"
+     },
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "identity_team_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The temporary team that pays",
+      "title": "Identity Team Id"
+     },
+     "max_output_tokens": {
+      "title": "Max Output Tokens",
+      "type": "integer"
+     },
+     "models": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Models",
+      "type": "array"
+     },
+     "problem": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Problem"
+     },
+     "prompt": {
+      "title": "Prompt",
+      "type": "string"
+     },
+     "prompt_versions": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "Prompt Versions",
+      "type": "array"
+     },
+     "provider_mode": {
+      "$ref": "#/components/schemas/ProviderMode",
+      "description": "fixture: the results say nothing real"
+     },
+     "started_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Started At"
+     },
+     "starts": {
+      "description": "More than 1: a worker stopped and another carried on",
+      "title": "Starts",
+      "type": "integer"
+     },
+     "status": {
+      "$ref": "#/components/schemas/RunStatus"
+     },
+     "team_id": {
+      "format": "uuid",
+      "title": "Team Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "team_id",
+     "status",
+     "cancel_requested",
+     "problem",
+     "provider_mode",
+     "prompt",
+     "prompt_versions",
+     "models",
+     "dataset",
+     "dataset_version",
+     "max_output_tokens",
+     "budget_inr",
+     "estimate",
+     "created_at",
+     "started_at",
+     "finished_at",
+     "identity_team_id",
+     "starts"
+    ],
+    "title": "RunView",
+    "type": "object"
+   },
+   "SeriesView": {
+    "properties": {
+     "bucket_seconds": {
+      "title": "Bucket Seconds",
+      "type": "integer"
+     },
+     "buckets": {
+      "items": {
+       "$ref": "#/components/schemas/Bucket"
+      },
+      "title": "Buckets",
+      "type": "array"
+     }
+    },
+    "required": [
+     "bucket_seconds",
+     "buckets"
+    ],
+    "title": "SeriesView",
+    "type": "object"
+   },
+   "ServiceName": {
+    "enum": [
+     "gateway",
+     "control",
+     "refund-agent",
+     "trace-worker",
+     "eval-worker"
+    ],
+    "title": "ServiceName",
+    "type": "string"
+   },
+   "ServiceStatus": {
+    "properties": {
+     "detail": {
+      "title": "Detail",
+      "type": "string"
+     },
+     "name": {
+      "$ref": "#/components/schemas/ServiceName"
+     },
+     "state": {
+      "$ref": "#/components/schemas/CheckState"
+     }
+    },
+    "required": [
+     "name",
+     "state",
+     "detail"
+    ],
+    "title": "ServiceStatus",
+    "type": "object"
+   },
+   "SessionView": {
+    "properties": {
+     "expires_at": {
+      "format": "date-time",
+      "title": "Expires At",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "read_only": {
+      "title": "Read Only",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "name",
+     "read_only",
+     "expires_at"
+    ],
+    "title": "SessionView",
+    "type": "object"
+   },
+   "SignIn": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "default": "admin",
+      "description": "Shown in the audit trail",
+      "maxLength": 40,
+      "minLength": 1,
+      "pattern": "^[\\w .'-]+$",
+      "title": "Name",
+      "type": "string"
+     },
+     "read_only": {
+      "default": false,
+      "title": "Read Only",
+      "type": "boolean"
+     },
+     "token": {
+      "format": "password",
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "Token",
+      "type": "string",
+      "writeOnly": true
+     }
+    },
+    "required": [
+     "token"
+    ],
+    "title": "SignIn",
+    "type": "object"
+   },
+   "SpendView": {
+    "description": "From the ledger, by the time each call was charged.",
+    "properties": {
+     "end": {
+      "format": "date-time",
+      "title": "End",
+      "type": "string"
+     },
+     "start": {
+      "format": "date-time",
+      "title": "Start",
+      "type": "string"
+     },
+     "teams": {
+      "items": {
+       "$ref": "#/components/schemas/TeamSpend"
+      },
+      "title": "Teams",
+      "type": "array"
+     },
+     "total_inr": {
+      "title": "Total Inr",
+      "type": "string"
+     }
+    },
+    "required": [
+     "start",
+     "end",
+     "total_inr",
+     "teams"
+    ],
+    "title": "SpendView",
+    "type": "object"
+   },
+   "SummaryView": {
+    "properties": {
+     "cache_hit_rate": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "hits / (hits + misses)",
+      "title": "Cache Hit Rate"
+     },
+     "cache_hits": {
+      "title": "Cache Hits",
+      "type": "integer"
+     },
+     "cache_misses": {
+      "title": "Cache Misses",
+      "type": "integer"
+     },
+     "cancelled": {
+      "title": "Cancelled",
+      "type": "integer"
+     },
+     "end": {
+      "format": "date-time",
+      "title": "End",
+      "type": "string"
+     },
+     "error_codes": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "title": "Error Codes",
+      "type": "object"
+     },
+     "error_rate": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Error Rate"
+     },
+     "error_rate_basis": {
+      "default": "failed / (ok + failed). Refused requests (4xx) and requests the client cancelled are not in either number.",
+      "title": "Error Rate Basis",
+      "type": "string"
+     },
+     "failed": {
+      "title": "Failed",
+      "type": "integer"
+     },
+     "fallbacks": {
+      "title": "Fallbacks",
+      "type": "integer"
+     },
+     "first_token_ms": {
+      "$ref": "#/components/schemas/Percentiles",
+      "description": "Streams that ended ok"
+     },
+     "ok": {
+      "title": "Ok",
+      "type": "integer"
+     },
+     "refused": {
+      "title": "Refused",
+      "type": "integer"
+     },
+     "repairs": {
+      "title": "Repairs",
+      "type": "integer"
+     },
+     "requests": {
+      "title": "Requests",
+      "type": "integer"
+     },
+     "start": {
+      "format": "date-time",
+      "title": "Start",
+      "type": "string"
+     },
+     "total_ms": {
+      "$ref": "#/components/schemas/Percentiles",
+      "description": "Requests that ended ok, up to their last byte"
+     },
+     "uncached_total_ms": {
+      "$ref": "#/components/schemas/Percentiles",
+      "description": "The same without cache hits"
+     }
+    },
+    "required": [
+     "start",
+     "end",
+     "requests",
+     "ok",
+     "failed",
+     "refused",
+     "cancelled",
+     "error_rate",
+     "error_codes",
+     "total_ms",
+     "uncached_total_ms",
+     "first_token_ms",
+     "cache_hits",
+     "cache_misses",
+     "cache_hit_rate",
+     "fallbacks",
+     "repairs"
+    ],
+    "title": "SummaryView",
+    "type": "object"
+   },
+   "SystemStatus": {
+    "properties": {
+     "checked_at": {
+      "format": "date-time",
+      "title": "Checked At",
+      "type": "string"
+     },
+     "dependencies": {
+      "items": {
+       "$ref": "#/components/schemas/Check"
+      },
+      "title": "Dependencies",
+      "type": "array"
+     },
+     "environment": {
+      "title": "Environment",
+      "type": "string"
+     },
+     "not_implemented": {
+      "items": {
+       "$ref": "#/components/schemas/PlannedCapability"
+      },
+      "title": "Not Implemented",
+      "type": "array"
+     },
+     "provider_mode": {
+      "title": "Provider Mode",
+      "type": "string"
+     },
+     "services": {
+      "items": {
+       "$ref": "#/components/schemas/ServiceStatus"
+      },
+      "title": "Services",
+      "type": "array"
+     },
+     "status": {
+      "$ref": "#/components/schemas/OverallState"
+     }
+    },
+    "required": [
+     "status",
+     "environment",
+     "provider_mode",
+     "checked_at",
+     "dependencies",
+     "services",
+     "not_implemented"
+    ],
+    "title": "SystemStatus",
+    "type": "object"
+   },
+   "TeamBudget": {
+    "properties": {
+     "budget_inr": {
+      "title": "Budget Inr",
+      "type": "string"
+     },
+     "remaining_inr": {
+      "title": "Remaining Inr",
+      "type": "string"
+     },
+     "reserved_inr": {
+      "title": "Reserved Inr",
+      "type": "string"
+     },
+     "spent_inr": {
+      "title": "Spent Inr",
+      "type": "string"
+     },
+     "team_id": {
+      "format": "uuid",
+      "title": "Team Id",
+      "type": "string"
+     },
+     "team_name": {
+      "title": "Team Name",
+      "type": "string"
+     },
+     "used": {
+      "description": "Spent and reserved, out of the budget. 1 if the budget is 0",
+      "title": "Used",
+      "type": "number"
+     }
+    },
+    "required": [
+     "team_id",
+     "team_name",
+     "budget_inr",
+     "spent_inr",
+     "reserved_inr",
+     "remaining_inr",
+     "used"
+    ],
+    "title": "TeamBudget",
+    "type": "object"
+   },
+   "TeamConfig-Input": {
+    "additionalProperties": false,
+    "description": "Effective settings. The defaults here are the defaults for every new team.",
+    "properties": {
+     "allowed_models": {
+      "default": [],
+      "description": "Empty: every configured model",
+      "items": {
+       "maxLength": 200,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 100,
+      "title": "Allowed Models",
+      "type": "array"
+     },
+     "blocked_topics": {
+      "default": [],
+      "items": {
+       "maxLength": 100,
+       "type": "string"
+      },
+      "maxItems": 100,
+      "title": "Blocked Topics",
+      "type": "array"
+     },
+     "cache_enabled": {
+      "default": true,
+      "title": "Cache Enabled",
+      "type": "boolean"
+     },
+     "cache_similarity_threshold": {
+      "anyOf": [
+       {
+        "maximum": 1.0,
+        "minimum": 0.5,
+        "type": "number"
+       },
+       {
+        "type": "string"
+       }
+      ],
+      "default": "0.85",
+      "title": "Cache Similarity Threshold"
+     },
+     "cache_ttl_seconds": {
+      "default": 3600,
+      "maximum": 2592000.0,
+      "minimum": 1.0,
+      "title": "Cache Ttl Seconds",
+      "type": "integer"
+     },
+     "monthly_budget_inr": {
+      "anyOf": [
+       {
+        "maximum": 1000000000.0,
+        "minimum": 0.0,
+        "type": "number"
+       },
+       {
+        "type": "string"
+       }
+      ],
+      "default": "500",
+      "title": "Monthly Budget Inr"
+     },
+     "monthly_token_cap": {
+      "anyOf": [
+       {
+        "maximum": 1000000000000000.0,
+        "minimum": 0.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": 2000000,
+      "description": "null: no token cap",
+      "title": "Monthly Token Cap"
+     },
+     "route_strategy": {
+      "$ref": "#/components/schemas/RouteStrategy",
+      "default": "cheapest"
+     },
+     "rpm": {
+      "default": 60,
+      "maximum": 1000000.0,
+      "minimum": 0.0,
+      "title": "Rpm",
+      "type": "integer"
+     }
+    },
+    "title": "TeamConfig",
+    "type": "object"
+   },
+   "TeamConfig-Output": {
+    "additionalProperties": false,
+    "description": "Effective settings. The defaults here are the defaults for every new team.",
+    "properties": {
+     "allowed_models": {
+      "default": [],
+      "description": "Empty: every configured model",
+      "items": {
+       "maxLength": 200,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 100,
+      "title": "Allowed Models",
+      "type": "array"
+     },
+     "blocked_topics": {
+      "default": [],
+      "items": {
+       "maxLength": 100,
+       "type": "string"
+      },
+      "maxItems": 100,
+      "title": "Blocked Topics",
+      "type": "array"
+     },
+     "cache_enabled": {
+      "default": true,
+      "title": "Cache Enabled",
+      "type": "boolean"
+     },
+     "cache_similarity_threshold": {
+      "default": "0.85",
+      "title": "Cache Similarity Threshold",
+      "type": "string"
+     },
+     "cache_ttl_seconds": {
+      "default": 3600,
+      "maximum": 2592000.0,
+      "minimum": 1.0,
+      "title": "Cache Ttl Seconds",
+      "type": "integer"
+     },
+     "monthly_budget_inr": {
+      "default": "500",
+      "title": "Monthly Budget Inr",
+      "type": "string"
+     },
+     "monthly_token_cap": {
+      "anyOf": [
+       {
+        "maximum": 1000000000000000.0,
+        "minimum": 0.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": 2000000,
+      "description": "null: no token cap",
+      "title": "Monthly Token Cap"
+     },
+     "route_strategy": {
+      "$ref": "#/components/schemas/RouteStrategy",
+      "default": "cheapest"
+     },
+     "rpm": {
+      "default": 60,
+      "maximum": 1000000.0,
+      "minimum": 0.0,
+      "title": "Rpm",
+      "type": "integer"
+     }
+    },
+    "title": "TeamConfig",
+    "type": "object"
+   },
+   "TeamConfigPatch": {
+    "additionalProperties": false,
+    "description": "Only the fields that are present change.",
+    "properties": {
+     "allowed_models": {
+      "anyOf": [
+       {
+        "items": {
+         "maxLength": 200,
+         "minLength": 1,
+         "type": "string"
+        },
+        "maxItems": 100,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Allowed Models"
+     },
+     "blocked_topics": {
+      "anyOf": [
+       {
+        "items": {
+         "maxLength": 100,
+         "type": "string"
+        },
+        "maxItems": 100,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Blocked Topics"
+     },
+     "cache_enabled": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cache Enabled"
+     },
+     "cache_similarity_threshold": {
+      "anyOf": [
+       {
+        "maximum": 1.0,
+        "minimum": 0.5,
+        "type": "number"
+       },
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cache Similarity Threshold"
+     },
+     "cache_ttl_seconds": {
+      "anyOf": [
+       {
+        "maximum": 2592000.0,
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cache Ttl Seconds"
+     },
+     "monthly_budget_inr": {
+      "anyOf": [
+       {
+        "maximum": 1000000000.0,
+        "minimum": 0.0,
+        "type": "number"
+       },
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Monthly Budget Inr"
+     },
+     "monthly_token_cap": {
+      "anyOf": [
+       {
+        "maximum": 1000000000000000.0,
+        "minimum": 0.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Monthly Token Cap"
+     },
+     "route_strategy": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/RouteStrategy"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "rpm": {
+      "anyOf": [
+       {
+        "maximum": 1000000.0,
+        "minimum": 0.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Rpm"
+     }
+    },
+    "title": "TeamConfigPatch",
+    "type": "object"
+   },
+   "TeamCreate": {
+    "additionalProperties": false,
+    "properties": {
+     "config": {
+      "$ref": "#/components/schemas/TeamConfig-Input"
+     },
+     "name": {
+      "maxLength": 100,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "title": "TeamCreate",
+    "type": "object"
+   },
+   "TeamKind": {
+    "enum": [
+     "standard",
+     "evaluator",
+     "eval_run"
+    ],
+    "title": "TeamKind",
+    "type": "string"
+   },
+   "TeamSpend": {
+    "properties": {
+     "calls": {
+      "title": "Calls",
+      "type": "integer"
+     },
+     "estimated_inr": {
+      "description": "Part of spend_inr that no provider confirmed",
+      "title": "Estimated Inr",
+      "type": "string"
+     },
+     "spend_inr": {
+      "title": "Spend Inr",
+      "type": "string"
+     },
+     "spend_tokens": {
+      "title": "Spend Tokens",
+      "type": "integer"
+     },
+     "team_id": {
+      "format": "uuid",
+      "title": "Team Id",
+      "type": "string"
+     },
+     "team_kind": {
+      "title": "Team Kind",
+      "type": "string"
+     },
+     "team_name": {
+      "title": "Team Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "team_id",
+     "team_name",
+     "team_kind",
+     "spend_inr",
+     "estimated_inr",
+     "spend_tokens",
+     "calls"
+    ],
+    "title": "TeamSpend",
+    "type": "object"
+   },
+   "TeamUpdate": {
+    "additionalProperties": false,
+    "properties": {
+     "active": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Active"
+     },
+     "config": {
+      "$ref": "#/components/schemas/TeamConfigPatch"
+     },
+     "expected_version": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Refuse with 409 if the team has changed since this version",
+      "title": "Expected Version"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "maxLength": 100,
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     }
+    },
+    "title": "TeamUpdate",
+    "type": "object"
+   },
+   "TeamView": {
+    "properties": {
+     "active": {
+      "title": "Active",
+      "type": "boolean"
+     },
+     "config": {
+      "$ref": "#/components/schemas/TeamConfig-Output"
+     },
+     "config_version": {
+      "title": "Config Version",
+      "type": "integer"
+     },
+     "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+     },
+     "expires_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expires At"
+     },
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "kind": {
+      "$ref": "#/components/schemas/TeamKind"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "kind",
+     "active",
+     "expires_at",
+     "config_version",
+     "config",
+     "created_at"
+    ],
+    "title": "TeamView",
+    "type": "object"
+   },
+   "TraceDetail": {
+    "properties": {
+     "agent_run_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Agent Run Id"
+     },
+     "agent_step": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Agent Step"
+     },
+     "attempts": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Attempts",
+      "type": "array"
+     },
+     "billing": {
+      "title": "Billing",
+      "type": "string"
+     },
+     "cache_reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cache Reason"
+     },
+     "cache_result": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cache Result"
+     },
+     "cache_similarity": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cache Similarity"
+     },
+     "chaos": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Chaos"
+     },
+     "cost_inr": {
+      "title": "Cost Inr",
+      "type": "string"
+     },
+     "decision": {
+      "additionalProperties": true,
+      "title": "Decision",
+      "type": "object"
+     },
+     "error_code": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Error Code"
+     },
+     "fallback": {
+      "title": "Fallback",
+      "type": "boolean"
+     },
+     "first_token_ms": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "First Token Ms"
+     },
+     "input_tokens": {
+      "title": "Input Tokens",
+      "type": "integer"
+     },
+     "key_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Key Id"
+     },
+     "key_prefix": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Key Prefix"
+     },
+     "ledger": {
+      "description": "What the ledger says now, oldest first",
+      "items": {
+       "$ref": "#/components/schemas/LedgerLine"
+      },
+      "title": "Ledger",
+      "type": "array"
+     },
+     "ledger_inr": {
+      "title": "Ledger Inr",
+      "type": "string"
+     },
+     "model": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Model"
+     },
+     "outcome": {
+      "$ref": "#/components/schemas/Outcome"
+     },
+     "output_tokens": {
+      "title": "Output Tokens",
+      "type": "integer"
+     },
+     "prompt_version": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Prompt Version"
+     },
+     "provider": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Provider"
+     },
+     "provider_mode": {
+      "title": "Provider Mode",
+      "type": "string"
+     },
+     "redactions": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "title": "Redactions",
+      "type": "object"
+     },
+     "repair": {
+      "title": "Repair",
+      "type": "string"
+     },
+     "request_id": {
+      "title": "Request Id",
+      "type": "string"
+     },
+     "requested_model": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Requested Model"
+     },
+     "shared_rate_limit": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Shared Rate Limit"
+     },
+     "started_at": {
+      "format": "date-time",
+      "title": "Started At",
+      "type": "string"
+     },
+     "status": {
+      "title": "Status",
+      "type": "integer"
+     },
+     "stored_at": {
+      "format": "date-time",
+      "title": "Stored At",
+      "type": "string"
+     },
+     "strategy": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Strategy"
+     },
+     "streamed": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Streamed"
+     },
+     "team_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Team Id"
+     },
+     "total_ms": {
+      "title": "Total Ms",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "request_id",
+     "started_at",
+     "provider_mode",
+     "team_id",
+     "key_id",
+     "key_prefix",
+     "status",
+     "outcome",
+     "error_code",
+     "streamed",
+     "first_token_ms",
+     "total_ms",
+     "requested_model",
+     "strategy",
+     "chaos",
+     "provider",
+     "model",
+     "prompt_version",
+     "fallback",
+     "repair",
+     "input_tokens",
+     "output_tokens",
+     "cost_inr",
+     "billing",
+     "cache_result",
+     "cache_reason",
+     "cache_similarity",
+     "shared_rate_limit",
+     "agent_run_id",
+     "agent_step",
+     "stored_at",
+     "redactions",
+     "decision",
+     "attempts",
+     "ledger",
+     "ledger_inr"
+    ],
+    "title": "TraceDetail",
+    "type": "object"
+   },
+   "TracePage": {
+    "properties": {
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/TraceView"
+      },
+      "title": "Items",
+      "type": "array"
+     },
+     "next_cursor": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Pass as `cursor` for older traces. null: no more",
+      "title": "Next Cursor"
+     }
+    },
+    "required": [
+     "items",
+     "next_cursor"
+    ],
+    "title": "TracePage",
+    "type": "object"
+   },
+   "TraceView": {
+    "description": "Money and tokens as known when the request ended. See `ledger` in the detail for now.",
+    "properties": {
+     "agent_run_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Agent Run Id"
+     },
+     "agent_step": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Agent Step"
+     },
+     "billing": {
+      "title": "Billing",
+      "type": "string"
+     },
+     "cache_reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cache Reason"
+     },
+     "cache_result": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cache Result"
+     },
+     "cache_similarity": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cache Similarity"
+     },
+     "chaos": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Chaos"
+     },
+     "cost_inr": {
+      "title": "Cost Inr",
+      "type": "string"
+     },
+     "error_code": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Error Code"
+     },
+     "fallback": {
+      "title": "Fallback",
+      "type": "boolean"
+     },
+     "first_token_ms": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "First Token Ms"
+     },
+     "input_tokens": {
+      "title": "Input Tokens",
+      "type": "integer"
+     },
+     "key_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Key Id"
+     },
+     "key_prefix": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Key Prefix"
+     },
+     "model": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Model"
+     },
+     "outcome": {
+      "$ref": "#/components/schemas/Outcome"
+     },
+     "output_tokens": {
+      "title": "Output Tokens",
+      "type": "integer"
+     },
+     "prompt_version": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Prompt Version"
+     },
+     "provider": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Provider"
+     },
+     "provider_mode": {
+      "title": "Provider Mode",
+      "type": "string"
+     },
+     "repair": {
+      "title": "Repair",
+      "type": "string"
+     },
+     "request_id": {
+      "title": "Request Id",
+      "type": "string"
+     },
+     "requested_model": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Requested Model"
+     },
+     "shared_rate_limit": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Shared Rate Limit"
+     },
+     "started_at": {
+      "format": "date-time",
+      "title": "Started At",
+      "type": "string"
+     },
+     "status": {
+      "title": "Status",
+      "type": "integer"
+     },
+     "strategy": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Strategy"
+     },
+     "streamed": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Streamed"
+     },
+     "team_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Team Id"
+     },
+     "total_ms": {
+      "title": "Total Ms",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "request_id",
+     "started_at",
+     "provider_mode",
+     "team_id",
+     "key_id",
+     "key_prefix",
+     "status",
+     "outcome",
+     "error_code",
+     "streamed",
+     "first_token_ms",
+     "total_ms",
+     "requested_model",
+     "strategy",
+     "chaos",
+     "provider",
+     "model",
+     "prompt_version",
+     "fallback",
+     "repair",
+     "input_tokens",
+     "output_tokens",
+     "cost_inr",
+     "billing",
+     "cache_result",
+     "cache_reason",
+     "cache_similarity",
+     "shared_rate_limit",
+     "agent_run_id",
+     "agent_step"
+    ],
+    "title": "TraceView",
+    "type": "object"
+   },
+   "UsageView": {
+    "description": "This month. `reserved` is held for calls in progress, or whose usage is not known yet.",
+    "properties": {
+     "budget_inr": {
+      "title": "Budget Inr",
+      "type": "string"
+     },
+     "period": {
+      "format": "date",
+      "title": "Period",
+      "type": "string"
+     },
+     "remaining_inr": {
+      "title": "Remaining Inr",
+      "type": "string"
+     },
+     "reserved_inr": {
+      "title": "Reserved Inr",
+      "type": "string"
+     },
+     "reserved_tokens": {
+      "title": "Reserved Tokens",
+      "type": "integer"
+     },
+     "resets_at": {
+      "format": "date-time",
+      "title": "Resets At",
+      "type": "string"
+     },
+     "spent_inr": {
+      "title": "Spent Inr",
+      "type": "string"
+     },
+     "spent_tokens": {
+      "title": "Spent Tokens",
+      "type": "integer"
+     },
+     "token_cap": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Token Cap"
+     }
+    },
+    "required": [
+     "period",
+     "resets_at",
+     "budget_inr",
+     "spent_inr",
+     "reserved_inr",
+     "remaining_inr",
+     "token_cap",
+     "spent_tokens",
+     "reserved_tokens"
+    ],
+    "title": "UsageView",
+    "type": "object"
+   },
+   "ValidationError": {
+    "properties": {
+     "ctx": {
+      "title": "Context",
+      "type": "object"
+     },
+     "input": {
+      "title": "Input"
+     },
+     "loc": {
+      "items": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "integer"
+        }
+       ]
+      },
+      "title": "Location",
+      "type": "array"
+     },
+     "msg": {
+      "title": "Message",
+      "type": "string"
+     },
+     "type": {
+      "title": "Error Type",
+      "type": "string"
+     }
+    },
+    "required": [
+     "loc",
+     "msg",
+     "type"
+    ],
+    "title": "ValidationError",
+    "type": "object"
+   },
+   "Variable": {
+    "additionalProperties": false,
+    "description": "Required, unless it has a default.",
+    "properties": {
+     "choices": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "maxItems": 100,
+        "minItems": 1,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Choices"
+     },
+     "default": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "integer"
+       },
+       {
+        "type": "number"
+       },
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Default"
+     },
+     "description": {
+      "default": "",
+      "maxLength": 500,
+      "title": "Description",
+      "type": "string"
+     },
+     "max_length": {
+      "default": 20000,
+      "maximum": 20000.0,
+      "minimum": 1.0,
+      "title": "Max Length",
+      "type": "integer"
+     },
+     "type": {
+      "$ref": "#/components/schemas/VariableType",
+      "default": "string"
+     }
+    },
+    "title": "Variable",
+    "type": "object"
+   },
+   "VariableType": {
+    "enum": [
+     "string",
+     "integer",
+     "number",
+     "boolean"
+    ],
+    "title": "VariableType",
+    "type": "string"
+   },
+   "VersionCreate": {
+    "additionalProperties": false,
+    "properties": {
+     "messages": {
+      "items": {
+       "$ref": "#/components/schemas/PromptMessage"
+      },
+      "maxItems": 20,
+      "minItems": 1,
+      "title": "Messages",
+      "type": "array"
+     },
+     "note": {
+      "default": "",
+      "description": "What changed, for other people",
+      "maxLength": 1000,
+      "title": "Note",
+      "type": "string"
+     },
+     "variables": {
+      "default": {},
+      "maxProperties": 50,
+      "patternProperties": {
+       "^[a-z][a-z0-9_]{0,62}$": {
+        "$ref": "#/components/schemas/Variable"
+       }
+      },
+      "title": "Variables",
+      "type": "object"
+     }
+    },
+    "required": [
+     "messages"
+    ],
+    "title": "VersionCreate",
+    "type": "object"
+   },
+   "VersionView": {
+    "properties": {
+     "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+     },
+     "messages": {
+      "items": {
+       "additionalProperties": {
+        "type": "string"
+       },
+       "type": "object"
+      },
+      "title": "Messages",
+      "type": "array"
+     },
+     "note": {
+      "title": "Note",
+      "type": "string"
+     },
+     "number": {
+      "title": "Number",
+      "type": "integer"
+     },
+     "variables": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/Variable"
+      },
+      "title": "Variables",
+      "type": "object"
+     }
+    },
+    "required": [
+     "number",
+     "messages",
+     "variables",
+     "note",
+     "created_at"
+    ],
+    "title": "VersionView",
+    "type": "object"
+   }
+  },
+  "securitySchemes": {
+   "HTTPBearer": {
+    "scheme": "bearer",
+    "type": "http"
+   }
+  }
+ },
+ "info": {
+  "title": "Tomato control",
+  "version": "0.1.0"
+ },
+ "openapi": "3.1.0",
+ "paths": {
+  "/api/admin/audit": {
+   "get": {
+    "operationId": "list_audit_api_admin_audit_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "team_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "uuid",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Team Id"
+      }
+     },
+     {
+      "in": "query",
+      "name": "before_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Before Id"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 50,
+       "maximum": 200,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/AuditView"
+         },
+         "title": "Response List Audit Api Admin Audit Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "List Audit"
+   }
+  },
+  "/api/admin/catalog": {
+   "get": {
+    "operationId": "get_catalog_api_admin_catalog_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CatalogView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Get Catalog"
+   }
+  },
+  "/api/admin/metrics/budgets": {
+   "get": {
+    "operationId": "get_budgets_api_admin_metrics_budgets_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 50,
+       "maximum": 200,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BudgetsView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Get Budgets"
+   }
+  },
+  "/api/admin/metrics/providers": {
+   "get": {
+    "operationId": "get_providers_api_admin_metrics_providers_get",
+    "parameters": [
+     {
+      "description": "Default: 24 hours before `to`",
+      "in": "query",
+      "name": "from",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "date-time",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Default: 24 hours before `to`",
+       "title": "From"
+      }
+     },
+     {
+      "description": "Not included. Default: now",
+      "in": "query",
+      "name": "to",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "date-time",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Not included. Default: now",
+       "title": "To"
+      }
+     },
+     {
+      "in": "query",
+      "name": "team_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "uuid",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Team Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProvidersView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Get Providers"
+   }
+  },
+  "/api/admin/metrics/series": {
+   "get": {
+    "description": "The same figures over time. Periods without requests are included, with nulls.",
+    "operationId": "get_series_api_admin_metrics_series_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "bucket_seconds",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "minimum": 60,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Bucket Seconds"
+      }
+     },
+     {
+      "description": "Default: 24 hours before `to`",
+      "in": "query",
+      "name": "from",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "date-time",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Default: 24 hours before `to`",
+       "title": "From"
+      }
+     },
+     {
+      "description": "Not included. Default: now",
+      "in": "query",
+      "name": "to",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "date-time",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Not included. Default: now",
+       "title": "To"
+      }
+     },
+     {
+      "in": "query",
+      "name": "team_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "uuid",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Team Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SeriesView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Get Series"
+   }
+  },
+  "/api/admin/metrics/spend": {
+   "get": {
+    "description": "Teams by spending, highest first. `total_inr` covers all of them, whatever the limit.",
+    "operationId": "get_spend_api_admin_metrics_spend_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 50,
+       "maximum": 200,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     },
+     {
+      "description": "Default: 24 hours before `to`",
+      "in": "query",
+      "name": "from",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "date-time",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Default: 24 hours before `to`",
+       "title": "From"
+      }
+     },
+     {
+      "description": "Not included. Default: now",
+      "in": "query",
+      "name": "to",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "date-time",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Not included. Default: now",
+       "title": "To"
+      }
+     },
+     {
+      "in": "query",
+      "name": "team_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "uuid",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Team Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SpendView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Get Spend"
+   }
+  },
+  "/api/admin/metrics/summary": {
+   "get": {
+    "operationId": "get_summary_api_admin_metrics_summary_get",
+    "parameters": [
+     {
+      "description": "Default: 24 hours before `to`",
+      "in": "query",
+      "name": "from",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "date-time",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Default: 24 hours before `to`",
+       "title": "From"
+      }
+     },
+     {
+      "description": "Not included. Default: now",
+      "in": "query",
+      "name": "to",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "date-time",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Not included. Default: now",
+       "title": "To"
+      }
+     },
+     {
+      "in": "query",
+      "name": "team_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "uuid",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Team Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SummaryView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Get Summary"
+   }
+  },
+  "/api/admin/refund-demo/customers": {
+   "post": {
+    "operationId": "create_customer_api_admin_refund_demo_customers_post",
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DemoCustomer"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Create Customer"
+   }
+  },
+  "/api/admin/session": {
+   "delete": {
+    "operationId": "sign_out_api_admin_session_delete",
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Sign Out"
+   },
+   "get": {
+    "description": "null when nobody is signed in.",
+    "operationId": "read_api_admin_session_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "anyOf": [
+          {
+           "$ref": "#/components/schemas/SessionView"
+          },
+          {
+           "type": "null"
+          }
+         ],
+         "title": "Response Read Api Admin Session Get"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Read"
+   },
+   "post": {
+    "operationId": "sign_in_api_admin_session_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SignIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SessionView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sign In"
+   }
+  },
+  "/api/admin/teams": {
+   "get": {
+    "operationId": "list_teams_api_admin_teams_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "kind",
+      "required": false,
+      "schema": {
+       "$ref": "#/components/schemas/TeamKind",
+       "default": "standard"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 50,
+       "maximum": 200,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "offset",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "minimum": 0,
+       "title": "Offset",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/TeamView"
+         },
+         "title": "Response List Teams Api Admin Teams Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "List Teams"
+   },
+   "post": {
+    "operationId": "create_team_api_admin_teams_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TeamCreate"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TeamView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Create Team"
+   }
+  },
+  "/api/admin/teams/{team_id}": {
+   "get": {
+    "operationId": "get_team_api_admin_teams__team_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "team_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Team Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TeamView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Get Team"
+   },
+   "patch": {
+    "operationId": "update_team_api_admin_teams__team_id__patch",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "team_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Team Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TeamUpdate"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TeamView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Update Team"
+   }
+  },
+  "/api/admin/teams/{team_id}/cache": {
+   "delete": {
+    "description": "For when a cached answer turns out to be wrong.",
+    "operationId": "clear_cache_api_admin_teams__team_id__cache_delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "team_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Team Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CacheCleared"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Clear Cache"
+   },
+   "get": {
+    "operationId": "get_cache_api_admin_teams__team_id__cache_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "team_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Team Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "days",
+      "required": false,
+      "schema": {
+       "default": 7,
+       "maximum": 366,
+       "minimum": 1,
+       "title": "Days",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CacheView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Get Cache"
+   }
+  },
+  "/api/admin/teams/{team_id}/datasets": {
+   "get": {
+    "description": "Every version, by name and then newest first.",
+    "operationId": "list_datasets_api_admin_teams__team_id__datasets_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "team_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Team Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 50,
+       "maximum": 200,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "offset",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "maximum": 1000000,
+       "minimum": 0,
+       "title": "Offset",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/DatasetView"
+         },
+         "title": "Response List Datasets Api Admin Teams  Team Id  Datasets Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "List Datasets"
+   },
+   "post": {
+    "operationId": "save_dataset_api_admin_teams__team_id__datasets_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "team_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Team Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DatasetCreate"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DatasetView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Save Dataset"
+   }
+  },
+  "/api/admin/teams/{team_id}/datasets/{name}": {
+   "get": {
+    "operationId": "show_dataset_api_admin_teams__team_id__datasets__name__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "team_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Team Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "pattern": "^[a-z][a-z0-9-]{0,62}$",
+       "title": "Name",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "version",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maximum": 2147483647,
+         "minimum": 1,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Version"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DatasetDetail"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Show Dataset"
+   }
+  },
+  "/api/admin/teams/{team_id}/evals": {
+   "get": {
+    "operationId": "list_runs_api_admin_teams__team_id__evals_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "team_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Team Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 50,
+       "maximum": 200,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "offset",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "maximum": 1000000,
+       "minimum": 0,
+       "title": "Offset",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/RunView"
+         },
+         "title": "Response List Runs Api Admin Teams  Team Id  Evals Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "List Runs"
+   },
+   "post": {
+    "operationId": "start_run_api_admin_teams__team_id__evals_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "team_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Team Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RunCreate"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RunView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Start Run"
+   }
+  },
+  "/api/admin/teams/{team_id}/evals/estimate": {
+   "post": {
+    "description": "What a run could cost at most. Starts nothing.",
+    "operationId": "estimate_run_api_admin_teams__team_id__evals_estimate_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "team_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Team Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RunPlan"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Estimate"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Estimate Run"
+   }
+  },
+  "/api/admin/teams/{team_id}/evals/{run_id}": {
+   "get": {
+    "operationId": "show_run_api_admin_teams__team_id__evals__run_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "team_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Team Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "run_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Run Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RunDetail"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Show Run"
+   }
+  },
+  "/api/admin/teams/{team_id}/evals/{run_id}/cancel": {
+   "post": {
+    "description": "The worker stops within seconds. Finished cases are kept. Repeating this is harmless.",
+    "operationId": "cancel_run_api_admin_teams__team_id__evals__run_id__cancel_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "team_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Team Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "run_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Run Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RunView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Cancel Run"
+   }
+  },
+  "/api/admin/teams/{team_id}/evals/{run_id}/export": {
+   "get": {
+    "operationId": "export_run_api_admin_teams__team_id__evals__run_id__export_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "team_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Team Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "run_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Run Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "format",
+      "required": false,
+      "schema": {
+       "default": "json",
+       "enum": [
+        "csv",
+        "json"
+       ],
+       "title": "Format",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Export Run"
+   }
+  },
+  "/api/admin/teams/{team_id}/evals/{run_id}/results": {
+   "get": {
+    "description": "Every case of every cell, at most 8,000 rows.",
+    "operationId": "show_results_api_admin_teams__team_id__evals__run_id__results_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "team_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Team Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "run_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Run Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/ResultView"
+         },
+         "title": "Response Show Results Api Admin Teams  Team Id  Evals  Run Id  Results Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Show Results"
+   }
+  },
+  "/api/admin/teams/{team_id}/examples/refunds": {
+   "post": {
+    "description": "Two versions of a refund classification prompt and an invented, labelled dataset. Does\nnothing for whatever the team already has under these names.",
+    "operationId": "add_refund_example_api_admin_teams__team_id__examples_refunds_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "team_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Team Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ExamplesView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Add Refund Example"
+   }
+  },
+  "/api/admin/teams/{team_id}/keys": {
+   "get": {
+    "operationId": "list_keys_api_admin_teams__team_id__keys_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "team_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Team Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/KeyView"
+         },
+         "title": "Response List Keys Api Admin Teams  Team Id  Keys Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "List Keys"
+   },
+   "post": {
+    "operationId": "issue_key_api_admin_teams__team_id__keys_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "team_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Team Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/IssuedKey"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Issue Key"
+   }
+  },
+  "/api/admin/teams/{team_id}/keys/{key_id}": {
+   "delete": {
+    "operationId": "revoke_key_api_admin_teams__team_id__keys__key_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "team_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Team Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "key_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Key Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/KeyView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Revoke Key"
+   }
+  },
+  "/api/admin/teams/{team_id}/keys/{key_id}/rotate": {
+   "post": {
+    "operationId": "rotate_key_api_admin_teams__team_id__keys__key_id__rotate_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "team_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Team Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "key_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Key Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/RotateRequest"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Body"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/IssuedKey"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Rotate Key"
+   }
+  },
+  "/api/admin/teams/{team_id}/ledger": {
+   "get": {
+    "operationId": "list_ledger_api_admin_teams__team_id__ledger_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "team_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Team Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "before_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Before Id"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 50,
+       "maximum": 200,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/LedgerView"
+         },
+         "title": "Response List Ledger Api Admin Teams  Team Id  Ledger Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "List Ledger"
+   }
+  },
+  "/api/admin/teams/{team_id}/prompts": {
+   "get": {
+    "description": "By name. For the next page, pass the last name as `after`.",
+    "operationId": "list_prompts_api_admin_teams__team_id__prompts_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "team_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Team Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 50,
+       "maximum": 200,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "after",
+      "required": false,
+      "schema": {
+       "default": "",
+       "pattern": "^[a-z0-9-]{0,63}$",
+       "title": "After",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/PromptView"
+         },
+         "title": "Response List Prompts Api Admin Teams  Team Id  Prompts Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "List Prompts"
+   },
+   "post": {
+    "operationId": "create_api_admin_teams__team_id__prompts_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "team_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Team Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PromptCreate"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PromptView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Create"
+   }
+  },
+  "/api/admin/teams/{team_id}/prompts/preview": {
+   "post": {
+    "description": "For text that has not been saved. Nothing is stored.",
+    "operationId": "preview_draft_api_admin_teams__team_id__prompts_preview_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "team_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Team Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DraftPreviewRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Preview"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Preview Draft"
+   }
+  },
+  "/api/admin/teams/{team_id}/prompts/{name}": {
+   "get": {
+    "operationId": "show_api_admin_teams__team_id__prompts__name__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "team_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Team Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "pattern": "^[a-z][a-z0-9-]{0,62}$",
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PromptDetail"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Show"
+   }
+  },
+  "/api/admin/teams/{team_id}/prompts/{name}/diff": {
+   "get": {
+    "operationId": "diff_api_admin_teams__team_id__prompts__name__diff_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "team_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Team Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "pattern": "^[a-z][a-z0-9-]{0,62}$",
+       "title": "Name",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "before",
+      "required": true,
+      "schema": {
+       "maximum": 2147483647,
+       "minimum": 1,
+       "title": "Before",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "after",
+      "required": true,
+      "schema": {
+       "maximum": 2147483647,
+       "minimum": 1,
+       "title": "After",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DiffView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Diff"
+   }
+  },
+  "/api/admin/teams/{team_id}/prompts/{name}/promote": {
+   "post": {
+    "operationId": "promote_version_api_admin_teams__team_id__prompts__name__promote_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "team_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Team Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "pattern": "^[a-z][a-z0-9-]{0,62}$",
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PromotionRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PromptView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Promote Version"
+   }
+  },
+  "/api/admin/teams/{team_id}/prompts/{name}/releases": {
+   "get": {
+    "operationId": "list_releases_api_admin_teams__team_id__prompts__name__releases_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "team_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Team Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "pattern": "^[a-z][a-z0-9-]{0,62}$",
+       "title": "Name",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "before_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Before Id"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 50,
+       "maximum": 200,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/ReleaseView"
+         },
+         "title": "Response List Releases Api Admin Teams  Team Id  Prompts  Name  Releases Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "List Releases"
+   }
+  },
+  "/api/admin/teams/{team_id}/prompts/{name}/rollback": {
+   "post": {
+    "operationId": "roll_back_version_api_admin_teams__team_id__prompts__name__rollback_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "team_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Team Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "pattern": "^[a-z][a-z0-9-]{0,62}$",
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RollbackRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PromptView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Roll Back Version"
+   }
+  },
+  "/api/admin/teams/{team_id}/prompts/{name}/versions": {
+   "post": {
+    "description": "Saved, but not used until it is promoted.",
+    "operationId": "create_version_api_admin_teams__team_id__prompts__name__versions_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "team_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Team Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "pattern": "^[a-z][a-z0-9-]{0,62}$",
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/VersionCreate"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/VersionView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Create Version"
+   }
+  },
+  "/api/admin/teams/{team_id}/prompts/{name}/versions/{number}/preview": {
+   "post": {
+    "operationId": "preview_api_admin_teams__team_id__prompts__name__versions__number__preview_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "team_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Team Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "pattern": "^[a-z][a-z0-9-]{0,62}$",
+       "title": "Name",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "number",
+      "required": true,
+      "schema": {
+       "maximum": 2147483647,
+       "minimum": 1,
+       "title": "Number",
+       "type": "integer"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PreviewRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Preview"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Preview"
+   }
+  },
+  "/api/admin/teams/{team_id}/usage": {
+   "get": {
+    "operationId": "get_usage_api_admin_teams__team_id__usage_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "team_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Team Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/UsageView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Get Usage"
+   }
+  },
+  "/api/admin/traces": {
+   "get": {
+    "description": "Newest first. `provider` and `model` are those of the answer.",
+    "operationId": "list_traces_api_admin_traces_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "outcome",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "$ref": "#/components/schemas/Outcome"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Outcome"
+      }
+     },
+     {
+      "in": "query",
+      "name": "error_code",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 64,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Error Code"
+      }
+     },
+     {
+      "in": "query",
+      "name": "provider",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "$ref": "#/components/schemas/ProviderName"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Provider"
+      }
+     },
+     {
+      "in": "query",
+      "name": "model",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 200,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Model"
+      }
+     },
+     {
+      "in": "query",
+      "name": "cache_result",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "enum": [
+          "hit",
+          "miss",
+          "bypass"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Cache Result"
+      }
+     },
+     {
+      "in": "query",
+      "name": "fallback",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "boolean"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Fallback"
+      }
+     },
+     {
+      "in": "query",
+      "name": "agent_run_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "uuid",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Agent Run Id"
+      }
+     },
+     {
+      "in": "query",
+      "name": "cursor",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 64,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Cursor"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 50,
+       "maximum": 200,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     },
+     {
+      "description": "Default: 24 hours before `to`",
+      "in": "query",
+      "name": "from",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "date-time",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Default: 24 hours before `to`",
+       "title": "From"
+      }
+     },
+     {
+      "description": "Not included. Default: now",
+      "in": "query",
+      "name": "to",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "date-time",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Not included. Default: now",
+       "title": "To"
+      }
+     },
+     {
+      "in": "query",
+      "name": "team_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "uuid",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Team Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TracePage"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "List Traces"
+   }
+  },
+  "/api/admin/traces/health": {
+   "get": {
+    "operationId": "trace_health_api_admin_traces_health_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PipelineHealth"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Trace Health"
+   }
+  },
+  "/api/admin/traces/{request_id}": {
+   "get": {
+    "operationId": "get_trace_api_admin_traces__request_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "request_id",
+      "required": true,
+      "schema": {
+       "title": "Request Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TraceDetail"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Get Trace"
+   }
+  },
+  "/api/health": {
+   "get": {
+    "description": "Public, deliberately coarse: component states only, no hosts, versions or errors.",
+    "operationId": "system_status_api_health_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SystemStatus"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "System Status"
+   }
+  },
+  "/healthz": {
+   "get": {
+    "description": "The process is running. Never touches a dependency.",
+    "operationId": "healthz_healthz_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Liveness"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Healthz"
+   }
+  },
+  "/readyz": {
+   "get": {
+    "description": "The process can do useful work right now.",
+    "operationId": "readyz_readyz_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Readiness"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Readyz"
+   }
+  }
+ }
+}

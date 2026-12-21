@@ -1,0 +1,252 @@
+"use client";
+
+import Link from "next/link";
+
+import { CountUp } from "@/components/count-up";
+import { LatencyChart } from "@/components/latency-chart";
+import { usePlatform } from "@/components/shell";
+import { TraceTable } from "@/components/trace-table";
+import { Data, Empty, Meter, PageHead, SectionHead, State, ui } from "@/components/ui";
+import { control, read, type Schemas } from "@/lib/api/client";
+import { PROVIDERS } from "@/lib/explain";
+import { count, day, inr, ms, percent, plural, short, words } from "@/lib/format";
+import { type Range, RANGES, useScope } from "@/lib/scope";
+import { useData } from "@/lib/use-data";
+
+import styles from "./overview.module.scss";
+
+const BUCKET: Record<Range, number> = { "1h": 60, "24h": 1_800, "7d": 14_400, "30d": 86_400 };
+
+export function Overview() {
+  const scope = useScope();
+  const { team, range } = scope;
+  const { teamName } = usePlatform();
+  const key = `${team ?? ""} ${range}`;
+  const often = { every: 15_000, keep: true };
+
+  const summary = useData(`summary ${key}`, () =>
+    read(control.GET("/api/admin/metrics/summary", { params: { query: scope.query() } })), often);
+  const series = useData(`series ${key}`, () =>
+    read(
+      control.GET("/api/admin/metrics/series", {
+        params: { query: { ...scope.query(), bucket_seconds: BUCKET[range] } },
+      }),
+    ), often);
+  const providers = useData(`providers ${key}`, () =>
+    read(control.GET("/api/admin/metrics/providers", { params: { query: scope.query() } })), often);
+  const spend = useData(`spend ${key}`, () =>
+    read(control.GET("/api/admin/metrics/spend", { params: { query: { ...scope.query(), limit: 8 } } })), often);
+  const budgets = useData("budgets", () =>
+    read(control.GET("/api/admin/metrics/budgets", { params: { query: { limit: 200 } } })), often);
+  const live = useData(`live ${key}`, () =>
+    read(control.GET("/api/admin/traces", { params: { query: { ...scope.query(), limit: 12 } } })),
+    { every: 4_000, keep: true });
+
+  return (
+    <>
+      <PageHead question="Are answers fast, and is there budget left?">
+        {summary.data && <Answer summary={summary.data} />}
+      </PageHead>
+
+      <div className={styles.top}>
+        <section>
+          <SectionHead title={`Response time, ${RANGES[range].label.toLowerCase()}`} />
+          <Data of={series} label="Loading response times">
+            {(data) =>
+              data.buckets.some((bucket) => bucket.total_ms.count > 0) ? (
+                <LatencyChart series={data} />
+              ) : (
+                <Empty>
+                  <p>
+                    No requests in this period. Choose a longer one above, or send a request with a
+                    team key.
+                  </p>
+                  <Link className={ui.button} href={scope.href("/teams")}>
+                    Get a team key
+                  </Link>
+                </Empty>
+              )
+            }
+          </Data>
+        </section>
+        <div className={styles.side}>
+          <section>
+            <SectionHead title="Provider health">
+              <Link className={ui.small} href={scope.href("/providers")}>
+                Details
+              </Link>
+            </SectionHead>
+            <Data of={providers} label="Loading providers">
+              {(data) => <Health models={data.models} />}
+            </Data>
+          </section>
+          <section>
+            <SectionHead title="Budget left this month" />
+            <Data of={budgets} label="Loading budgets">
+              {(data) => <Budgets budgets={data} team={team} />}
+            </Data>
+          </section>
+        </div>
+      </div>
+
+      <div className={styles.bottom}>
+        <section>
+          <SectionHead title="Who spends the most">
+            {spend.data && (
+              <p className={styles.total}>
+                <CountUp to={Number(spend.data.total_inr)} format={inr} />
+              </p>
+            )}
+          </SectionHead>
+          <Data of={spend} label="Loading spending">
+            {(data) => <Spend spend={data} />}
+          </Data>
+        </section>
+        <section>
+          <SectionHead title="Latest requests">
+            <Link className={ui.small} href={scope.href("/traces")}>
+              Search all requests
+            </Link>
+          </SectionHead>
+          <Data of={live} label="Loading requests">
+            {(data) =>
+              data.items.length > 0 ? (
+                <TraceTable traces={data.items} label="Latest requests" />
+              ) : (
+                <Empty>
+                  <p>
+                    {team ? `${teamName(team)} has` : "There are"} no requests in this period. New
+                    ones appear here by themselves.
+                  </p>
+                </Empty>
+              )
+            }
+          </Data>
+        </section>
+      </div>
+    </>
+  );
+}
+
+function Answer({ summary }: { summary: Schemas["SummaryView"] }) {
+  if (summary.requests === 0) return <>Nothing was asked in this period.</>;
+  const parts = [
+    `${plural(summary.requests, "request")}, half answered within ${ms(summary.total_ms.p50)}.`,
+    summary.failed > 0
+      ? `${count(summary.failed)} failed (${percent(summary.error_rate)}).`
+      : "None failed.",
+  ];
+  if (summary.fallbacks > 0) parts.push(`${plural(summary.fallbacks, "request")} needed a fallback.`);
+  if (summary.cache_hits > 0) parts.push(`The cache answered ${percent(summary.cache_hit_rate)}.`);
+  return <>{parts.join(" ")}</>;
+}
+
+function Health({ models }: { models: Schemas["ProviderView"][] }) {
+  const providers = [...new Set(models.map((model) => model.provider))];
+  return (
+    <ul className={styles.rows}>
+      {providers.map((provider) => {
+        const own = models.filter((model) => model.provider === provider);
+        const open = own.filter((model) => model.breaker === "open").length;
+        const unknown = own.every((model) => model.breaker === "unknown");
+        const calls = own.reduce((sum, model) => sum + model.calls, 0);
+        const failed = own.reduce((sum, model) => sum + model.failed, 0);
+        return (
+          <li key={provider}>
+            <p className={styles.row}>
+              <span>{PROVIDERS[provider] ?? provider}</span>
+              {open > 0 ? (
+                <State is="bad">{open === own.length ? "Paused" : `${open} of ${own.length} models paused`}</State>
+              ) : unknown ? (
+                <State is="off">Unknown</State>
+              ) : (
+                <State is="good">Taking calls</State>
+              )}
+            </p>
+            <p className={`${ui.soft} ${ui.small}`}>
+              {calls === 0 ? "No calls in this period" : `${plural(calls, "call")}, ${count(failed)} failed`}
+            </p>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function Budgets({ budgets, team }: { budgets: Schemas["BudgetsView"]; team: string | undefined }) {
+  const { href } = useScope();
+  const shown = team ? budgets.teams.filter((item) => item.team_id === team) : budgets.teams.slice(0, 4);
+  if (shown.length === 0) {
+    return (
+      <Empty>
+        <p>{team ? "This team has no monthly budget of its own here." : "There are no active teams yet."}</p>
+        {!team && (
+          <Link className={ui.button} href={href("/teams")}>
+            Add a team
+          </Link>
+        )}
+      </Empty>
+    );
+  }
+  const hidden = budgets.teams.length - shown.length;
+  return (
+    <>
+      <ul className={styles.rows}>
+        {shown.map((item) => (
+          <li key={item.team_id}>
+            <p className={styles.row}>
+              <span title={item.team_name}>{item.team_name}</span>
+              <span>{inr(item.remaining_inr)} left</span>
+            </p>
+            <Meter used={item.used} label={`Budget used by ${item.team_name}`} />
+          </li>
+        ))}
+      </ul>
+      <p className={`${ui.soft} ${ui.small}`}>
+        {!team && hidden > 0 && `Closest to their limit. ${plural(hidden, "more team")} not shown. `}
+        Resets on {day(budgets.resets_at)}.
+      </p>
+    </>
+  );
+}
+
+function Spend({ spend }: { spend: Schemas["SpendView"] }) {
+  if (spend.teams.length === 0) {
+    return (
+      <Empty>
+        <p>Nothing was spent in this period.</p>
+      </Empty>
+    );
+  }
+  const most = Math.max(...spend.teams.map((team) => Number(team.spend_inr)), 1e-9);
+  return (
+    <table className={ui.table}>
+      <thead>
+        <tr>
+          <th scope="col">Team</th>
+          <th scope="col" className={ui.number}>Tokens</th>
+          <th scope="col" className={ui.number}>Spent</th>
+        </tr>
+      </thead>
+      <tbody>
+        {spend.teams.map((team) => (
+          <tr key={team.team_id}>
+            <th scope="row">
+              {team.team_name}
+              {team.team_kind !== "standard" && (
+                <span className={`${ui.soft} ${ui.small}`}> ({words(team.team_kind)})</span>
+              )}
+              <span
+                aria-hidden="true"
+                className={styles.share}
+                style={{ width: `${(Number(team.spend_inr) / most) * 100}%` }}
+              />
+            </th>
+            <td className={ui.number}>{short(team.spend_tokens)}</td>
+            <td className={ui.number}>{inr(team.spend_inr)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}

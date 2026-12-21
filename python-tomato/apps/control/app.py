@@ -12,6 +12,7 @@ from apps.control.evaluator import create_evaluator_router
 from apps.control.prompts import create_prompts_router
 from apps.control.refund_demo import create_refund_demo_router
 from apps.control.reports import create_reports_router
+from apps.control.sessions import create_admin_check, create_session_router
 from apps.control.teams import ConflictError, NotFoundError
 from shared.billing import Ledger
 from shared.capabilities import NOT_IMPLEMENTED
@@ -42,7 +43,7 @@ def create_app(settings: ControlSettings) -> FastAPI:
     catalog = load_catalog(settings.catalog_path)
     app.include_router(
         create_admin_router(
-            settings.admin_token.get_secret_value(),
+            create_admin_check(settings),
             catalog,
             lambda deps: Ledger(
                 deps.engine,
@@ -57,6 +58,7 @@ def create_app(settings: ControlSettings) -> FastAPI:
             create_refund_demo_router(settings),
         )
     )
+    app.include_router(create_session_router(settings))
     if settings.eval_enabled:
         app.include_router(create_evaluator_router(settings))
 

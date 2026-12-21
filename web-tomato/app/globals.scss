@@ -4,14 +4,27 @@
   --ink: #2a1512;
   --ink-soft: #6e5650;
   --tomato: #c9281b;
+  --tomato-deep: #a51d12;
   --leaf: #2c6a3c;
   --rule: #eaddd6;
+  --rule-strong: #cdb9af;
+
+  // Chart series. Checked for colour blindness and contrast on --canvas.
+  --series-p50: #3a6ea5;
+  --series-p95: #c25a12;
+
+  --nav: 184px;
+  --gap: 24px;
 }
 
 *,
 *::before,
 *::after {
   box-sizing: border-box;
+}
+
+html {
+  scrollbar-gutter: stable;
 }
 
 body {
@@ -23,4 +36,36 @@ body {
   font-variant-numeric: tabular-nums;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+a {
+  color: inherit;
+  text-decoration-color: var(--rule-strong);
+  text-underline-offset: 3px;
+
+  &:hover {
+    text-decoration-color: currentcolor;
+  }
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
 }

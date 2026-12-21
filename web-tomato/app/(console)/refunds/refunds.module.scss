@@ -1,0 +1,132 @@
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: 44px 56px;
+
+  @media (max-width: 1100px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.stack {
+  display: grid;
+  align-content: start;
+  gap: 36px;
+  min-width: 0;
+}
+
+.orders {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 16px;
+    align-items: center;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--rule);
+  }
+
+  p {
+    margin: 0;
+  }
+}
+
+.chat {
+  display: grid;
+  gap: 12px;
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+
+  li {
+    max-width: 85%;
+    padding: 10px 14px;
+    border-radius: 10px 10px 10px 2px;
+    background: var(--shade);
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+
+    &[data-role="user"] {
+      justify-self: end;
+      border-radius: 10px 10px 2px;
+      background: var(--ink);
+      color: var(--canvas);
+    }
+  }
+}
+
+.write {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+
+  input {
+    flex: 1 1 220px;
+    width: auto;
+  }
+}
+
+.proposal {
+  margin-bottom: 16px;
+  padding: 16px;
+  border: 2px solid var(--tomato);
+  border-radius: 8px;
+
+  p {
+    margin: 0 0 12px;
+  }
+
+  strong {
+    font-size: 1.25rem;
+  }
+}
+
+.timeline {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    position: relative;
+    padding: 0 0 16px 26px;
+
+    // The stem runs from one step to the next, and stops at the last.
+    &:not(:last-child)::before {
+      content: "";
+      position: absolute;
+      top: 14px;
+      bottom: -8px;
+      left: 5px;
+      width: 2px;
+      background: var(--leaf);
+    }
+
+    &::after {
+      content: "";
+      position: absolute;
+      top: 7px;
+      left: 0;
+      width: 12px;
+      height: 12px;
+      border: 2.5px solid var(--leaf);
+      border-radius: 50%;
+      background: var(--canvas);
+    }
+
+    &[data-kind="tool"]::after {
+      background: var(--leaf);
+    }
+
+    &[data-kind="customer"]::after {
+      border-color: var(--tomato);
+      background: var(--tomato);
+    }
+  }
+
+  p {
+    margin: 0;
+  }
+}

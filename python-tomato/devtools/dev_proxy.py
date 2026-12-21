@@ -6,6 +6,7 @@ route tables drift apart.
 
 import argparse
 from collections.abc import Mapping
+from http.cookiejar import CookieJar, DefaultCookiePolicy
 
 import httpx
 import uvicorn
@@ -45,7 +46,13 @@ def resolve(path: str) -> str | None:
 
 def create_proxy(upstreams: Mapping[str, str]) -> FastAPI:
     # No read timeout: a stream may stay quiet for longer than any fixed limit.
-    client = httpx.AsyncClient(timeout=httpx.Timeout(None, connect=5), trust_env=False)
+    # No cookies either. The client is shared, so a kept one would sign every caller in as whoever
+    # signed in last.
+    client = httpx.AsyncClient(
+        timeout=httpx.Timeout(None, connect=5),
+        trust_env=False,
+        cookies=CookieJar(DefaultCookiePolicy(allowed_domains=[])),
+    )
     client.headers.clear()  # httpx defaults would add headers the caller never sent
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 

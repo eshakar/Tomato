@@ -15,6 +15,7 @@ if ($Only -ne 'web') {
 if ($Only -ne 'python') {
     $pnpm = Get-Pnpm
     Invoke-Step 'Frontend lint' $Web $pnpm @('lint')
+    Invoke-Step 'Frontend API types are current' $Web $pnpm @('types:check')
     Invoke-Step 'Frontend types' $Web $pnpm @('typecheck')
     Invoke-Step 'Frontend build' $Web $pnpm @('build')
 }

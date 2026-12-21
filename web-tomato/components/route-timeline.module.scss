@@ -1,0 +1,46 @@
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step {
+  padding: 10px 0 12px;
+  border-bottom: 1px solid var(--rule);
+
+  p {
+    margin: 0;
+  }
+}
+
+.name {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-weight: 640;
+
+  span:first-child {
+    overflow-wrap: anywhere;
+  }
+}
+
+.track {
+  position: relative;
+  height: 10px;
+  margin: 6px 0;
+  background: var(--shade);
+}
+
+.bar {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  min-width: 3px;
+  border-radius: 0 4px 4px 0;
+  background: var(--tomato);
+  transform-origin: left;
+
+  &[data-ok="true"] {
+    background: var(--leaf);
+  }
+}

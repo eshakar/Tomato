@@ -21,13 +21,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.control import teams
 from apps.control.teams import NotFoundError
-from shared.billing import State
+from shared.billing import Period, State
 from shared.catalog import Catalog
 from shared.config import ControlSettings
 from shared.dependencies import Dependencies
-from shared.models import RequestTrace, Team, UsageEntry
+from shared.models import RequestTrace, SpendAccount, Team, UsageEntry
 from shared.providers import HEALTH_PREFIX, ProviderName, health_key
 from shared.service import get_dependencies
+from shared.teams import TeamKind
 from shared.traces import Outcome, PipelineState, read_pipeline
 
 log = logging.getLogger(__name__)
@@ -226,6 +227,24 @@ class SpendView(BaseModel):
     end: datetime
     total_inr: Decimal
     teams: list[TeamSpend]
+
+
+class TeamBudget(BaseModel):
+    team_id: uuid.UUID
+    team_name: str
+    budget_inr: Decimal
+    spent_inr: Decimal
+    reserved_inr: Decimal
+    remaining_inr: Decimal
+    used: float = Field(description="Spent and reserved, out of the budget. 1 if the budget is 0")
+
+
+class BudgetsView(BaseModel):
+    """This month's budgets of active standard teams, closest to their limit first."""
+
+    period: date
+    resets_at: datetime
+    teams: list[TeamBudget]
 
 
 class PipelineHealth(BaseModel):
@@ -555,6 +574,47 @@ def create_reports_router(settings: ControlSettings, catalog: Catalog) -> APIRou
             end=window.end,
             total_inr=total or Decimal(0),
             teams=[TeamSpend(**row) for row in rows],
+        )
+
+    @router.get("/metrics/budgets")
+    async def get_budgets(
+        deps: Deps, limit: Annotated[int, Query(ge=1, le=200)] = 50
+    ) -> BudgetsView:
+        period = Period.at(datetime.now(UTC), zone)
+        spent = func.coalesce(SpendAccount.spent_inr, 0)
+        reserved = func.coalesce(SpendAccount.reserved_inr, 0)
+        used = func.coalesce((spent + reserved) / func.nullif(Team.monthly_budget_inr, 0), 1)
+        query = (
+            select(Team.id, Team.name, Team.monthly_budget_inr, spent, reserved, used)
+            .outerjoin(
+                SpendAccount,
+                and_(
+                    SpendAccount.account_id == Team.id,
+                    SpendAccount.provider_mode == mode,
+                    SpendAccount.period == period.start,
+                ),
+            )
+            .where(Team.kind == TeamKind.STANDARD.value, Team.active.is_(True))
+            .order_by(used.desc(), Team.name, Team.id)
+            .limit(limit)
+        )
+        async with deps.sessions() as session:
+            rows = (await session.execute(query)).all()
+        return BudgetsView(
+            period=period.start,
+            resets_at=period.resets_at,
+            teams=[
+                TeamBudget(
+                    team_id=team_id,
+                    team_name=name,
+                    budget_inr=budget,
+                    spent_inr=spent_inr,
+                    reserved_inr=held,
+                    remaining_inr=max(budget - spent_inr - held, Decimal(0)),
+                    used=float(share),
+                )
+                for team_id, name, budget, spent_inr, held, share in rows
+            ],
         )
 
     return router

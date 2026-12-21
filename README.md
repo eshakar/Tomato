@@ -22,6 +22,12 @@ Start everything, then open http://127.0.0.1:8080. Ctrl+C stops it.
 powershell -ExecutionPolicy Bypass -File scripts\dev.ps1
 ```
 
+Sign in with the admin token, which a local run keeps in `.local\admin-token`. To copy it:
+
+```powershell
+Get-Content .local\admin-token | Set-Clipboard
+```
+
 In a second terminal, check it through the public address:
 
 ```powershell
@@ -58,6 +64,12 @@ Try the refund agent with an eligible order confirmed twice, a denied order, an 
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\refunds.ps1
+```
+
+Drive the console in Microsoft Edge. This needs the evaluator hooks, and creates test teams:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\e2e.ps1
 ```
 
 Without a `.env` file, the admin token and the refund agent's key are generated into `.local`, which Git ignores.

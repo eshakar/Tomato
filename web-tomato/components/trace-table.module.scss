@@ -1,0 +1,26 @@
+.table {
+  tbody tr {
+    cursor: pointer;
+
+    &:hover {
+      background: var(--shade);
+    }
+  }
+
+  td {
+    white-space: nowrap;
+  }
+
+  @media (max-width: 640px) {
+    .wide {
+      display: none;
+    }
+  }
+}
+
+.model,
+.team {
+  overflow: hidden;
+  max-width: 180px;
+  text-overflow: ellipsis;
+}
