@@ -21,6 +21,7 @@ class TeamKind(StrEnum):
     STANDARD = "standard"
     EVALUATOR = "evaluator"
     EVAL_RUN = "eval_run"  # made by the eval worker for one run, with that run's budget
+    SHADOW = "shadow"  # holds one team's shadow-traffic budget, apart from its own (shadow.py)
 
 
 class RouteStrategy(StrEnum):

@@ -247,6 +247,11 @@ class GatewaySettings(ServiceSettings):
     retry_base_seconds: float = Field(default=0.25, gt=0, le=10)
     retry_after_max_seconds: float = Field(default=5, ge=0, le=60)
     breaker_failure_threshold: int = Field(default=5, ge=1, le=1000)
+    # Shadow traffic (apps/gateway/shadow.py). 0 turns it off in this process. Each waiting item
+    # holds one request and its answer in memory, so the queue is small.
+    shadow_queue_size: int = Field(default=50, ge=0, le=10_000)
+    shadow_workers: int = Field(default=2, ge=1, le=32)
+    shadow_score_chars: int = Field(default=2000, ge=100, le=20_000)
     breaker_window_seconds: float = Field(default=30, gt=0, le=3600)
     breaker_open_seconds: float = Field(default=30, gt=0, le=3600)
     health_timeout_seconds: float = Field(default=0.25, gt=0, le=5)

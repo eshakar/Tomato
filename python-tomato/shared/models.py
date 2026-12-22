@@ -35,7 +35,9 @@ class Base(DeclarativeBase):
 class Team(Base):
     __tablename__ = "teams"
     __table_args__ = (
-        CheckConstraint("kind IN ('standard', 'evaluator', 'eval_run')", name="ck_teams_kind"),
+        CheckConstraint(
+            "kind IN ('standard', 'evaluator', 'eval_run', 'shadow')", name="ck_teams_kind"
+        ),
         CheckConstraint(
             "kind <> 'evaluator' OR expires_at IS NOT NULL", name="ck_teams_evaluator_expires"
         ),
@@ -341,6 +343,64 @@ class RequestFeedback(Base):
     score: Mapped[float | None]
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ShadowConfig(Base):
+    """A team's shadow traffic. Its budget is the shadow team's, so production never pays for it."""
+
+    __tablename__ = "shadow_configs"
+    __table_args__ = (
+        CheckConstraint(
+            "sample_rate > 0 AND sample_rate <= 1", name="ck_shadow_configs_sample_rate"
+        ),
+    )
+
+    team_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("teams.id"), primary_key=True)
+    shadow_team_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("teams.id"), unique=True)
+    model: Mapped[str] = mapped_column(String(200))
+    sample_rate: Mapped[float]
+    enabled: Mapped[bool]
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_by: Mapped[str] = mapped_column(String(64))
+
+
+class ShadowResult(Base):
+    """One production answer and its shadow copy, as numbers only. Costs are in the ledger."""
+
+    __tablename__ = "shadow_results"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('answered', 'failed', 'over_budget', 'paused', 'unsupported')",
+            name="ck_shadow_results_status",
+        ),
+        UniqueConstraint("shadow_request_id", name="shadow_results_shadow_request_id_key"),
+        Index("ix_shadow_results_team_id_at", "team_id", "at"),
+        Index("ix_shadow_results_at", "at"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    team_id: Mapped[uuid.UUID]
+    shadow_team_id: Mapped[uuid.UUID]
+    request_id: Mapped[str] = mapped_column(String(64))
+    shadow_request_id: Mapped[str] = mapped_column(String(64))
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    provider_mode: Mapped[str] = mapped_column(String(16))
+    production_model: Mapped[str] = mapped_column(String(200))
+    shadow_model: Mapped[str] = mapped_column(String(200))
+    status: Mapped[str] = mapped_column(String(16))
+    error_code: Mapped[str | None] = mapped_column(String(64))
+    streamed: Mapped[bool]
+    production_ms: Mapped[int]
+    shadow_ms: Mapped[int | None]
+    similarity: Mapped[float | None]
+    schema_asked: Mapped[bool]
+    production_valid: Mapped[bool | None]
+    shadow_valid: Mapped[bool | None]
+    production_refusal: Mapped[bool]
+    shadow_refusal: Mapped[bool | None]
+    shadow_finish_reason: Mapped[str | None] = mapped_column(String(32))
+    production_chars: Mapped[int]
+    shadow_chars: Mapped[int | None]
 
 
 class PromptRelease(Base):

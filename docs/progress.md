@@ -13,7 +13,68 @@
 - [x] Phase 10: Next.js operations console (native checks passed; CI web and Compose jobs passed)
 - [x] Phase 11: Contract audit and performance (native checks and CI passed; live checks pending)
 - [x] Phase 12: Deployment and evaluator walkthrough (built and checked locally; deployment, public checks and live checks pending)
-- [ ] Phase 13: Optional extensions (A, Hindi redaction; B, read-only MCP metrics; C, A/B experiments: built and measured. D not started)
+- [ ] Phase 13: Optional extensions (A, Hindi redaction; B, read-only MCP metrics; C, A/B experiments; D, shadow traffic: built and measured. D's CI pending)
+
+## Phase 13 evidence: shadow traffic, 22 December 2026
+
+Extension D. A team can opt in to copying a sample of its answered requests to a candidate model from the catalog, within a separate monthly budget. The copy goes through a bounded queue after the production answer is finished. The comparison stores only numbers: paired latency, INR from the ledger, similarity and automatic checks. The user chose another model as the candidate, and similarity plus checks as the quality measure (no extra calls). Details are in [shadow.md](shadow.md).
+
+### What changed
+
+- Migration `0011`:
+  - `shadow_configs`, with a trigger notifying `tomato_config`.
+  - `shadow_results`: numbers only, no foreign keys, like traces.
+  - The team kind `shadow`.
+  - The previous release keeps working: it does not read the new tables and lists teams by kind. Only opening a shadow team by its ID fails there.
+- `shared/teams.py` (`TeamKind.SHADOW`), `shared/models.py`, `shared/shadow.py` (settings, paired mean and interval, cosine), `shared/config.py` (`TOMATO_SHADOW_QUEUE_SIZE`, `TOMATO_SHADOW_WORKERS`, `TOMATO_SHADOW_SCORE_CHARS`).
+- Gateway:
+  - `shadow.py`: the bounded queue, workers, eligibility, the read-only breaker view, a strict non-streamed call without tools, metered on the shadow team, similarity from the cache encoder, and result rows.
+  - `directory.py` reads the settings without waiting.
+  - `completions.py` offers each finished answer.
+  - `app.py` starts the workers.
+- Control: `apps/control/shadow.py` (settings, stop, report, all audited). The web types are regenerated.
+- `devtools/shadow_demo.py`, `scripts\shadow-demo.ps1`, and `tests/test_shadow.py` (13 tests). `tests/conftest.py` can hold back one model's replies, and `tests/test_chat.py` sets the worker to none.
+- Docs: shadow.md, README, architecture, CLAUDE.md.
+
+### Demonstration
+
+`scripts\shadow-demo.ps1 -BaseUrl http://127.0.0.1:8090 -Requests 30` on the local stack, fixture providers, run after the timing fix below:
+
+- 31 requests with shadow traffic off: production p50 9.4 ms, p95 11.8 ms, measured at the client.
+- Shadow on, `gemini-3.5-flash-lite`, sample 1.0, budget INR 5. 31 requests (every third streamed, one with a tool): production p50 13.6 ms, p95 17.7 ms, so p50 was +4.2 ms. Every answer came from production (`groq`).
+- Report:
+  - 30 answered. The one with a tool was skipped and counted (`skipped_tools: 1`), and none were dropped.
+  - Paired latency difference −1.3 ms (95% −2.9 to 0.3): fixture calls take about 0 ms.
+  - Fixture INR 0.030697 for production against 0.221228 for shadow, +0.00635105 per pair.
+  - Similarity 0.720 on every pair (the fixtures' templated answers), refusals 0 and 0, none cut off, length ratio 1.04.
+- Budget lowered to INR 0: 6 more production answers, all 200. 5 copies stopped as `over_budget`, and the first after the change reloaded the settings, so it was not copied.
+- Shadow stopped, and the demo team was deactivated.
+
+The first run timed the shadow side as the whole dispatch, ledger hold included, against production's provider call alone. That made the difference look like +6.0 ms. Both sides now time the answering provider call only. That run's production p50 went from 11.5 to 13.7 ms (+2.2 ms). Two demo teams were made and both are deactivated.
+
+### Measured
+
+- `offer()`: a median of 1.77 µs per call over 5 runs of 10,000 calls when queued, and 1.86 µs when dropped on a full queue. Measured on this machine, offline, with no event-loop contention.
+- With every request copied, production p50 at the client rose by 2.2 ms and 4.2 ms in the two demo runs. `offer()` accounts for microseconds of that. The rest is the worker sharing the process (ledger writes, encoding). These are short fixture-mode demo runs, not `scripts\load.ps1` measurements, so they are labelled indicative only.
+
+### Checks
+
+| Check | Result |
+|---|---|
+| Format, lint, strict types | Clean, 166 files |
+| `pytest -n 6` | 914 passed, 0 failed. After the timing fix, the shadow, chat, boundary, migration and experiment tests passed again (184) |
+| `tests/test_shadow.py` | 13 passed, three times in a row under `-n 6`. Covers: offer never waits and a full queue drops (counted); what is never copied (cache hits, chaos, tools, same model, no text, other team kinds); sampling and opting in; a read-only breaker that hands a probe back; the paired statistics. Through a gateway: the candidate gets the same redacted messages, no tools and no stream, after the answer; a slow candidate never holds production up (one copy with the worker, one queued, two dropped); a zero shadow budget stops only shadow calls; a streamed answer is copied once it ends; ledger entries are on the shadow team. Through the platform: settings are audited and need a catalog model; the report on a known dataset with no text fields; a change reaches the gateway |
+| Migration tests | Passed, including models against migrations |
+| `scripts\api-types.ps1`, web typecheck and lint | Passed |
+| On the 8090 stack | `contract.ps1 -Hooks off` 79 of 79, `smoke.ps1` passed, `sdk.ps1` 22 of 22 |
+| Lockfile, secret scan | `uv lock --check` passed. 0 findings over 24 commits and the working tree |
+
+### Pending
+
+- CI on the commit.
+- Not measured with real providers, and not with `scripts\load.ps1`.
+- No console screen for shadow traffic.
+- The queue does not survive a restart, and each gateway samples on its own.
 
 ## Phase 13 evidence: A/B experiments, 22 December 2026
 

@@ -22,7 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from shared.experiments import Split
 from shared.keys import hash_key, looks_like_key
-from shared.models import ApiKey, Experiment, Prompt, PromptVersion, Team
+from shared.models import ApiKey, Experiment, Prompt, PromptVersion, ShadowConfig, Team
 from shared.prompts import PromptContent
 from shared.teams import CONFIG_CHANNEL, TeamConfig, TeamKind
 
@@ -67,6 +67,15 @@ class RunningExperiment:
     split: Split
 
 
+@dataclass(frozen=True)
+class ShadowPlan:
+    model: str
+    sample_rate: float
+    # Bills the shadow team, whose budget is the shadow limit. It has no key: nothing outside the
+    # gateway can call as it.
+    team: TeamContext
+
+
 PromptKey = tuple[uuid.UUID, str, int | None]
 ExperimentKey = tuple[uuid.UUID, str]
 
@@ -85,6 +94,8 @@ class TeamDirectory:
         self._experiments: OrderedDict[ExperimentKey, tuple[float, RunningExperiment | None]] = (
             OrderedDict()
         )
+        self._shadows: OrderedDict[uuid.UUID, tuple[float, ShadowPlan | None]] = OrderedDict()
+        self._loading: dict[uuid.UUID, asyncio.Task[None]] = {}
         self._generation = 0
         self.listening = False
 
@@ -199,13 +210,70 @@ class TeamDirectory:
                 self._experiments.popitem(last=False)
         return found
 
+    def shadow_now(self, team_id: uuid.UUID) -> ShadowPlan | None:
+        """Never waits: a plan not in memory is loaded in the background and this answers None.
+        So shadow traffic can never delay a request, at the price of missing a few at first."""
+        entry = self._shadows.get(team_id)
+        if entry and entry[0] > time.monotonic():
+            return entry[1]
+        if team_id not in self._loading:
+            task = asyncio.get_running_loop().create_task(self._load_shadow(team_id))
+            self._loading[team_id] = task
+            task.add_done_callback(lambda _: self._loading.pop(team_id, None))
+        return None
+
+    async def _load_shadow(self, team_id: uuid.UUID) -> None:
+        generation = self._generation
+        query = (
+            select(
+                ShadowConfig.model,
+                ShadowConfig.sample_rate,
+                Team.__table__,
+            )
+            .join(Team, Team.id == ShadowConfig.shadow_team_id)
+            .where(ShadowConfig.team_id == team_id, ShadowConfig.enabled, Team.active)
+        )
+        try:
+            async with asyncio.timeout(self._timeout), self._engine.connect() as connection:
+                row = (await connection.execute(query)).one_or_none()
+        except Exception:
+            log.warning("shadow_plan_unavailable", exc_info=True)
+            return
+        plan = None
+        if row is not None:
+            plan = ShadowPlan(
+                row.model,
+                row.sample_rate,
+                TeamContext(
+                    team_id=row.id,
+                    team_name=row.name,
+                    team_kind=TeamKind(row.kind),
+                    key_id=uuid.uuid5(row.id, "shadow"),
+                    key_prefix="shadow",
+                    config_version=row.config_version,
+                    config=TeamConfig.model_validate(row),
+                    valid_until=None,
+                    owner_team_id=team_id,
+                ),
+            )
+        if self.listening and generation == self._generation:
+            self._shadows[team_id] = (time.monotonic() + self._ttl, plan)
+            if len(self._shadows) > self._max_entries:
+                self._shadows.popitem(last=False)
+
     def _forget(self, team_id: str | None = None) -> None:
         self._generation += 1
         if team_id is None:
             self._cache.clear()
             self._prompts.clear()
             self._experiments.clear()
+            self._shadows.clear()
             return
+        self._shadows = OrderedDict(
+            (owner, entry)
+            for owner, entry in self._shadows.items()
+            if str(owner) != team_id and (entry[1] is None or str(entry[1].team.team_id) != team_id)
+        )
         for named in [k for k in self._experiments if str(k[0]) == team_id]:
             del self._experiments[named]
         for digest in [d for d, (_, c) in self._cache.items() if str(c.team_id) == team_id]:

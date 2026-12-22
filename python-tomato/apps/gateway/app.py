@@ -27,6 +27,7 @@ from apps.gateway.health import ProviderHealth
 from apps.gateway.metering import Billing
 from apps.gateway.providers.registry import build_providers
 from apps.gateway.ratelimit import RateLimiter
+from apps.gateway.shadow import Shadow
 from apps.gateway.traces import Trace, TracePublisher, TraceRequests
 from shared.billing import Ledger
 from shared.catalog import load_catalog
@@ -94,12 +95,24 @@ def create_app(settings: GatewaySettings) -> FastAPI:
         app.state.billing = billing = Billing(ledger, catalog, settings)
         encoder = EncoderPool(settings.encoder_folder, settings.cache_encoder_threads)
         app.state.cache = cache = SemanticCache(deps.engine, encoder, settings)
+        app.state.shadow = shadow = Shadow(
+            settings,
+            catalog=catalog,
+            directory=app.state.directory,
+            providers=providers,
+            health=app.state.health,
+            billing=billing,
+            encoder=encoder,
+            engine=deps.engine,
+            counters=traces.reporter,
+        )
         background = [
             asyncio.create_task(encoder.warm_up()),
             asyncio.create_task(cache.run_forever()),
             asyncio.create_task(app.state.directory.listen()),
             asyncio.create_task(billing.reconcile_forever()),
             asyncio.create_task(traces.run_forever(deps.redis, app.state.limiter)),
+            asyncio.create_task(shadow.run_forever()),
         ]
         try:
             yield
@@ -140,6 +153,7 @@ def create_app(settings: GatewaySettings) -> FastAPI:
                 billing=request.app.state.billing,
                 cache=request.app.state.cache,
                 trace=trace,
+                shadow=request.app.state.shadow,
             )
         except GatewayError as error:
             error.headers = turn.headers() | (error.headers or {})

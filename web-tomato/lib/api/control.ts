@@ -729,6 +729,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/teams/{team_id}/shadow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Show */
+        get: operations["show_api_admin_teams__team_id__shadow_get"];
+        /**
+         * Set Shadow
+         * @description Copies a sampled share of answered requests to `model` from now, within its budget.
+         */
+        put: operations["set_shadow_api_admin_teams__team_id__shadow_put"];
+        post?: never;
+        /**
+         * Stop
+         * @description Stops copying at once. Results and the shadow team's spending are kept.
+         */
+        delete: operations["stop_api_admin_teams__team_id__shadow_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/teams/{team_id}/shadow/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Report
+         * @description Each production model and its shadow: latency, cost and quality, pair by pair.
+         */
+        get: operations["report_api_admin_teams__team_id__shadow_report_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/teams/{team_id}/usage": {
         parameters: {
             query?: never;
@@ -1196,6 +1241,25 @@ export interface components {
             /** Variables Removed */
             variables_removed: string[];
         };
+        /**
+         * Difference
+         * @description Shadow minus production, per pair. An interval that includes 0 shows no clear difference.
+         */
+        Difference: {
+            /** High */
+            high: number | null;
+            /**
+             * Low
+             * @description 95% interval; null with one pair
+             */
+            low: number | null;
+            /** Mean */
+            mean: number;
+            /** Median */
+            median: number;
+            /** Pairs */
+            pairs: number;
+        };
         /** DraftPreviewRequest */
         DraftPreviewRequest: {
             content: components["schemas"]["PromptContent"];
@@ -1547,6 +1611,29 @@ export interface components {
          * @enum {string}
          */
         OverallState: "ok" | "degraded";
+        /** PairGroup */
+        PairGroup: {
+            cost_inr: components["schemas"]["Difference"] | null;
+            latency_ms: components["schemas"]["Difference"] | null;
+            /**
+             * Production Inr
+             * @description Answered pairs, from the ledger
+             */
+            production_inr: string;
+            /** Production Model */
+            production_model: string;
+            production_ms: components["schemas"]["Spread"];
+            quality: components["schemas"]["Quality"];
+            /** Shadow Inr */
+            shadow_inr: string;
+            /** Shadow Model */
+            shadow_model: string;
+            shadow_ms: components["schemas"]["Spread"];
+            /** Statuses */
+            statuses: {
+                [key: string]: number;
+            };
+        };
         /** Percentiles */
         Percentiles: {
             /** Count */
@@ -1770,6 +1857,46 @@ export interface components {
             error_rate_basis?: string;
             /** Models */
             models: components["schemas"]["ProviderView"][];
+        };
+        /** Quality */
+        Quality: {
+            /**
+             * Close Share
+             * @description Pairs with similarity at least 0.8
+             */
+            close_share: number | null;
+            /**
+             * Length Ratio Median
+             * @description Shadow characters / production
+             */
+            length_ratio_median: number | null;
+            /**
+             * Pairs Scored
+             * @description Pairs where both answers had text to compare
+             */
+            pairs_scored: number;
+            /** Production Refusals */
+            production_refusals: number;
+            /** Production Valid */
+            production_valid: number;
+            /**
+             * Schema Pairs
+             * @description Pairs where a JSON schema was asked for
+             */
+            schema_pairs: number;
+            /**
+             * Shadow Cut Off
+             * @description Shadow answers that stopped at the output limit
+             */
+            shadow_cut_off: number;
+            /** Shadow Refusals */
+            shadow_refusals: number;
+            /** Shadow Valid */
+            shadow_valid: number;
+            /** Similarity Mean */
+            similarity_mean: number | null;
+            /** Similarity P10 */
+            similarity_p10: number | null;
         };
         /** Rate */
         Rate: {
@@ -2081,6 +2208,94 @@ export interface components {
             /** Read Only */
             read_only: boolean;
         };
+        /** ShadowReport */
+        ShadowReport: {
+            /**
+             * End
+             * Format: date-time
+             */
+            end: string;
+            /** Groups */
+            groups: components["schemas"]["PairGroup"][];
+            /** Notes */
+            notes: string[];
+            /** Provider Mode */
+            provider_mode: string;
+            /**
+             * Queue
+             * @description All gateways since their counters began: queued, dropped, skipped and why
+             */
+            queue: {
+                [key: string]: number;
+            } | null;
+            settings: components["schemas"]["ShadowView"] | null;
+            /**
+             * Shadow Spend Inr
+             * @description Everything the shadow team was charged
+             */
+            shadow_spend_inr: string;
+            /**
+             * Start
+             * Format: date-time
+             */
+            start: string;
+        };
+        /** ShadowSettings */
+        ShadowSettings: {
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled?: boolean;
+            /**
+             * Model
+             * @description The candidate, from the catalog
+             */
+            model: string;
+            /**
+             * Monthly Budget Inr
+             * @description Shadow spending limit, apart from the team's
+             */
+            monthly_budget_inr: number | string;
+            /**
+             * Sample Rate
+             * @description Share of eligible requests copied
+             */
+            sample_rate: number;
+        };
+        /** ShadowView */
+        ShadowView: {
+            /** Enabled */
+            enabled: boolean;
+            /** Model */
+            model: string;
+            /** Monthly Budget Inr */
+            monthly_budget_inr: string;
+            /** Reserved Now Inr */
+            reserved_now_inr: string;
+            /** Sample Rate */
+            sample_rate: number;
+            /**
+             * Shadow Team Id
+             * Format: uuid
+             * @description Its spending is the shadow spending
+             */
+            shadow_team_id: string;
+            /** Spent This Month Inr */
+            spent_this_month_inr: string;
+            /**
+             * Team Id
+             * Format: uuid
+             */
+            team_id: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Updated By */
+            updated_by: string;
+        };
         /** SignIn */
         SignIn: {
             /**
@@ -2119,6 +2334,15 @@ export interface components {
             teams: components["schemas"]["TeamSpend"][];
             /** Total Inr */
             total_inr: string;
+        };
+        /** Spread */
+        Spread: {
+            /** Count */
+            count: number;
+            /** P50 */
+            p50: number | null;
+            /** P95 */
+            p95: number | null;
         };
         /** SummaryView */
         SummaryView: {
@@ -2348,7 +2572,7 @@ export interface components {
          * TeamKind
          * @enum {string}
          */
-        TeamKind: "standard" | "evaluator" | "eval_run";
+        TeamKind: "standard" | "evaluator" | "eval_run" | "shadow";
         /** TeamSpend */
         TeamSpend: {
             /** Calls */
@@ -4370,6 +4594,139 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Preview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    show_api_admin_teams__team_id__shadow_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShadowView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_shadow_api_admin_teams__team_id__shadow_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShadowSettings"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShadowView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stop_api_admin_teams__team_id__shadow_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShadowView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    report_api_admin_teams__team_id__shadow_report_get: {
+        parameters: {
+            query?: {
+                /** @description Default: 7 days before `to` */
+                from?: string | null;
+                /** @description Not included. Default: now */
+                to?: string | null;
+            };
+            header?: never;
+            path: {
+                team_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShadowReport"];
                 };
             };
             /** @description Validation Error */

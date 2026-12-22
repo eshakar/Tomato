@@ -761,6 +761,55 @@
     "title": "DiffView",
     "type": "object"
    },
+   "Difference": {
+    "description": "Shadow minus production, per pair. An interval that includes 0 shows no clear difference.",
+    "properties": {
+     "high": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "High"
+     },
+     "low": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "95% interval; null with one pair",
+      "title": "Low"
+     },
+     "mean": {
+      "title": "Mean",
+      "type": "number"
+     },
+     "median": {
+      "title": "Median",
+      "type": "number"
+     },
+     "pairs": {
+      "title": "Pairs",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "pairs",
+     "mean",
+     "low",
+     "high",
+     "median"
+    ],
+    "title": "Difference",
+    "type": "object"
+   },
    "DraftPreviewRequest": {
     "additionalProperties": false,
     "properties": {
@@ -1594,6 +1643,77 @@
     "title": "OverallState",
     "type": "string"
    },
+   "PairGroup": {
+    "properties": {
+     "cost_inr": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Difference"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "latency_ms": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Difference"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "production_inr": {
+      "description": "Answered pairs, from the ledger",
+      "title": "Production Inr",
+      "type": "string"
+     },
+     "production_model": {
+      "title": "Production Model",
+      "type": "string"
+     },
+     "production_ms": {
+      "$ref": "#/components/schemas/Spread"
+     },
+     "quality": {
+      "$ref": "#/components/schemas/Quality"
+     },
+     "shadow_inr": {
+      "title": "Shadow Inr",
+      "type": "string"
+     },
+     "shadow_model": {
+      "title": "Shadow Model",
+      "type": "string"
+     },
+     "shadow_ms": {
+      "$ref": "#/components/schemas/Spread"
+     },
+     "statuses": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "title": "Statuses",
+      "type": "object"
+     }
+    },
+    "required": [
+     "production_model",
+     "shadow_model",
+     "statuses",
+     "production_ms",
+     "shadow_ms",
+     "latency_ms",
+     "production_inr",
+     "shadow_inr",
+     "cost_inr",
+     "quality"
+    ],
+    "title": "PairGroup",
+    "type": "object"
+   },
    "Percentiles": {
     "properties": {
      "count": {
@@ -2110,6 +2230,102 @@
      "models"
     ],
     "title": "ProvidersView",
+    "type": "object"
+   },
+   "Quality": {
+    "properties": {
+     "close_share": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Pairs with similarity at least 0.8",
+      "title": "Close Share"
+     },
+     "length_ratio_median": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Shadow characters / production",
+      "title": "Length Ratio Median"
+     },
+     "pairs_scored": {
+      "description": "Pairs where both answers had text to compare",
+      "title": "Pairs Scored",
+      "type": "integer"
+     },
+     "production_refusals": {
+      "title": "Production Refusals",
+      "type": "integer"
+     },
+     "production_valid": {
+      "title": "Production Valid",
+      "type": "integer"
+     },
+     "schema_pairs": {
+      "description": "Pairs where a JSON schema was asked for",
+      "title": "Schema Pairs",
+      "type": "integer"
+     },
+     "shadow_cut_off": {
+      "description": "Shadow answers that stopped at the output limit",
+      "title": "Shadow Cut Off",
+      "type": "integer"
+     },
+     "shadow_refusals": {
+      "title": "Shadow Refusals",
+      "type": "integer"
+     },
+     "shadow_valid": {
+      "title": "Shadow Valid",
+      "type": "integer"
+     },
+     "similarity_mean": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Similarity Mean"
+     },
+     "similarity_p10": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Similarity P10"
+     }
+    },
+    "required": [
+     "pairs_scored",
+     "similarity_mean",
+     "similarity_p10",
+     "close_share",
+     "production_refusals",
+     "shadow_refusals",
+     "shadow_cut_off",
+     "schema_pairs",
+     "production_valid",
+     "shadow_valid",
+     "length_ratio_median"
+    ],
+    "title": "Quality",
     "type": "object"
    },
    "Rate": {
@@ -2964,6 +3180,187 @@
     "title": "SessionView",
     "type": "object"
    },
+   "ShadowReport": {
+    "properties": {
+     "end": {
+      "format": "date-time",
+      "title": "End",
+      "type": "string"
+     },
+     "groups": {
+      "items": {
+       "$ref": "#/components/schemas/PairGroup"
+      },
+      "title": "Groups",
+      "type": "array"
+     },
+     "notes": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Notes",
+      "type": "array"
+     },
+     "provider_mode": {
+      "title": "Provider Mode",
+      "type": "string"
+     },
+     "queue": {
+      "anyOf": [
+       {
+        "additionalProperties": {
+         "type": "integer"
+        },
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "All gateways since their counters began: queued, dropped, skipped and why",
+      "title": "Queue"
+     },
+     "settings": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ShadowView"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "shadow_spend_inr": {
+      "description": "Everything the shadow team was charged",
+      "title": "Shadow Spend Inr",
+      "type": "string"
+     },
+     "start": {
+      "format": "date-time",
+      "title": "Start",
+      "type": "string"
+     }
+    },
+    "required": [
+     "settings",
+     "start",
+     "end",
+     "provider_mode",
+     "groups",
+     "shadow_spend_inr",
+     "queue",
+     "notes"
+    ],
+    "title": "ShadowReport",
+    "type": "object"
+   },
+   "ShadowSettings": {
+    "additionalProperties": false,
+    "properties": {
+     "enabled": {
+      "default": true,
+      "title": "Enabled",
+      "type": "boolean"
+     },
+     "model": {
+      "description": "The candidate, from the catalog",
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Model",
+      "type": "string"
+     },
+     "monthly_budget_inr": {
+      "anyOf": [
+       {
+        "maximum": 1000000000.0,
+        "minimum": 0.0,
+        "type": "number"
+       },
+       {
+        "type": "string"
+       }
+      ],
+      "description": "Shadow spending limit, apart from the team's",
+      "title": "Monthly Budget Inr"
+     },
+     "sample_rate": {
+      "description": "Share of eligible requests copied",
+      "exclusiveMinimum": 0.0,
+      "maximum": 1.0,
+      "title": "Sample Rate",
+      "type": "number"
+     }
+    },
+    "required": [
+     "model",
+     "sample_rate",
+     "monthly_budget_inr"
+    ],
+    "title": "ShadowSettings",
+    "type": "object"
+   },
+   "ShadowView": {
+    "properties": {
+     "enabled": {
+      "title": "Enabled",
+      "type": "boolean"
+     },
+     "model": {
+      "title": "Model",
+      "type": "string"
+     },
+     "monthly_budget_inr": {
+      "title": "Monthly Budget Inr",
+      "type": "string"
+     },
+     "reserved_now_inr": {
+      "title": "Reserved Now Inr",
+      "type": "string"
+     },
+     "sample_rate": {
+      "title": "Sample Rate",
+      "type": "number"
+     },
+     "shadow_team_id": {
+      "description": "Its spending is the shadow spending",
+      "format": "uuid",
+      "title": "Shadow Team Id",
+      "type": "string"
+     },
+     "spent_this_month_inr": {
+      "title": "Spent This Month Inr",
+      "type": "string"
+     },
+     "team_id": {
+      "format": "uuid",
+      "title": "Team Id",
+      "type": "string"
+     },
+     "updated_at": {
+      "format": "date-time",
+      "title": "Updated At",
+      "type": "string"
+     },
+     "updated_by": {
+      "title": "Updated By",
+      "type": "string"
+     }
+    },
+    "required": [
+     "team_id",
+     "shadow_team_id",
+     "model",
+     "sample_rate",
+     "enabled",
+     "monthly_budget_inr",
+     "spent_this_month_inr",
+     "reserved_now_inr",
+     "updated_at",
+     "updated_by"
+    ],
+    "title": "ShadowView",
+    "type": "object"
+   },
    "SignIn": {
     "additionalProperties": false,
     "properties": {
@@ -3028,6 +3425,43 @@
      "teams"
     ],
     "title": "SpendView",
+    "type": "object"
+   },
+   "Spread": {
+    "properties": {
+     "count": {
+      "title": "Count",
+      "type": "integer"
+     },
+     "p50": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "P50"
+     },
+     "p95": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "P95"
+     }
+    },
+    "required": [
+     "count",
+     "p50",
+     "p95"
+    ],
+    "title": "Spread",
     "type": "object"
    },
    "SummaryView": {
@@ -3575,7 +4009,8 @@
     "enum": [
      "standard",
      "evaluator",
-     "eval_run"
+     "eval_run",
+     "shadow"
     ],
     "title": "TeamKind",
     "type": "string"
@@ -7805,6 +8240,233 @@
      }
     ],
     "summary": "Preview"
+   }
+  },
+  "/api/admin/teams/{team_id}/shadow": {
+   "delete": {
+    "description": "Stops copying at once. Results and the shadow team's spending are kept.",
+    "operationId": "stop_api_admin_teams__team_id__shadow_delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "team_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Team Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ShadowView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Stop"
+   },
+   "get": {
+    "operationId": "show_api_admin_teams__team_id__shadow_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "team_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Team Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ShadowView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Show"
+   },
+   "put": {
+    "description": "Copies a sampled share of answered requests to `model` from now, within its budget.",
+    "operationId": "set_shadow_api_admin_teams__team_id__shadow_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "team_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Team Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ShadowSettings"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ShadowView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Set Shadow"
+   }
+  },
+  "/api/admin/teams/{team_id}/shadow/report": {
+   "get": {
+    "description": "Each production model and its shadow: latency, cost and quality, pair by pair.",
+    "operationId": "report_api_admin_teams__team_id__shadow_report_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "team_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Team Id",
+       "type": "string"
+      }
+     },
+     {
+      "description": "Default: 7 days before `to`",
+      "in": "query",
+      "name": "from",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "date-time",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Default: 7 days before `to`",
+       "title": "From"
+      }
+     },
+     {
+      "description": "Not included. Default: now",
+      "in": "query",
+      "name": "to",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "date-time",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Not included. Default: now",
+       "title": "To"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ShadowReport"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Report"
    }
   },
   "/api/admin/teams/{team_id}/usage": {

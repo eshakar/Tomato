@@ -33,6 +33,7 @@ from apps.gateway.providers.types import (
     Usage,
 )
 from apps.gateway.routing import parse_chaos, plan_route
+from apps.gateway.shadow import Production, Shadow
 from apps.gateway.structured import OutputContract, run_structured
 from apps.gateway.traces import CLIENT_CLOSED_REQUEST, Trace
 from shared.catalog import Catalog, ModelSpec
@@ -358,6 +359,7 @@ async def create_chat_completion(
     billing: Billing,
     cache: SemanticCache,
     trace: Trace,
+    shadow: Shadow | None = None,
 ) -> Response:
     deadline = asyncio.get_running_loop().time() + settings.request_deadline_seconds
     chaos = parse_chaos(request.headers.get("x-tomato-chaos"), enabled=settings.eval_enabled)
@@ -408,6 +410,14 @@ async def create_chat_completion(
         prompt=prompt,
     )
     mode["X-Tomato-Cache"] = seen.header()
+
+    def copy(model: ModelSpec, completion: Completion, ms: int, *, cached: bool = False) -> None:
+        """Offers the finished answer's request to shadow traffic. Never waits."""
+        if shadow is None:
+            return
+        production = Production(request.state.request_id, model, completion, ms, chat.stream)
+        shadow.offer(team, chat, production, cached=cached, chaos=chaos is not None)
+
     trace.cache = seen
     # Traces can be lost in an outage, so the decision is in the log as well.
     record = {"request_id": request.state.request_id, "cache": seen.record()}
@@ -415,6 +425,7 @@ async def create_chat_completion(
         log.info("route %s", json.dumps(record | route.record()))
         trace.model = model = route.ranked[0]
         headers = {"X-Tomato-Provider": model.provider.value, **mode, **route.headers()}
+        copy(model, seen.completion, 0, cached=True)
         return await _respond(chat, model, seen.completion, headers, deadline, trace)
     meter = billing.meter(team, request.state.request_id)
     dispatcher = Dispatcher(providers, health, settings, meter)
@@ -441,12 +452,15 @@ async def create_chat_completion(
     finally:
         log.info("route %s", json.dumps(record | route.record()))
 
+    answered_at = time.perf_counter()
+    first_ms = route.attempts[-1].duration_ms or 0 if route.attempts else 0
     trace.model = model = answer.model
     headers = {"X-Tomato-Provider": model.provider.value, **mode, **route.headers()}
     if answer.dropped:
         headers["X-Tomato-Dropped-Params"] = ",".join(answer.dropped)
     if answer.completion:
         cache.keep(seen, model, answer.completion)
+        copy(model, answer.completion, first_ms)
         return await _respond(chat, model, answer.completion, headers, deadline, trace)
     if answer.first is None or answer.rest is None:
         raise RuntimeError("a stream needs its first output")
@@ -461,6 +475,8 @@ async def create_chat_completion(
         trace.completed()
         trace.answered(completion)
         cache.keep(seen, model, completion)
+        # For a stream, the attempt measured its first output; the rest came after that.
+        copy(model, completion, first_ms + round((time.perf_counter() - answered_at) * 1000))
 
     events = _events(
         Reply(model.id),

@@ -170,6 +170,7 @@ class Upstream:
     reply: Callable[[], Response] = lambda: JSONResponse({}, 500)
     disconnected: threading.Event = field(default_factory=threading.Event)
     gate: threading.Event | None = None  # replies wait for this, if set
+    gate_model: str | None = None  # then only replies to this model wait
 
     def stream(self, *events: Any, then_hang: bool = False) -> None:
         async def body() -> AsyncIterator[str]:
@@ -197,7 +198,7 @@ def upstream() -> Iterator[Upstream]:
             while not await request.is_disconnected():  # noqa: ASYNC110
                 await asyncio.sleep(0.02)
             state.disconnected.set()
-        if state.gate:
+        if state.gate and state.gate_model in (None, state.requests[-1].get("model")):
             await asyncio.to_thread(state.gate.wait, 20)
         return state.reply()
 

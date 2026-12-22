@@ -60,6 +60,7 @@ def start(monkeypatch: pytest.MonkeyPatch, redis_url: str) -> Iterator[Start]:
             settings,
         )
         app.state.directory = None  # no test here uses a stored prompt
+        app.state.shadow = None  # no team here has shadow traffic
         app.state.billing = Billing(FreeLedger(), load_catalog(), settings)
         team = TeamContext(
             team_id=uuid.uuid4(),

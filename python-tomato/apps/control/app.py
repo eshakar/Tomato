@@ -14,6 +14,7 @@ from apps.control.prompts import create_prompts_router
 from apps.control.refund_demo import create_refund_demo_router
 from apps.control.reports import create_reports_router
 from apps.control.sessions import create_admin_check, create_session_router
+from apps.control.shadow import create_shadow_router
 from apps.control.teams import ConflictError, NotFoundError
 from shared.billing import Ledger
 from shared.capabilities import NOT_IMPLEMENTED
@@ -56,6 +57,7 @@ def create_app(settings: ControlSettings) -> FastAPI:
             create_reports_router(settings, catalog),
             create_prompts_router(),
             create_experiments_router(settings),
+            create_shadow_router(settings, catalog),
             create_evals_router(settings, catalog),
             create_refund_demo_router(settings),
         )

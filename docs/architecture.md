@@ -74,6 +74,8 @@ All under `/api/admin`, with `Authorization: Bearer <TOMATO_ADMIN_TOKEN>` or a [
 | `POST /teams/{id}/keys/{key_id}/rotate` | Replace a key, with optional `overlap_seconds` |
 | `DELETE /teams/{id}/keys/{key_id}` | Revoke a key |
 | `GET /teams/{id}/usage` | This month's spending, holds and what is left |
+| `GET`, `PUT`, `DELETE /teams/{id}/shadow` | Shadow traffic settings: candidate model, sample rate, separate monthly budget. See [shadow.md](shadow.md) |
+| `GET /teams/{id}/shadow/report?from=&to=` | Paired latency, INR and quality differences, numbers only |
 | `GET /teams/{id}/ledger?before_id=&limit=` | Ledger entries, newest first |
 | `GET /teams/{id}/cache?days=` | Hits, misses, hit rate and bypass reasons |
 | `DELETE /teams/{id}/cache` | Forget every cached answer of a team, for example a wrong one |
@@ -583,6 +585,7 @@ The waits in drills are shortened: idle timeout 1 s, breaker open 3 s, trace tak
 
 | Decision | Reason | Cost |
 |---|---|---|
+| Shadow traffic (Phase 13 D, 22 December 2026) | The copy is offered after the answer, with `put_nowait` on a bounded in-memory queue, so production never waits and no text is written anywhere. The separate limit is a hidden `shadow` team billed through the existing ledger functions, so reservations, settlement and reconciliation need no new code. Quality is the cache encoder's similarity plus automatic checks, so it costs no extra model call. The breaker is read-only for shadow calls | Copies are lost on restart, and each gateway samples on its own. The worker shares the gateway's CPU: about 2 to 4 ms on production p50 in the local demo with every request copied. The previous release cannot open a shadow team by its ID. Requests with tools are never compared |
 | A/B experiments on prompt versions (Phase 13 C, 22 December 2026) | Prompt versions are already immutable and released through the registry, so a variant is a version and a rollback returns to the active one. Assignment is a salted hash, so it needs no lookup table, keeps a unit in one variant and never stores the session. Caller feedback carries only an outcome and a score, and is accepted only for the team's own assigned requests | Exposures depend on traces, which can be lost in an outage. Variants cannot change model or settings. Rollback is manual, and there is no console screen yet |
 | A read-only MCP server for metrics (Phase 13 B, 22 December 2026) | Operators can ask an assistant about spend and latency without being given the admin token. It runs as a stdio process that only calls the control API's metric routes with a separate reader token, so no new database role, SQL path or content path exists | A second token to manage. Day boundaries are decided in `apps/metrics_mcp/periods.py`, so the console and the MCP answers agree only when the console asks for the same instants. The SDK (mcp 2.4.0) is days old |
 | Groq instead of OpenAI as the second provider (22 December 2026) | The user's choice. Groq hosts OpenAI's open-weight gpt-oss models behind an OpenAI-compatible API | `/api/eval/providers` lists `["groq","gemini"]` and chaos takes `fail-provider=groq`. The spec's example lists `openai`, so an evaluator expecting that name will see a difference. Teams limited to the old model names must be given new ones |
