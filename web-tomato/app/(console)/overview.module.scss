@@ -65,6 +65,13 @@
   }
 }
 
+// Team names can be long and unbroken, such as an eval run's ID. Letting them break keeps the
+// table inside its column instead of running into the next one.
+.spenders tbody th {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
 .total {
   margin: 0;
   font-size: 1.0625rem;

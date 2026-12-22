@@ -60,7 +60,9 @@ export function TraceTable({
                     {started}
                   </Button>
                 </td>
-                <td><Outcome trace={trace} /></td>
+                <td className={styles.result}>
+                  <Outcome trace={trace} />
+                </td>
                 {!team && !brief && (
                   <td className={`${styles.wide} ${styles.team}`}>{teamName(trace.team_id)}</td>
                 )}

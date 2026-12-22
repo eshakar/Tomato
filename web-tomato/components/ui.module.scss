@@ -165,9 +165,16 @@ textarea.input {
   }
 }
 
+// A soft shadow shows at whichever edge has more of the table behind it. The canvas-coloured
+// covers scroll with the content, so each hides its shadow once that edge is reached.
 .scroller {
   position: relative;
   overflow-x: auto;
+  background:
+    linear-gradient(to right, var(--canvas) 30%, transparent) left / 40px 100% no-repeat local,
+    linear-gradient(to left, var(--canvas) 30%, transparent) right / 40px 100% no-repeat local,
+    radial-gradient(farthest-side at 0 50%, rgb(0 0 0 / 14%), transparent) left / 12px 100% no-repeat scroll,
+    radial-gradient(farthest-side at 100% 50%, rgb(0 0 0 / 14%), transparent) right / 12px 100% no-repeat scroll;
 }
 
 .table {

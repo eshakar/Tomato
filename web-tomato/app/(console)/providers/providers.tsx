@@ -91,7 +91,7 @@ function Provider({ name, models }: { name: string; models: Schemas["ProviderVie
     <section className={styles.provider}>
       <SectionHead title={PROVIDERS[name] ?? name} />
       <Scroller label={`Models of ${PROVIDERS[name] ?? name}`}>
-        <table className={ui.table}>
+        <table className={`${ui.table} ${styles.models}`}>
           <thead>
             <tr>
               <th scope="col">Model</th>

@@ -49,7 +49,7 @@ export function Refunds() {
       {customer ? (
         <Shop key={customer.customer_id} customer={customer} again={start} />
       ) : (
-        <Empty>
+        <div className={styles.start}>
           <p>
             Try it as a made-up customer with six orders. Each order meets a different rule. No real money
             moves{status?.provider_mode === "real" ? ", but the model calls are real and cost money" : ""}.
@@ -57,7 +57,7 @@ export function Refunds() {
           <ChangeButton tone="primary" disabled={action.busy} onClick={start}>
             Start as a demo customer
           </ChangeButton>
-        </Empty>
+        </div>
       )}
     </>
   );

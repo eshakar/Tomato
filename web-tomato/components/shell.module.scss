@@ -181,8 +181,14 @@ $narrow: 900px;
 
   @media (max-width: 480px) {
     label {
+      display: grid;
       flex: 1 1 100%;
-      justify-content: space-between;
+      grid-template-columns: 3.5rem minmax(0, 1fr);
+    }
+
+    select {
+      width: 100%;
+      max-width: none;
     }
   }
 }

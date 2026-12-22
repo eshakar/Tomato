@@ -8,6 +8,25 @@
   }
 }
 
+// Fixed widths, so every provider's columns line up with the others'.
+.models {
+  min-width: 34rem;
+  table-layout: fixed;
+
+  th:nth-child(1) {
+    width: 34%;
+  }
+
+  th:nth-child(2) {
+    width: 26%;
+  }
+
+  tbody th {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+}
+
 .provider {
   margin-bottom: 32px;
 }

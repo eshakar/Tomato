@@ -15,6 +15,18 @@
     .wide {
       display: none;
     }
+
+    // so that the last column still fits beside it
+    .result,
+    .result > * {
+      white-space: normal;
+    }
+
+    // on the first line when the label wraps
+    .result > *::before {
+      align-self: flex-start;
+      margin-top: 0.3em;
+    }
   }
 }
 

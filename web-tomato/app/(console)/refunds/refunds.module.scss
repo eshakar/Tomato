@@ -130,3 +130,13 @@
     margin: 0;
   }
 }
+
+// Sits right under the page heading, so it takes no extra space above it.
+.start {
+  color: var(--ink-soft);
+
+  p {
+    max-width: 60ch;
+    margin: 0 0 12px;
+  }
+}

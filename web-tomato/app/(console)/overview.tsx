@@ -232,7 +232,7 @@ function Spend({ spend }: { spend: Schemas["SpendView"] }) {
   }
   const most = Math.max(...spend.teams.map((team) => Number(team.spend_inr)), 1e-9);
   return (
-    <table className={ui.table}>
+    <table className={`${ui.table} ${styles.spenders}`}>
       <thead>
         <tr>
           <th scope="col">Team</th>
