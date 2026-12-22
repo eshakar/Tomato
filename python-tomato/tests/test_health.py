@@ -52,15 +52,24 @@ async def beat(redis: Redis, service: ServiceName, ready: bool = True) -> None:
     await redis.set(heartbeat_key(service), value.model_dump_json(), px=30_000)
 
 
+async def wait_until_ready(redis: Redis, service: ServiceName, seconds: float = 15) -> None:
+    """A process's first beat can say "not ready", for example when a database check is slow
+    on a busy machine. Wait for one that says ready."""
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        raw = await redis.get(heartbeat_key(service))
+        if raw and Heartbeat.model_validate_json(raw).ready:
+            return
+        await asyncio.sleep(0.05)
+    pytest.fail(f"{service.value} did not report itself ready within {seconds} s")
+
+
 async def test_status_is_ok_only_when_every_process_reports(
     monkeypatch: pytest.MonkeyPatch, migrated_database: str, redis_url: str, redis: Redis
 ) -> None:
     app = create_app(configure(monkeypatch, migrated_database, redis_url))
     async with running(app) as client:
-        for _ in range(100):  # control publishes its own heartbeat
-            if await redis.exists(heartbeat_key(ServiceName.CONTROL)):
-                break
-            await asyncio.sleep(0.05)
+        await wait_until_ready(redis, ServiceName.CONTROL)  # control publishes its own
         alone = await client.get("/api/health")
         assert alone.status_code == 503
         assert alone.headers["cache-control"] == "no-store"

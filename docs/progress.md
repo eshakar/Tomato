@@ -51,7 +51,7 @@ The demo output in [demo](demo.md) is from this run. The eval comparison now cos
 - Every live check against Groq: `scripts\sdk.ps1 -Live -Provider groq`, the refund agent and the eval matrix. Not confirmed in Groq's documentation: usage at the end of a stream and `max_completion_tokens`. Without usage a call is charged its full hold.
 - Groq's rate limits for the account used. Its pages disagree (1,000 requests a minute on the models page; 10 a minute and 100 a day on the rate-limits page).
 - The load test and hot-path figures were measured before the switch, with a synthetic provider.
-- The health test that failed in CI run 50993264339 (`test_status_is_ok_only_when_every_process_reports`) passed in the next run, so it is intermittent, not fixed. A fix was proposed and deferred.
+- The health test `test_status_is_ok_only_when_every_process_reports` failed in CI runs 50993264339 and 51017075808. The second log showed why: the control API's first database check failed on the busy runner, so its first heartbeat said "not ready", and the test waited only for a heartbeat to exist. It now waits up to 15 s for one that says ready, and fails with a clear message otherwise. Passed five times in a row locally; the next CI run is the real check.
 
 ### CI
 
