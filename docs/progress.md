@@ -52,9 +52,12 @@ Local, Windows, 30 calls of `spend_by_team("yesterday")` over stdio against the 
 | `scripts\api-types.ps1`, web typecheck and lint | Passed; the API description test passed |
 | Lockfile, secret scan | `uv lock --check` passed; 0 findings over 20 commits and the working tree |
 
+### CI
+
+[Run 51040843654](https://github.com/eshakar/Tomato/actions/runs/51040843654) on commit `7bd47f6`: all four jobs passed. On Linux, 874 tests passed (the 873 above plus the secret scan case added afterwards). The evaluator walkthrough passed 6 of 6 with the hooks off and 73 of 73 with them on.
+
 ### Pending
 
-- CI on this change.
 - A desktop MCP client such as Claude Desktop has not been tried; the demo uses the SDK's client.
 - Compose and the deployment set no reader token, so the role is off there.
 
