@@ -13,7 +13,7 @@
 - [x] Phase 10: Next.js operations console (native checks passed; CI web and Compose jobs passed)
 - [x] Phase 11: Contract audit and performance (native checks and CI passed; live checks pending)
 - [x] Phase 12: Deployment and evaluator walkthrough (built and checked locally; deployment, public checks and live checks pending)
-- [ ] Phase 13: Optional extensions (A, Hindi redaction; B, read-only MCP metrics; C, A/B experiments; D, shadow traffic: built and measured. D's CI pending)
+- [ ] Phase 13: Optional extensions (A, Hindi redaction; B, read-only MCP metrics; C, A/B experiments; D, shadow traffic: built and measured; CI passed)
 
 ## Phase 13 evidence: shadow traffic, 22 December 2026
 
@@ -69,9 +69,12 @@ The first run timed the shadow side as the whole dispatch, ledger hold included,
 | On the 8090 stack | `contract.ps1 -Hooks off` 79 of 79, `smoke.ps1` passed, `sdk.ps1` 22 of 22 |
 | Lockfile, secret scan | `uv lock --check` passed. 0 findings over 24 commits and the working tree |
 
+### CI
+
+[Run 51060836613](https://github.com/eshakar/Tomato/actions/runs/51060836613) on commit `fcca11b`: all four jobs passed. On Linux, 914 tests passed, the same count as locally. The evaluator walkthrough passed 6 of 6 with the hooks off and 73 of 73 with them on, and the console's browser tests passed 22 of 22. The log does not name migration 0011, so this does not show on its own that Compose applied it.
+
 ### Pending
 
-- CI on the commit.
 - Not measured with real providers, and not with `scripts\load.ps1`.
 - No console screen for shadow traffic.
 - The queue does not survive a restart, and each gateway samples on its own.
