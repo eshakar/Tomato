@@ -54,9 +54,12 @@ Before the change, held-out by group: mixed digits 13 of 13 already (digits of e
 | `pytest -n 8` | 844 passed, 1 failed: `test_traces.py::test_without_redis_answers_and_billing_go_on`, a timing check (under 3 s while Redis is down), with the local stack on 8090 competing for CPU. It then passed 3 times alone and twice more with the trace and chat tests in parallel (78 passed each time) |
 | `scripts\redaction.ps1` | The figures above |
 
+### CI
+
+[Run 51027969558](https://github.com/eshakar/Tomato/actions/runs/51027969558) on commit `5e6e8ab`: all four jobs passed. On Linux, 845 tests passed (the 838 before plus 7 new), including the trace test that failed once locally. Compose, the load measurement and the outage drills passed.
+
 ### Pending and risks
 
-- CI on this change.
 - Cached answers stored before this change can hold spaced phone numbers the old patterns missed. They match only within the same team, until they expire. The cache's rules version was not raised: it tracks question matching, not redaction.
 - Still not covered: numbers in words (Hindi or English), names, addresses, and the other gaps listed in architecture.
 
