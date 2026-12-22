@@ -1,0 +1,40 @@
+{"group": "mixed", "text": "मेरा फोन ८७६५४ 32109 है", "details": [{"kind": "PHONE", "value": "८७६५४ 32109"}]}
+{"group": "mixed", "text": "reach me at 9९8८7 76655", "details": [{"kind": "PHONE", "value": "9९8८7 76655"}]}
+{"group": "mixed", "text": "मोबाइल: 7 ० 1 २ 3 ४ 5 ६ 7 ८", "details": [{"kind": "PHONE", "value": "7 ० 1 २ 3 ४ 5 ६ 7 ८"}]}
+{"group": "mixed", "text": "+९१-98111 २२३३४", "details": [{"kind": "PHONE", "value": "+९१-98111 २२३३४"}]}
+{"group": "mixed", "text": "आधार ५१४४ 1921 ००८०", "details": [{"kind": "AADHAAR", "value": "५१४४ 1921 ००८०"}]}
+{"group": "mixed", "text": "PAN AFZPK१२३४C", "details": [{"kind": "PAN", "value": "AFZPK१२३४C"}]}
+{"group": "mixed", "text": "संपर्क ०२२-2345 6789", "details": [{"kind": "PHONE", "value": "०२२-2345 6789"}]}
+{"group": "mixed", "text": "५६२१९५065011", "details": [{"kind": "AADHAAR", "value": "५६२१९५065011"}]}
+{"group": "context", "text": "मेरा मोबाइल नंबर 9345678901 है", "details": [{"kind": "PHONE", "value": "9345678901"}]}
+{"group": "context", "text": "माँ का नंबर: 8012345679", "details": [{"kind": "PHONE", "value": "8012345679"}]}
+{"group": "context", "text": "आधार क्रमांक 553678769067", "details": [{"kind": "AADHAAR", "value": "553678769067"}]}
+{"group": "context", "text": "ट्रैकिंग आईडी 9087654321", "details": []}
+{"group": "context", "text": "आर्डर नं. 8765432190", "details": []}
+{"group": "context", "text": "लेनदेन संख्या 7890123456", "details": []}
+{"group": "context", "text": "पीएनआर नंबर 6543217890", "details": []}
+{"group": "context", "text": "ग्राहक संख्या 9012376543", "details": []}
+{"group": "context", "text": "संदर्भ संख्या 9871234560", "details": []}
+{"group": "context", "text": "शिपमेंट आईडी 8899776655", "details": []}
+{"group": "context", "text": "मेरा ऑर्डर 9123456708 है, फ़ोन 8123456709", "details": [{"kind": "PHONE", "value": "8123456709"}]}
+{"group": "context", "text": "बुकिंग आईडी 9988776600", "details": []}
+{"group": "spaced", "text": "फोन 91 23 45 67 80", "details": [{"kind": "PHONE", "value": "91 23 45 67 80"}]}
+{"group": "spaced", "text": "नंबर 8 7 6 5 4 3 2 1 0 9", "details": [{"kind": "PHONE", "value": "8 7 6 5 4 3 2 1 0 9"}]}
+{"group": "spaced", "text": "मोबाइल 9123 45 6789", "details": [{"kind": "PHONE", "value": "9123 45 6789"}]}
+{"group": "spaced", "text": "कॉल करें 98 123 45 678", "details": [{"kind": "PHONE", "value": "98 123 45 678"}]}
+{"group": "spaced", "text": "मेरा नंबर ७ ६ ५ ४ ३ २ १ ० ९ ८ है", "details": [{"kind": "PHONE", "value": "७ ६ ५ ४ ३ २ १ ० ९ ८"}]}
+{"group": "spaced", "text": "phone 98123 - 45678", "details": [{"kind": "PHONE", "value": "98123 - 45678"}]}
+{"group": "spaced", "text": "९१२३ ४५ ६७८९ पर कॉल करें", "details": [{"kind": "PHONE", "value": "९१२३ ४५ ६७८९"}]}
+{"group": "benign", "text": "कीमत ₹ 1,29,999", "details": []}
+{"group": "benign", "text": "समय 09:45", "details": []}
+{"group": "benign", "text": "पिन 110 001", "details": []}
+{"group": "benign", "text": "दिनांक 05/11/2025", "details": []}
+{"group": "benign", "text": "स्कोर 9 8 7 6", "details": []}
+{"group": "benign", "text": "कमरा नंबर 4 5, मंज़िल 2", "details": []}
+{"group": "benign", "text": "OTP 7 3 9 2 1 8", "details": []}
+{"group": "benign", "text": "कुल 8000-12000 रुपये", "details": []}
+{"group": "benign", "text": "मॉडल 8765432109 वाला चार्जर", "details": []}
+{"group": "benign", "text": "साल 2025 में 12 ऑर्डर", "details": []}
+{"group": "benign", "text": "फ़ोन 2 साल पुराना है", "details": []}
+{"group": "benign", "text": "नंबर 1 से 10 तक", "details": []}
+{"group": "benign", "text": "पैकेट 3 x 250 ग्राम", "details": []}

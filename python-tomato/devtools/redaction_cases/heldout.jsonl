@@ -1,0 +1,68 @@
+{"group": "mixed", "text": "मेरा मोबाइल ९८४१2 36057 है", "details": [{"kind": "PHONE", "value": "९८४१2 36057"}]}
+{"group": "mixed", "text": "call me on 7०3९4 18265 after six", "details": [{"kind": "PHONE", "value": "7०3९4 18265"}]}
+{"group": "mixed", "text": "फोन: 8 1 ७ ६ 2 0 ४ 9 3 5", "details": [{"kind": "PHONE", "value": "8 1 ७ ६ 2 0 ४ 9 3 5"}]}
+{"group": "mixed", "text": "+91 ९९०१२-34567 पर संदेश भेजें", "details": [{"kind": "PHONE", "value": "+91 ९९०१२-34567"}]}
+{"group": "mixed", "text": "व्हाट्सएप 9१२३४56780", "details": [{"kind": "PHONE", "value": "9१२३४56780"}]}
+{"group": "mixed", "text": "PAN: BQHPK७८४१L", "details": [{"kind": "PAN", "value": "BQHPK७८४१L"}]}
+{"group": "mixed", "text": "ईमेल asha.v२@example.in पर भेजें", "details": [{"kind": "EMAIL", "value": "asha.v२@example.in"}]}
+{"group": "mixed", "text": "संपर्क 0११-2654 3210", "details": [{"kind": "PHONE", "value": "0११-2654 3210"}]}
+{"group": "mixed", "text": "आधार 8452 ५१८३ 3614", "details": [{"kind": "AADHAAR", "value": "8452 ५१८३ 3614"}]}
+{"group": "mixed", "text": "UID २९७४०८105010 है", "details": [{"kind": "AADHAAR", "value": "२९७४०८105010"}]}
+{"group": "mixed", "text": "मेरी बहन का नंबर 63०7 554 129", "details": [{"kind": "PHONE", "value": "63०7 554 129"}]}
+{"group": "mixed", "text": "8918808452०6 मेरा आधार है", "details": [{"kind": "AADHAAR", "value": "8918808452०6"}]}
+{"group": "mixed", "text": "मोबाइल: ७७८८९ 90011", "details": [{"kind": "PHONE", "value": "७७८८९ 90011"}]}
+{"group": "context", "text": "मेरा नंबर 9012345678 है, शाम को कॉल करें", "details": [{"kind": "PHONE", "value": "9012345678"}]}
+{"group": "context", "text": "मोबाइल नं. 8899001122", "details": [{"kind": "PHONE", "value": "8899001122"}]}
+{"group": "context", "text": "मुझे 7766554433 पर कॉल करें", "details": [{"kind": "PHONE", "value": "7766554433"}]}
+{"group": "context", "text": "पिताजी का फ़ोन नंबर: 9988776655", "details": [{"kind": "PHONE", "value": "9988776655"}]}
+{"group": "context", "text": "आधार कार्ड संख्या 866861701834", "details": [{"kind": "AADHAAR", "value": "866861701834"}]}
+{"group": "context", "text": "आधार नंबर 2764 1083 6681 है", "details": [{"kind": "AADHAAR", "value": "2764 1083 6681"}]}
+{"group": "context", "text": "पैन कार्ड: CKLPM4410Q", "details": [{"kind": "PAN", "value": "CKLPM4410Q"}]}
+{"group": "context", "text": "ऑर्डर संख्या 9876501234 कब आएगा?", "details": []}
+{"group": "context", "text": "बिल नंबर 7012345678 दिखाएँ", "details": []}
+{"group": "context", "text": "टिकट क्रमांक 8123456789 बंद करें", "details": []}
+{"group": "context", "text": "ट्रैकिंग नंबर 6123456789 से पता करें", "details": []}
+{"group": "context", "text": "आर्डर नं 9786543210 वापस करना है", "details": []}
+{"group": "context", "text": "लेनदेन आईडी 9988123456 असफल रहा", "details": []}
+{"group": "context", "text": "पीएनआर 8123456701 की स्थिति", "details": []}
+{"group": "context", "text": "शिपमेंट 7012398765 रास्ते में है", "details": []}
+{"group": "context", "text": "ग्राहक आईडी 9123456780", "details": []}
+{"group": "context", "text": "मेरा ऑर्डर 9876512340 है और मेरा फोन 9123412345", "details": [{"kind": "PHONE", "value": "9123412345"}]}
+{"group": "context", "text": "रिफंड संदर्भ 8765412309", "details": []}
+{"group": "context", "text": "आधार से जुड़ा मोबाइल 9898012345", "details": [{"kind": "PHONE", "value": "9898012345"}]}
+{"group": "context", "text": "इनवॉइस नंबर 379288267757", "details": []}
+{"group": "context", "text": "रसीद क्रमांक 585853067837", "details": []}
+{"group": "spaced", "text": "फोन 98 76 54 32 10", "details": [{"kind": "PHONE", "value": "98 76 54 32 10"}]}
+{"group": "spaced", "text": "मेरा नंबर 9 8 7 6 5 4 3 2 1 0 है", "details": [{"kind": "PHONE", "value": "9 8 7 6 5 4 3 2 1 0"}]}
+{"group": "spaced", "text": "+91 98 76 54 32 10", "details": [{"kind": "PHONE", "value": "+91 98 76 54 32 10"}]}
+{"group": "spaced", "text": "call 9876 54 3210", "details": [{"kind": "PHONE", "value": "9876 54 3210"}]}
+{"group": "spaced", "text": "मोबाइल 98 765 43 210", "details": [{"kind": "PHONE", "value": "98 765 43 210"}]}
+{"group": "spaced", "text": "०९८७६ ५४३ २१०", "details": [{"kind": "PHONE", "value": "०९८७६ ५४३ २१०"}]}
+{"group": "spaced", "text": "संपर्क करें: 9 9 8 8 7 7 6 6 5 5", "details": [{"kind": "PHONE", "value": "9 9 8 8 7 7 6 6 5 5"}]}
+{"group": "spaced", "text": "WhatsApp 8 8 0 0 1 2 3 4 5 6", "details": [{"kind": "PHONE", "value": "8 8 0 0 1 2 3 4 5 6"}]}
+{"group": "spaced", "text": "98765  43210 पर", "details": [{"kind": "PHONE", "value": "98765  43210"}]}
+{"group": "spaced", "text": "मोबाइल 98765 - 43210", "details": [{"kind": "PHONE", "value": "98765 - 43210"}]}
+{"group": "spaced", "text": "फ़ोन ९८ ७६ ५४ ३२ १०", "details": [{"kind": "PHONE", "value": "९८ ७६ ५४ ३२ १०"}]}
+{"group": "spaced", "text": "कॉल 7 0 1 2 3 4 5 6 7 8 पर", "details": [{"kind": "PHONE", "value": "7 0 1 2 3 4 5 6 7 8"}]}
+{"group": "spaced", "text": "मेरा नंबर है 9 1 2 3 4 5 6 7 8 9", "details": [{"kind": "PHONE", "value": "9 1 2 3 4 5 6 7 8 9"}]}
+{"group": "spaced", "text": "नंबर 91 23 45 67 89", "details": [{"kind": "PHONE", "value": "91 23 45 67 89"}]}
+{"group": "benign", "text": "कुल राशि ₹ 98,76,543 है", "details": []}
+{"group": "benign", "text": "मैंने 2024 में 3 बार ऑर्डर किया", "details": []}
+{"group": "benign", "text": "समय 10:30 से 12:45 तक", "details": []}
+{"group": "benign", "text": "दिनांक 12-03-2024 को भेजा", "details": []}
+{"group": "benign", "text": "पिन कोड 560034", "details": []}
+{"group": "benign", "text": "₹ 9,999 से ₹ 12,000 तक के फ़ोन दिखाओ", "details": []}
+{"group": "benign", "text": "1,00,000 रुपये का बीमा", "details": []}
+{"group": "benign", "text": "तापमान 38.5 डिग्री", "details": []}
+{"group": "benign", "text": "OTP 482913 किसी को न बताएं", "details": []}
+{"group": "benign", "text": "ट्रेन 12951 राजधानी एक्सप्रेस", "details": []}
+{"group": "benign", "text": "SKU 8812345670 की मात्रा 2", "details": []}
+{"group": "benign", "text": "फ़ोन की कीमत 79999 रुपये", "details": []}
+{"group": "benign", "text": "मॉडल नंबर 7654321098 वाला फ़ोन", "details": []}
+{"group": "benign", "text": "कुल 9000 - 12000 रुपये", "details": []}
+{"group": "benign", "text": "वज़न 1.5 किलो, आकार 30 x 40 सेमी", "details": []}
+{"group": "benign", "text": "IFSC SBIN0001234 वाली शाखा", "details": []}
+{"group": "benign", "text": "साल 2023-2024 की रिपोर्ट", "details": []}
+{"group": "benign", "text": "मेरे पास 2 फ़ोन हैं, एक 2019 का और एक 2022 का", "details": []}
+{"group": "benign", "text": "स्कोर 98 76 54 था", "details": []}
+{"group": "benign", "text": "कमरा नंबर 9 8 7, मंज़िल 6", "details": []}

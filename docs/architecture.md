@@ -156,7 +156,9 @@ Emails, Indian and international phone numbers, Aadhaar numbers and PANs become 
 - **Where:** all message text, names, tool descriptions and schemas, tool arguments and results, response schemas and stop strings. Devanagari and other digits are recognised.
 - **JSON** inside text stays valid JSON, with its layout unchanged.
 - **Identifiers** such as function and property names are never altered. One that looks like personal data is refused with 400 `sensitive_identifier`. Tool call IDs that do are renamed consistently.
-- **Order numbers:** plain digits labelled as an order, invoice, ticket and so on, in English or Hindi, are left alone. `+91` numbers are always redacted.
+- **Order numbers:** plain digits labelled as an order, invoice, ticket, tracking, transaction, PNR, shipment, customer, reference or model number, in English or Hindi (including the short "नं"), are left alone. `+91` numbers are always redacted.
+- **Spaced phones:** ten digits starting with 6 to 9 count as a phone in common groupings, such as `98765 43210` or `9876 54 3210`. Spaced any other way, as in `98 76 54 32 10`, `98765 - 43210` or one digit at a time, they count only after a word that says so, such as phone, फ़ोन, मोबाइल, कॉल or नंबर.
+- **Measured** on made-up Hindi and mixed-script examples with `scripts\redaction.ps1` (see [progress](progress.md#phase-13-evidence-hindi-redaction-22-december-2026)).
 - **Logs** pass through the same patterns as a last resort. The proxy keeps no access or error log, and HTTP libraries log only warnings and errors.
 
 **What it misses.** This is pattern matching, not understanding.
@@ -167,7 +169,7 @@ Emails, Indian and international phone numbers, Aadhaar numbers and PANs become 
 - An unlabelled 12-digit Aadhaar number with a wrong checksum, as in a typing mistake.
 - Gemini thought signatures and tool call IDs with nothing recognisable in them pass through, because they are opaque.
 
-It can also redact too much: an unlabelled 10-digit number starting with 6 to 9 is treated as a phone number.
+It can also redact too much: an unlabelled 10-digit number starting with 6 to 9 is treated as a phone number. So are ten spaced digits after "नंबर", which also means marks: "मेरे नंबर 65 72 80 91 88 आए" loses its marks. A spaced phone followed by more digits is only partly replaced.
 
 ### Blocked topics
 

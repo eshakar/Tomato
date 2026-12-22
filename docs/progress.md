@@ -13,7 +13,52 @@
 - [x] Phase 10: Next.js operations console (native checks passed; CI web and Compose jobs passed)
 - [x] Phase 11: Contract audit and performance (native checks and CI passed; live checks pending)
 - [x] Phase 12: Deployment and evaluator walkthrough (built and checked locally; deployment, public checks and live checks pending)
-- [ ] Phase 13: Optional extensions
+- [ ] Phase 13: Optional extensions (A, Hindi redaction, built and measured; B, C and D not started)
+
+## Phase 13 evidence: Hindi redaction, 22 December 2026
+
+Extension A, the spec's default. The Phase 12 gaps that remain (deployment, public checks, live provider checks) need the user's credentials and authorization, not code. B, C and D are not started.
+
+### Method
+
+- 108 synthetic cases in two sets, in [devtools/redaction_cases](../python-tomato/devtools/redaction_cases): mixed Devanagari and Latin digits, Hindi words that say what a number is, spaced phones, and benign numbers (prices, dates, times, PIN codes, OTPs, train and model numbers, score lists) that must stay. Every number is made up; the Aadhaar numbers have valid checksums unless a case tests a labelled wrong one.
+- The **held-out set** (68 cases, 36 details, 32 benign) was written before any pattern changed, and was measured twice: before the change, and once after it. The **development set** (40 cases, 19 details, 21 benign) drove the changes.
+- Scoring is strict: a replacement is correct only if it covers exactly the labelled characters with the right kind. A partial one still leaks digits, so it counts as a miss and a false alarm.
+- `scripts\redaction.ps1` (`python -m devtools.redaction_eval`, `-Show` lists wrong cases) prints the figures. It runs offline.
+
+### Results
+
+| Set | Precision | Recall | Benign cases changed |
+|---|---|---|---|
+| Held-out, before | 77.8% (28 of 36) | 77.8% (28 of 36) | 8 of 32 |
+| Held-out, after | **100% (36 of 36)** | **100% (36 of 36)** | 0 of 32 |
+| Development, before | 60.0% (12 of 20) | 63.2% (12 of 19) | 8 of 21 |
+| Development, after | 100% | 100% | 0 of 21 |
+
+Before the change, held-out by group: mixed digits 13 of 13 already (digits of every script were already folded to one form). Hindi context words: recall 100% but precision 56.2%, because tracking, transaction, PNR, shipment, customer, reference and model numbers in Hindi, and "नं", were taken for phones. Spaced phones: recall 42.9% (6 of 14).
+
+**What 100% means.** The same author wrote both sets, with the same kinds of text in mind, and 68 cases is small. It shows these patterns handle these phrasings, not that real messages will score this. Probing afterwards found one new false alarm and one partial match, both now listed in [architecture](architecture.md#personal-details): ten spaced digits after "नंबर" are taken for a phone even when "नंबर" means marks, and a spaced phone followed by more digits is only partly replaced.
+
+### What changed
+
+- `shared/redaction.py`: Hindi identifier words ट्रैकिंग, शिपमेंट, लेनदेन, पीएनआर, ग्राहक, संदर्भ, मॉडल and English "model"; the short "नं"; the `9876 54 3210` grouping; ten digits spaced any way (up to three separator characters) after a phone word, now including नंबर. A new `details()` gives the spans, and `Redactor.plain` uses it, so the measurement scores exactly what the gateway replaces.
+- `devtools/redaction_eval.py`, `devtools/redaction_cases/`, `scripts\redaction.ps1`, `tests/test_redaction_cases.py`.
+- Docs: architecture (what is redacted, and what it gets wrong), README, CLAUDE.md.
+
+### Checks
+
+| Check | Result |
+|---|---|
+| Format, lint, strict types | Clean, 148 files |
+| Existing guardrail and log tests | 139 passed |
+| `pytest -n 8` | 844 passed, 1 failed: `test_traces.py::test_without_redis_answers_and_billing_go_on`, a timing check (under 3 s while Redis is down), with the local stack on 8090 competing for CPU. It then passed 3 times alone and twice more with the trace and chat tests in parallel (78 passed each time) |
+| `scripts\redaction.ps1` | The figures above |
+
+### Pending and risks
+
+- CI on this change.
+- Cached answers stored before this change can hold spaced phone numbers the old patterns missed. They match only within the same team, until they expire. The cache's rules version was not raised: it tracks question matching, not redaction.
+- Still not covered: numbers in words (Hindi or English), names, addresses, and the other gaps listed in architecture.
 
 ## Provider change: Groq replaces OpenAI, 22 December 2026
 

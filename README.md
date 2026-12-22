@@ -158,6 +158,8 @@ Lockfile, format, lint, strict types and tests for Python; lint, types and build
 | `scripts\public-smoke.ps1 -BaseUrl … -Hooks on` | A deployment: TLS, certificate, HSTS, redirect, routes, hooks, one stream |
 | `scripts\drills.ps1` | A slow provider, a 429 provider, no trace worker, a locked budget row |
 
+`scripts\redaction.ps1` measures personal-detail redaction on made-up Hindi and mixed-script examples, offline; CI runs its tests.
+
 Use `-Hooks off` when the hooks are off. CI runs all of these on every push, plus a scan of the whole history for credentials (`python -m devtools.secret_scan`).
 
 ## Models and prices

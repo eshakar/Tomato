@@ -54,27 +54,31 @@ _PHONE_PLAIN = re.compile(rf"{_ALONE}(?:0?[6-9]\d{{9}}|0[1-9]\d{{8,9}}){_END}")
 _PHONE_GROUPED = re.compile(
     rf"{_GROUPED_START}(?:"
     rf"(?:(?:91|0){_PREFIX_GAP})?(?:[6-9]\d{{9}}|[6-9]\d{{4}}{_S}\d{{5}}|[6-9]\d{{2}}{_S}\d{{3}}{_S}\d{{4}}"
-    rf"|[6-9]\d{{3}}{_S}\d{{3}}{_S}\d{{3}}|[6-9]\d{{3}}{_S}\d{{6}}|[6-9]\d{{2}}{_S}\d{{4}}{_S}\d{{3}}"
+    rf"|[6-9]\d{{3}}{_S}\d{{3}}{_S}\d{{3}}|[6-9]\d{{3}}{_S}\d{{6}}|[6-9]\d{{3}}{_S}\d{{2}}{_S}\d{{4}}|[6-9]\d{{2}}{_S}\d{{4}}{_S}\d{{3}}"
     rf"|[6-9]\d{_S}\d{{4}}{_S}\d{{4}}|[6-9]\d{{2}}{_S}\d{{7}}|[6-9]\d{{5}}{_S}\d{{4}})"
     rf"|\(?0[1-9]\d{{1,3}}\)?{_S}\d{{3,8}}(?:{_S}\d{{3,4}})?"
     rf"|(?:\([2-9]\d{{2}}\){_S0}|[2-9]\d{{2}}{_S})\d{{3}}{_S}\d{{4}}"
     rf"){_GROUPED_END}"
 )
-_PHONE_SPACED = re.compile(rf"{_GROUPED_START}[6-9](?:{_S}\d){{9}}{_GROUPED_END}")
+# Ten digits spaced any way, as in "98 76 54 32 10" or "98765 - 43210". Only after a word that says
+# it is a phone, because lists of scores or amounts can look the same.
+_PHONE_SPACED = re.compile(rf"{_GROUPED_START}[6-9](?:[ .\-{_ZW}]{{0,3}}\d){{9}}{_GROUPED_END}")
 
 _ID_WORDS = (
     r"orders?|ord|invoices?|inv|tickets?|tracking|awb|shipments?|consignments?|transactions?|txns?"
     r"|utr|references?|ref|receipts?|sku|items?|products?|bookings?|pnr|cases?|serial"
-    r"|ऑर्डर|आर्डर|ऑडर|इनवॉइस|बिल|टिकट|बुकिंग|रसीद"
+    r"|models?|ऑर्डर|आर्डर|ऑडर|इनवॉइस|बिल|टिकट|बुकिंग|रसीद|ट्रैकिंग|शिपमेंट|लेनदेन|पीएनआर"
+    r"|ग्राहक|संदर्भ|मॉडल"
 )
 _ID_CONTEXT = re.compile(
     rf"(?<![^\W_])(?:{_ID_WORDS})"
-    r"(?:[\s_\-#:/.\"'=\\(]|ids?|no|nos|num|numbers?|codes?|is|was|आईडी|नंबर|नम्बर|संख्या|क्रमांक|है)*$",
+    r"(?:[\s_\-#:/.\"'=\\(]|ids?|no|nos|num|numbers?|codes?|is|was|आईडी|नंबर|नम्बर|नं|संख्या|क्रमांक|है)*$",
     re.IGNORECASE,
 )
 _ID_PREFIX = re.compile(r"(?<![^\W_])(?!(?:PH|TEL|MOB|CALL|CELL|FAX|WA|NO)[-_/#])[A-Z]{2,5}[-_/#]$")
 _PHONE_CONTEXT = re.compile(
-    r"phone|mobile|mob\b|call|whatsapp|contact|\btel|cell|फोन|फ़ोन|मोबाइल|कॉल|संपर्क|व्हाट्सएप",
+    r"phone|mobile|mob\b|call|whatsapp|contact|\btel|cell|फोन|फ़ोन|मोबाइल|कॉल|संपर्क|व्हाट्सएप"
+    r"|नंबर|नम्बर|नं(?![\u0900-\u097f])",
     re.IGNORECASE,
 )
 _AADHAAR_CONTEXT = re.compile(r"aa?dh?aa?r|uidai|\buid\b|आधार", re.IGNORECASE)
@@ -211,6 +215,12 @@ def _find(text: str, before: str) -> list[tuple[int, int, str]]:
     return [span for span in spans if span[2]]
 
 
+def details(text: str, before: str = "") -> list[tuple[int, int, str]]:
+    """Where text's personal details are, as (start, end, kind) in order. `before` is what came
+    just ahead of it, such as its JSON key."""
+    return sorted(_find(_fold(text), _fold(before[-CONTEXT:])))
+
+
 class Redactor:
     """One per request. The same value always gets the same placeholder, such as [PHONE_1], so a
     model can still tell two people apart."""
@@ -233,12 +243,12 @@ class Redactor:
 
     def plain(self, text: str, before: str = "") -> str:
         """Text only. `before` is what came just ahead of it, such as its JSON key."""
-        folded = _fold(text)
-        spans = _find(folded, _fold(before[-CONTEXT:]))
+        spans = details(text, before)
         if not spans:
             return text
+        folded = _fold(text)
         pieces, position = [], 0
-        for start, end, kind in sorted(spans):
+        for start, end, kind in spans:
             pieces += [text[position:start], self._placeholder(kind, folded[start:end])]
             position = end
         return "".join([*pieces, text[position:]])
