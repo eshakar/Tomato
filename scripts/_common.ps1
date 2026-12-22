@@ -85,6 +85,8 @@ function Get-SecretFiles([hashtable]$Values) {
 
 function Write-SecretFile([string]$Directory, [string]$Name, [string]$Value) {
     $path = Join-Path $Directory $Name
+    # A previous run left it read-only, so replace it rather than write over it.
+    if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force }
     [System.IO.File]::WriteAllText($path, "$Value", (New-Object System.Text.UTF8Encoding $false))
     # Readable inside the containers, which run as other users. The folder itself is private.
     if ($IsLinux -or $IsMacOS) { chmod 444 $path }
