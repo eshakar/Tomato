@@ -113,6 +113,14 @@ class TraceEvent(Recorded):
     agent_run_id: uuid.UUID | None = None
     agent_step: Annotated[int, Field(ge=0, le=999)] | None = None
 
+    # A/B experiments. The unit is a salted pseudonym of the team or session, never the session.
+    experiment_id: uuid.UUID | None = None
+    variant: Annotated[str, Field(max_length=32)] | None = None
+    experiment_unit: Annotated[str, Field(pattern=r"^[0-9a-f]{16}$")] | None = None
+    # How the answer ended, as the provider said: stop, length, tool_calls, content_filter.
+    finish_reason: Label | None = None
+    model_refusal: bool = False  # the model answered with a refusal instead of content
+
     # Which models were looked at, and why each was ranked or skipped.
     decision: dict[str, Any] = Field(default_factory=dict)
     attempts: list[AttemptTrace] = Field(default_factory=list, max_length=100)

@@ -20,6 +20,8 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from apps.gateway.cache import Lookup
 from apps.gateway.directory import TeamContext
+from apps.gateway.prompts import Exposure
+from apps.gateway.providers.types import Completion
 from apps.gateway.ratelimit import RateLimiter
 from apps.gateway.routing import Attempt, Route
 from shared.catalog import ModelSpec
@@ -64,7 +66,10 @@ class Trace:
         self.cache: Lookup | None = None
         self.model: ModelSpec | None = None
         self.prompt_version: str | None = None
+        self.exposure: Exposure | None = None
         self.error_code: str | None = None
+        self._finish_reason: str | None = None
+        self._model_refusal = False
         self._agent = _agent(headers)
         self._started_at = datetime.now(UTC)
         self._started = time.perf_counter()
@@ -89,6 +94,12 @@ class Trace:
     def completed(self) -> None:
         """The whole answer exists. A client that leaves now has missed nothing."""
         self._complete = True
+
+    def answered(self, completion: Completion) -> None:
+        """How the answer ended. Only its finish reason and whether it refused are kept."""
+        reason = completion.finish_reason
+        self._finish_reason = reason[:32] if reason and reason.isascii() else None
+        self._model_refusal = completion.refusal is not None
 
     def client_left(self) -> None:
         if self._complete:
@@ -155,6 +166,11 @@ class Trace:
             agent_step=step,
             decision=route.decision() if route else {},
             attempts=attempts,
+            experiment_id=self.exposure and self.exposure.experiment_id,
+            variant=self.exposure and self.exposure.variant,
+            experiment_unit=self.exposure and self.exposure.unit,
+            finish_reason=self._finish_reason,
+            model_refusal=self._model_refusal,
         )
 
 

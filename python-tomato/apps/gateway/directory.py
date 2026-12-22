@@ -20,8 +20,9 @@ import asyncpg
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from shared.experiments import Split
 from shared.keys import hash_key, looks_like_key
-from shared.models import ApiKey, Prompt, PromptVersion, Team
+from shared.models import ApiKey, Experiment, Prompt, PromptVersion, Team
 from shared.prompts import PromptContent
 from shared.teams import CONFIG_CHANNEL, TeamConfig, TeamKind
 
@@ -58,7 +59,16 @@ class FoundPrompt:
     content: PromptContent
 
 
+@dataclass(frozen=True)
+class RunningExperiment:
+    id: uuid.UUID
+    name: str
+    salt: bytes
+    split: Split
+
+
 PromptKey = tuple[uuid.UUID, str, int | None]
+ExperimentKey = tuple[uuid.UUID, str]
 
 
 class TeamDirectory:
@@ -71,6 +81,10 @@ class TeamDirectory:
         self._timeout = timeout_seconds
         self._cache: OrderedDict[bytes, tuple[float, TeamContext]] = OrderedDict()
         self._prompts: OrderedDict[PromptKey, tuple[float, FoundPrompt]] = OrderedDict()
+        # None is kept too: most prompts have no experiment, and a start is announced like a change.
+        self._experiments: OrderedDict[ExperimentKey, tuple[float, RunningExperiment | None]] = (
+            OrderedDict()
+        )
         self._generation = 0
         self.listening = False
 
@@ -155,12 +169,45 @@ class TeamDirectory:
                 self._prompts.popitem(last=False)
         return found
 
+    async def experiment(self, team_id: uuid.UUID, name: str) -> RunningExperiment | None:
+        """The experiment running on this team's prompt, if any."""
+        key = (team_id, name)
+        entry = self._experiments.get(key)
+        if entry and entry[0] > time.monotonic():
+            self._experiments.move_to_end(key)
+            return entry[1]
+        self._experiments.pop(key, None)
+        generation = self._generation
+        query = (
+            select(Experiment.id, Experiment.name, Experiment.salt, Experiment.variants)
+            .join(Prompt, Prompt.id == Experiment.prompt_id)
+            .where(Prompt.team_id == team_id, Prompt.name == name)
+            .where(Experiment.status == "running")
+        )
+        async with asyncio.timeout(self._timeout), self._engine.connect() as connection:
+            row = (await connection.execute(query)).one_or_none()
+        found = (
+            RunningExperiment(
+                row.id, row.name, bytes(row.salt), Split.model_validate({"variants": row.variants})
+            )
+            if row
+            else None
+        )
+        if self.listening and generation == self._generation:
+            self._experiments[key] = (time.monotonic() + self._ttl, found)
+            if len(self._experiments) > self._max_entries:
+                self._experiments.popitem(last=False)
+        return found
+
     def _forget(self, team_id: str | None = None) -> None:
         self._generation += 1
         if team_id is None:
             self._cache.clear()
             self._prompts.clear()
+            self._experiments.clear()
             return
+        for named in [k for k in self._experiments if str(k[0]) == team_id]:
+            del self._experiments[named]
         for digest in [d for d, (_, c) in self._cache.items() if str(c.team_id) == team_id]:
             del self._cache[digest]
         for key in [k for k in self._prompts if str(k[0]) == team_id]:

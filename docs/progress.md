@@ -13,7 +13,64 @@
 - [x] Phase 10: Next.js operations console (native checks passed; CI web and Compose jobs passed)
 - [x] Phase 11: Contract audit and performance (native checks and CI passed; live checks pending)
 - [x] Phase 12: Deployment and evaluator walkthrough (built and checked locally; deployment, public checks and live checks pending)
-- [ ] Phase 13: Optional extensions (A, Hindi redaction, and B, read-only MCP metrics, built and measured; C and D not started)
+- [ ] Phase 13: Optional extensions (A, Hindi redaction; B, read-only MCP metrics; C, A/B experiments: built and measured. D not started)
+
+## Phase 13 evidence: A/B experiments, 22 December 2026
+
+Extension C. A prompt's requests can be split between its versions, stably by team or by pseudonymous session. The report gives exposures, error rate, latency, cost and outcome metrics for each variant, a rollback ends the experiment at once, and the cache is split by variant. The user chose prompt versions as the variants, and caller feedback plus automatic signals as the outcomes. Details are in [experiments.md](experiments.md).
+
+### What changed
+
+- `shared/experiments.py`: splits, salted HMAC assignment, Wilson and Newcombe intervals.
+- Migration `0010` and `shared/models.py`: `experiments` (one running per prompt, enforced by a unique index; a trigger notifies `tomato_config` on start and rollback), `request_feedback`, and five new trace columns (`experiment_id`, `variant`, `experiment_unit`, `finish_reason`, `model_refusal`). All are nullable or defaulted, so the previous release keeps working on this schema. `shared/traces.py` has the same fields.
+- Gateway:
+  - `prompts.py` assigns a variant when no version is asked for. An eval run's own team never takes part.
+  - `directory.py` caches the running experiment, and is cleared by the notification.
+  - `cache.py` adds the variant to the scope, only when there is one.
+  - `completions.py` sends `X-Tomato-Experiment`, and `traces.py` records the exposure and how each answer ended.
+  - `feedback.py` adds `POST /v1/tomato/feedback`.
+  - `errors.py` now answers an invalid body on `/v1` with an OpenAI-shaped 400 instead of FastAPI's 422.
+- `shared/prompts.py`: an optional `tomato.session`, and `use_prompt(..., session=...)`.
+- Control: `apps/control/experiments.py` (start, list, show, report, rollback, all audited). The web types are regenerated.
+- `devtools/ab_demo.py`, `scripts\ab-demo.ps1`, `tests/test_experiments.py` (21 tests), and docs: experiments.md, README, architecture, CLAUDE.md.
+
+### Demonstration
+
+`scripts\ab-demo.ps1 -BaseUrl http://127.0.0.1:8090` on the local stack, fixture providers, second run:
+
+- Version 1's answers to three questions were cached outside any experiment before it started.
+- 120 requests from 40 made-up sessions split 22 to 18 sessions. No session changed variant between its three requests.
+- The first control answer to each question inside the experiment was a cache miss, although version 1's answer was cached outside it. Afterwards, control had 63 hits in 66 requests and the candidate 51 in 55: one miss per question in each variant, plus the candidate's probe question.
+- All 120 made-up outcomes were accepted by `/v1/tomato/feedback`.
+- The report: control 66 requests from 22 units and the candidate 55 from 19 (each count includes the probe request that waited for the start to arrive). No errors. Gateway p50 10 ms in both, p95 14 and 15 ms, nearly all cache hits. Fixture spend INR 0.003607 and 0.005453. Reported success 65% (95% interval 53% to 76%) against 94% (85% to 98%), a difference of +29.3% (+15.2% to +41.9%). **These outcomes come from a fixed seed set to 70% and 85%, so they show the report working, not a real result.**
+- After the rollback, all 40 sessions got `support-reply@1` with no experiment header. The demo team was then deactivated.
+
+The first run used account questions such as "How do I reset my password?". The cache's rules refuse those, so the cache columns showed nothing (0 hits, every request bypassed with reason `transaction`). The demo now uses general questions. Checking this needed three short-lived local teams (`cache-check`), now deactivated.
+
+### Measured
+
+- Assignment: 3.1 to 3.5 µs per call over 5 runs of 200,000 calls on this machine, one HMAC-SHA256. The running experiment is read from PostgreSQL once per prompt per settings-cache lifetime, then from memory.
+- The split: within 1.5 points of 50% over 20,000 sessions, within 1 point of 10% for a 90/10 split, and 48% to 52% agreement between two experiments' assignments of the same sessions, as independence predicts (tests).
+- The statistics reproduce Newcombe's 1998 worked example: 56/70 against 48/80 gives 0.2000 (0.0524 to 0.3339).
+
+### Checks
+
+| Check | Result |
+|---|---|
+| Format, lint, strict types | Clean, 159 files |
+| `pytest -n 8` | 898 passed, 0 failed. Afterwards, only type annotations in the new test file changed, and that file passed again (21 tests) |
+| `tests/test_experiments.py` | 21 passed. Covers: stability; weights; independence; refused splits and sessions; the intervals. Through the platform: variants and versions, the team-wide unit, explicit versions and plain requests untouched, trace fields, no session in a trace, rollback reaching a running gateway, refused starts including 4 simultaneous ones (1 wins), the cache split, feedback rules and the report on a known dataset (ledger holds and another team's charge left out) |
+| Migration tests | Passed, including models against migrations |
+| `scripts\api-types.ps1`, web typecheck and lint | Passed |
+| On the 8090 stack | `contract.ps1 -Hooks off` 79 of 79, `smoke.ps1` passed, `sdk.ps1` 22 of 22 |
+| Lockfile, secret scan | `uv lock --check` passed; 0 findings over 22 commits and the working tree |
+
+### Pending
+
+- CI on this change.
+- No console screen for experiments; the admin API and the CLI demo are the interface.
+- No automatic rollback on a rising error rate.
+- Not measured with real providers.
 
 ## Phase 13 evidence: MCP metrics, 22 December 2026
 

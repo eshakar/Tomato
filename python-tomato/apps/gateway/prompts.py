@@ -4,6 +4,7 @@ This happens before guardrails.py, so a filled-in prompt is redacted and checked
 text. Nothing here logs or stores anything.
 """
 
+import uuid
 from dataclasses import dataclass
 
 from sqlalchemy.exc import SQLAlchemyError
@@ -11,13 +12,29 @@ from sqlalchemy.exc import SQLAlchemyError
 from apps.gateway.chat_request import ChatRequest, parse_messages
 from apps.gateway.directory import TeamContext, TeamDirectory
 from apps.gateway.errors import GatewayError
+from shared.experiments import assign
 from shared.prompts import PromptError
+from shared.teams import TeamKind
+
+
+@dataclass(frozen=True)
+class Exposure:
+    """This request is in an experiment, and got this variant."""
+
+    experiment_id: uuid.UUID
+    experiment: str
+    variant: str
+    unit: str  # a pseudonym of the team or session
+
+    def header(self) -> str:
+        return f"{self.experiment}={self.variant}"
 
 
 @dataclass(frozen=True)
 class PromptUsed:
     label: str  # name@version, fixed for the whole request
     fills_in_questions: bool
+    exposure: Exposure | None = None
 
 
 async def apply_prompt(
@@ -28,8 +45,16 @@ async def apply_prompt(
     plain = chat.changed(tomato=None)
     if options is None or options.prompt is None:
         return plain, None
+    version, exposure = options.version, None
     try:
-        found = await directory.prompt(team.prompt_team_id, options.prompt, options.version)
+        # An explicit version is never overridden, and an eval run measures exactly what it asks.
+        if version is None and team.team_kind is not TeamKind.EVAL_RUN:
+            running = await directory.experiment(team.prompt_team_id, options.prompt)
+            if running:
+                chosen = assign(running.split, running.salt, team.team_id, options.session)
+                version = chosen.variant.version
+                exposure = Exposure(running.id, running.name, chosen.variant.name, chosen.unit)
+        found = await directory.prompt(team.prompt_team_id, options.prompt, version)
     except (SQLAlchemyError, OSError):  # TimeoutError is an OSError
         raise GatewayError(
             503,
@@ -55,5 +80,5 @@ async def apply_prompt(
         ) from None
     label = f"{options.prompt}@{found.number}"
     messages_before = parse_messages(messages)
-    used = PromptUsed(label, found.content.fills_in_questions)
+    used = PromptUsed(label, found.content.fills_in_questions, exposure)
     return plain.changed(messages=[*messages_before, *chat.messages]), used

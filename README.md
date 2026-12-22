@@ -121,7 +121,7 @@ for chunk in stream:
         print(chunk.choices[0].delta.content or "", end="")
 ```
 
-Response headers say what happened: `X-Tomato-Provider`, `X-Tomato-Cache`, `X-Tomato-Attempts`, `X-Tomato-Redactions`, `X-Tomato-Prompt` and `X-Request-Id`. The [admin API](docs/architecture.md#admin-api) lists every route.
+Response headers say what happened: `X-Tomato-Provider`, `X-Tomato-Cache`, `X-Tomato-Attempts`, `X-Tomato-Redactions`, `X-Tomato-Prompt`, `X-Tomato-Experiment` and `X-Request-Id`. A prompt can be [A/B tested](docs/experiments.md) between its versions, with outcomes reported through `POST /v1/tomato/feedback`. The [admin API](docs/architecture.md#admin-api) lists every route.
 
 ## Test hooks
 
@@ -158,6 +158,8 @@ Lockfile, format, lint, strict types and tests for Python; lint, types and build
 | `scripts\e2e.ps1` | The console in a browser |
 | `scripts\public-smoke.ps1 -BaseUrl … -Hooks on` | A deployment: TLS, certificate, HSTS, redirect, routes, hooks, one stream |
 | `scripts\drills.ps1` | A slow provider, a 429 provider, no trace worker, a locked budget row |
+
+`scripts\ab-demo.ps1` runs an [A/B experiment](docs/experiments.md) end to end against a running platform: assignment, the cache split, feedback, the report and a rollback.
 
 `scripts\mcp-demo.ps1` asks the read-only [MCP server](docs/mcp.md) "Which team spent the most yesterday?" against a running platform.
 
@@ -255,6 +257,7 @@ More in [architecture](docs/architecture.md#limitations-today).
 
 - [Architecture and decisions](docs/architecture.md)
 - [Metrics over MCP](docs/mcp.md)
+- [A/B experiments](docs/experiments.md)
 - [Deployment](docs/deployment.md)
 - [Five-minute demo](docs/demo.md)
 - [Walkthrough answers](docs/walkthrough.md)

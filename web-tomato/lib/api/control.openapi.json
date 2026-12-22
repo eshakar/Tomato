@@ -440,6 +440,37 @@
     "title": "CheckState",
     "type": "string"
    },
+   "Compared": {
+    "description": "This variant minus the control. An interval that includes 0 shows no clear difference.",
+    "properties": {
+     "error_rate": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Rate"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "success_rate": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Rate"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "success_rate",
+     "error_rate"
+    ],
+    "title": "Compared",
+    "type": "object"
+   },
    "DatasetCreate": {
     "additionalProperties": false,
     "description": "Saving under a name that exists adds its next version. Older versions never change.",
@@ -883,6 +914,248 @@
      "cases"
     ],
     "title": "ExamplesView",
+    "type": "object"
+   },
+   "ExperimentCreate": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "pattern": "^[a-z][a-z0-9-]{0,62}$",
+      "title": "Name",
+      "type": "string"
+     },
+     "note": {
+      "default": "",
+      "description": "What is being tried, and why",
+      "maxLength": 1000,
+      "title": "Note",
+      "type": "string"
+     },
+     "variants": {
+      "items": {
+       "$ref": "#/components/schemas/Variant"
+      },
+      "maxItems": 4,
+      "minItems": 2,
+      "title": "Variants",
+      "type": "array"
+     }
+    },
+    "required": [
+     "variants",
+     "name"
+    ],
+    "title": "ExperimentCreate",
+    "type": "object"
+   },
+   "ExperimentReport": {
+    "properties": {
+     "end": {
+      "format": "date-time",
+      "title": "End",
+      "type": "string"
+     },
+     "experiment": {
+      "$ref": "#/components/schemas/ExperimentView"
+     },
+     "notes": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Notes",
+      "type": "array"
+     },
+     "provider_mode": {
+      "title": "Provider Mode",
+      "type": "string"
+     },
+     "start": {
+      "format": "date-time",
+      "title": "Start",
+      "type": "string"
+     },
+     "variants": {
+      "items": {
+       "$ref": "#/components/schemas/VariantReport"
+      },
+      "title": "Variants",
+      "type": "array"
+     }
+    },
+    "required": [
+     "experiment",
+     "start",
+     "end",
+     "provider_mode",
+     "variants",
+     "notes"
+    ],
+    "title": "ExperimentReport",
+    "type": "object"
+   },
+   "ExperimentView": {
+    "properties": {
+     "active_version": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The prompt's active version now: what every request gets after a rollback",
+      "title": "Active Version"
+     },
+     "end_note": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "End Note"
+     },
+     "ended_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ended At"
+     },
+     "ended_by": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ended By"
+     },
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "note": {
+      "title": "Note",
+      "type": "string"
+     },
+     "prompt": {
+      "title": "Prompt",
+      "type": "string"
+     },
+     "started_at": {
+      "format": "date-time",
+      "title": "Started At",
+      "type": "string"
+     },
+     "started_by": {
+      "title": "Started By",
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "running",
+       "rolled_back"
+      ],
+      "title": "Status",
+      "type": "string"
+     },
+     "team_id": {
+      "format": "uuid",
+      "title": "Team Id",
+      "type": "string"
+     },
+     "variants": {
+      "description": "The first is the control",
+      "items": {
+       "$ref": "#/components/schemas/Variant"
+      },
+      "title": "Variants",
+      "type": "array"
+     }
+    },
+    "required": [
+     "id",
+     "team_id",
+     "prompt",
+     "name",
+     "note",
+     "variants",
+     "status",
+     "started_at",
+     "started_by",
+     "ended_at",
+     "ended_by",
+     "end_note",
+     "active_version"
+    ],
+    "title": "ExperimentView",
+    "type": "object"
+   },
+   "Feedback": {
+    "properties": {
+     "failures": {
+      "title": "Failures",
+      "type": "integer"
+     },
+     "mean_score": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Mean Score"
+     },
+     "reports": {
+      "title": "Reports",
+      "type": "integer"
+     },
+     "scores": {
+      "title": "Scores",
+      "type": "integer"
+     },
+     "success_rate": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Rate"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "successes": {
+      "title": "Successes",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "reports",
+     "successes",
+     "failures",
+     "success_rate",
+     "scores",
+     "mean_score"
+    ],
+    "title": "Feedback",
     "type": "object"
    },
    "HTTPValidationError": {
@@ -1839,6 +2112,30 @@
     "title": "ProvidersView",
     "type": "object"
    },
+   "Rate": {
+    "properties": {
+     "high": {
+      "title": "High",
+      "type": "number"
+     },
+     "low": {
+      "description": "95% interval",
+      "title": "Low",
+      "type": "number"
+     },
+     "rate": {
+      "title": "Rate",
+      "type": "number"
+     }
+    },
+    "required": [
+     "rate",
+     "low",
+     "high"
+    ],
+    "title": "Rate",
+    "type": "object"
+   },
    "Readiness": {
     "properties": {
      "checks": {
@@ -2072,21 +2369,6 @@
      "can_change"
     ],
     "title": "RoleView",
-    "type": "object"
-   },
-   "RollbackRequest": {
-    "additionalProperties": false,
-    "properties": {
-     "expected_active": {
-      "description": "The active version you want to leave",
-      "title": "Expected Active",
-      "type": "integer"
-     }
-    },
-    "required": [
-     "expected_active"
-    ],
-    "title": "RollbackRequest",
     "type": "object"
    },
    "RotateRequest": {
@@ -4266,6 +4548,201 @@
     "title": "VariableType",
     "type": "string"
    },
+   "Variant": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "pattern": "^[a-z][a-z0-9-]{0,31}$",
+      "title": "Name",
+      "type": "string"
+     },
+     "version": {
+      "description": "A version of the experiment's prompt",
+      "maximum": 2147483647.0,
+      "minimum": 1.0,
+      "title": "Version",
+      "type": "integer"
+     },
+     "weight": {
+      "description": "Percent of units",
+      "maximum": 99.0,
+      "minimum": 1.0,
+      "title": "Weight",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "name",
+     "version",
+     "weight"
+    ],
+    "title": "Variant",
+    "type": "object"
+   },
+   "VariantReport": {
+    "properties": {
+     "cache_hits": {
+      "title": "Cache Hits",
+      "type": "integer"
+     },
+     "cancelled": {
+      "title": "Cancelled",
+      "type": "integer"
+     },
+     "compared_with_control": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Compared"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "cost_per_request_inr": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cost Per Request Inr"
+     },
+     "cost_per_success_inr": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Spend / successes reported",
+      "title": "Cost Per Success Inr"
+     },
+     "cut_off": {
+      "description": "Answers that stopped at the output limit",
+      "title": "Cut Off",
+      "type": "integer"
+     },
+     "error_rate": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Rate"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "failed / (ok + failed)"
+     },
+     "estimated_inr": {
+      "description": "Part of spend_inr no provider confirmed",
+      "title": "Estimated Inr",
+      "type": "string"
+     },
+     "failed": {
+      "title": "Failed",
+      "type": "integer"
+     },
+     "feedback": {
+      "$ref": "#/components/schemas/Feedback"
+     },
+     "finish_reasons": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "title": "Finish Reasons",
+      "type": "object"
+     },
+     "first_token_ms": {
+      "$ref": "#/components/schemas/Percentiles",
+      "description": "Streams that ended ok"
+     },
+     "model_refusals": {
+      "title": "Model Refusals",
+      "type": "integer"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "ok": {
+      "title": "Ok",
+      "type": "integer"
+     },
+     "refused": {
+      "title": "Refused",
+      "type": "integer"
+     },
+     "repairs_failed": {
+      "description": "Structured answers that stayed invalid",
+      "title": "Repairs Failed",
+      "type": "integer"
+     },
+     "requests": {
+      "description": "Exposures: requests this variant answered or refused",
+      "title": "Requests",
+      "type": "integer"
+     },
+     "spend_inr": {
+      "description": "From the ledger",
+      "title": "Spend Inr",
+      "type": "string"
+     },
+     "spend_tokens": {
+      "title": "Spend Tokens",
+      "type": "integer"
+     },
+     "total_ms": {
+      "$ref": "#/components/schemas/Percentiles",
+      "description": "Requests that ended ok"
+     },
+     "units": {
+      "description": "Distinct teams or sessions among them",
+      "title": "Units",
+      "type": "integer"
+     },
+     "version": {
+      "title": "Version",
+      "type": "integer"
+     },
+     "weight": {
+      "title": "Weight",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "name",
+     "version",
+     "weight",
+     "requests",
+     "units",
+     "ok",
+     "failed",
+     "refused",
+     "cancelled",
+     "error_rate",
+     "total_ms",
+     "first_token_ms",
+     "cache_hits",
+     "finish_reasons",
+     "cut_off",
+     "model_refusals",
+     "repairs_failed",
+     "spend_inr",
+     "estimated_inr",
+     "spend_tokens",
+     "cost_per_request_inr",
+     "cost_per_success_inr",
+     "feedback",
+     "compared_with_control"
+    ],
+    "title": "VariantReport",
+    "type": "object"
+   },
    "VersionCreate": {
     "additionalProperties": false,
     "properties": {
@@ -4344,6 +4821,35 @@
      "created_at"
     ],
     "title": "VersionView",
+    "type": "object"
+   },
+   "apps__control__experiments__RollbackRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "note": {
+      "default": "",
+      "description": "Why, for other people",
+      "maxLength": 1000,
+      "title": "Note",
+      "type": "string"
+     }
+    },
+    "title": "RollbackRequest",
+    "type": "object"
+   },
+   "apps__control__prompts__RollbackRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "expected_active": {
+      "description": "The active version you want to leave",
+      "title": "Expected Active",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "expected_active"
+    ],
+    "title": "RollbackRequest",
     "type": "object"
    }
   },
@@ -6611,6 +7117,337 @@
     "summary": "Diff"
    }
   },
+  "/api/admin/teams/{team_id}/prompts/{name}/experiments": {
+   "get": {
+    "description": "Newest first, at most 100.",
+    "operationId": "list_experiments_api_admin_teams__team_id__prompts__name__experiments_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "team_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Team Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "pattern": "^[a-z][a-z0-9-]{0,62}$",
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/ExperimentView"
+         },
+         "title": "Response List Experiments Api Admin Teams  Team Id  Prompts  Name  Experiments Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "List Experiments"
+   },
+   "post": {
+    "description": "Starts at once. Requests that name this prompt without a version are split from now.",
+    "operationId": "start_experiment_api_admin_teams__team_id__prompts__name__experiments_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "team_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Team Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "pattern": "^[a-z][a-z0-9-]{0,62}$",
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ExperimentCreate"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ExperimentView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Start Experiment"
+   }
+  },
+  "/api/admin/teams/{team_id}/prompts/{name}/experiments/{experiment_id}": {
+   "get": {
+    "operationId": "show_experiment_api_admin_teams__team_id__prompts__name__experiments__experiment_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "team_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Team Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "pattern": "^[a-z][a-z0-9-]{0,62}$",
+       "title": "Name",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "experiment_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Experiment Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ExperimentView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Show Experiment"
+   }
+  },
+  "/api/admin/teams/{team_id}/prompts/{name}/experiments/{experiment_id}/report": {
+   "get": {
+    "description": "Each variant's exposures, errors, latency, cost and reported outcomes.",
+    "operationId": "experiment_report_api_admin_teams__team_id__prompts__name__experiments__experiment_id__report_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "team_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Team Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "pattern": "^[a-z][a-z0-9-]{0,62}$",
+       "title": "Name",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "experiment_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Experiment Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ExperimentReport"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Experiment Report"
+   }
+  },
+  "/api/admin/teams/{team_id}/prompts/{name}/experiments/{experiment_id}/rollback": {
+   "post": {
+    "description": "Ends the experiment now. Every request goes back to the prompt's active version.",
+    "operationId": "roll_back_experiment_api_admin_teams__team_id__prompts__name__experiments__experiment_id__rollback_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "team_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Team Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "pattern": "^[a-z][a-z0-9-]{0,62}$",
+       "title": "Name",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "experiment_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Experiment Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/apps__control__experiments__RollbackRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ExperimentView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Roll Back Experiment"
+   }
+  },
   "/api/admin/teams/{team_id}/prompts/{name}/promote": {
    "post": {
     "operationId": "promote_version_api_admin_teams__team_id__prompts__name__promote_post",
@@ -6792,7 +7629,7 @@
      "content": {
       "application/json": {
        "schema": {
-        "$ref": "#/components/schemas/RollbackRequest"
+        "$ref": "#/components/schemas/apps__control__prompts__RollbackRequest"
        }
       }
      },

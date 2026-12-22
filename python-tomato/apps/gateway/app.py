@@ -22,6 +22,7 @@ from apps.gateway.errors import (
     invalid_api_key,
     temporarily_unavailable,
 )
+from apps.gateway.feedback import FeedbackRecorded, FeedbackRequest, FeedbackStore
 from apps.gateway.health import ProviderHealth
 from apps.gateway.metering import Billing
 from apps.gateway.providers.registry import build_providers
@@ -82,6 +83,7 @@ def create_app(settings: GatewaySettings) -> FastAPI:
         )
         app.state.health = ProviderHealth(deps.redis, settings)
         app.state.limiter = RateLimiter(deps.redis, settings)
+        app.state.feedback = FeedbackStore(deps.engine, settings.dependency_timeout_seconds)
         ledger = Ledger(
             deps.engine,
             mode=settings.provider_mode,
@@ -144,6 +146,23 @@ def create_app(settings: GatewaySettings) -> FastAPI:
             raise
         response.headers.update(turn.headers())
         return response
+
+    @app.post("/v1/tomato/feedback")
+    async def feedback(
+        body: FeedbackRequest, request: Request, response: Response, team: AuthenticatedTeam
+    ) -> FeedbackRecorded:
+        """Success or failure, and an optional score, for one request an experiment assigned."""
+        # Its own allowance at the key's rate, so reporting never uses up chat requests.
+        turn = await request.app.state.limiter.take(
+            uuid.uuid5(team.key_id, "feedback"), team.config.rpm
+        )
+        if not turn.allowed:
+            raise turn.refusal()
+        store: FeedbackStore = request.app.state.feedback
+        recorded = await store.record(team.team_id, body)
+        response.headers.update(turn.headers())
+        response.headers["Cache-Control"] = "no-store"
+        return recorded
 
     @app.get("/v1/tomato/probe")
     async def probe(team: AuthenticatedTeam, response: Response) -> ProbeResponse:

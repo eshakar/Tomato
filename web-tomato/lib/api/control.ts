@@ -560,6 +560,87 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/teams/{team_id}/prompts/{name}/experiments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Experiments
+         * @description Newest first, at most 100.
+         */
+        get: operations["list_experiments_api_admin_teams__team_id__prompts__name__experiments_get"];
+        put?: never;
+        /**
+         * Start Experiment
+         * @description Starts at once. Requests that name this prompt without a version are split from now.
+         */
+        post: operations["start_experiment_api_admin_teams__team_id__prompts__name__experiments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/teams/{team_id}/prompts/{name}/experiments/{experiment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Show Experiment */
+        get: operations["show_experiment_api_admin_teams__team_id__prompts__name__experiments__experiment_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/teams/{team_id}/prompts/{name}/experiments/{experiment_id}/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Experiment Report
+         * @description Each variant's exposures, errors, latency, cost and reported outcomes.
+         */
+        get: operations["experiment_report_api_admin_teams__team_id__prompts__name__experiments__experiment_id__report_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/teams/{team_id}/prompts/{name}/experiments/{experiment_id}/rollback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Roll Back Experiment
+         * @description Ends the experiment now. Every request goes back to the prompt's active version.
+         */
+        post: operations["roll_back_experiment_api_admin_teams__team_id__prompts__name__experiments__experiment_id__rollback_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/teams/{team_id}/prompts/{name}/promote": {
         parameters: {
             query?: never;
@@ -978,6 +1059,14 @@ export interface components {
          */
         CheckState: "ok" | "failed" | "unknown";
         /**
+         * Compared
+         * @description This variant minus the control. An interval that includes 0 shows no clear difference.
+         */
+        Compared: {
+            error_rate: components["schemas"]["Rate"] | null;
+            success_rate: components["schemas"]["Rate"] | null;
+        };
+        /**
          * DatasetCreate
          * @description Saving under a name that exists adds its next version. Older versions never change.
          */
@@ -1179,6 +1268,100 @@ export interface components {
             prompt: string;
             /** Versions */
             versions: number[];
+        };
+        /** ExperimentCreate */
+        ExperimentCreate: {
+            /** Name */
+            name: string;
+            /**
+             * Note
+             * @description What is being tried, and why
+             * @default
+             */
+            note?: string;
+            /** Variants */
+            variants: components["schemas"]["Variant"][];
+        };
+        /** ExperimentReport */
+        ExperimentReport: {
+            /**
+             * End
+             * Format: date-time
+             */
+            end: string;
+            experiment: components["schemas"]["ExperimentView"];
+            /** Notes */
+            notes: string[];
+            /** Provider Mode */
+            provider_mode: string;
+            /**
+             * Start
+             * Format: date-time
+             */
+            start: string;
+            /** Variants */
+            variants: components["schemas"]["VariantReport"][];
+        };
+        /** ExperimentView */
+        ExperimentView: {
+            /**
+             * Active Version
+             * @description The prompt's active version now: what every request gets after a rollback
+             */
+            active_version: number | null;
+            /** End Note */
+            end_note: string | null;
+            /** Ended At */
+            ended_at: string | null;
+            /** Ended By */
+            ended_by: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Note */
+            note: string;
+            /** Prompt */
+            prompt: string;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Started By */
+            started_by: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "running" | "rolled_back";
+            /**
+             * Team Id
+             * Format: uuid
+             */
+            team_id: string;
+            /**
+             * Variants
+             * @description The first is the control
+             */
+            variants: components["schemas"]["Variant"][];
+        };
+        /** Feedback */
+        Feedback: {
+            /** Failures */
+            failures: number;
+            /** Mean Score */
+            mean_score: number | null;
+            /** Reports */
+            reports: number;
+            /** Scores */
+            scores: number;
+            success_rate: components["schemas"]["Rate"] | null;
+            /** Successes */
+            successes: number;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -1588,6 +1771,18 @@ export interface components {
             /** Models */
             models: components["schemas"]["ProviderView"][];
         };
+        /** Rate */
+        Rate: {
+            /** High */
+            high: number;
+            /**
+             * Low
+             * @description 95% interval
+             */
+            low: number;
+            /** Rate */
+            rate: number;
+        };
         /** Readiness */
         Readiness: {
             /** Checks */
@@ -1661,14 +1856,6 @@ export interface components {
              * @enum {string}
              */
             role: "admin" | "console" | "read-only console" | "metrics reader";
-        };
-        /** RollbackRequest */
-        RollbackRequest: {
-            /**
-             * Expected Active
-             * @description The active version you want to leave
-             */
-            expected_active: number;
         };
         /** RotateRequest */
         RotateRequest: {
@@ -2458,6 +2645,93 @@ export interface components {
          * @enum {string}
          */
         VariableType: "string" | "integer" | "number" | "boolean";
+        /** Variant */
+        Variant: {
+            /** Name */
+            name: string;
+            /**
+             * Version
+             * @description A version of the experiment's prompt
+             */
+            version: number;
+            /**
+             * Weight
+             * @description Percent of units
+             */
+            weight: number;
+        };
+        /** VariantReport */
+        VariantReport: {
+            /** Cache Hits */
+            cache_hits: number;
+            /** Cancelled */
+            cancelled: number;
+            compared_with_control: components["schemas"]["Compared"] | null;
+            /** Cost Per Request Inr */
+            cost_per_request_inr: string | null;
+            /**
+             * Cost Per Success Inr
+             * @description Spend / successes reported
+             */
+            cost_per_success_inr: string | null;
+            /**
+             * Cut Off
+             * @description Answers that stopped at the output limit
+             */
+            cut_off: number;
+            /** @description failed / (ok + failed) */
+            error_rate: components["schemas"]["Rate"] | null;
+            /**
+             * Estimated Inr
+             * @description Part of spend_inr no provider confirmed
+             */
+            estimated_inr: string;
+            /** Failed */
+            failed: number;
+            feedback: components["schemas"]["Feedback"];
+            /** Finish Reasons */
+            finish_reasons: {
+                [key: string]: number;
+            };
+            /** @description Streams that ended ok */
+            first_token_ms: components["schemas"]["Percentiles"];
+            /** Model Refusals */
+            model_refusals: number;
+            /** Name */
+            name: string;
+            /** Ok */
+            ok: number;
+            /** Refused */
+            refused: number;
+            /**
+             * Repairs Failed
+             * @description Structured answers that stayed invalid
+             */
+            repairs_failed: number;
+            /**
+             * Requests
+             * @description Exposures: requests this variant answered or refused
+             */
+            requests: number;
+            /**
+             * Spend Inr
+             * @description From the ledger
+             */
+            spend_inr: string;
+            /** Spend Tokens */
+            spend_tokens: number;
+            /** @description Requests that ended ok */
+            total_ms: components["schemas"]["Percentiles"];
+            /**
+             * Units
+             * @description Distinct teams or sessions among them
+             */
+            units: number;
+            /** Version */
+            version: number;
+            /** Weight */
+            weight: number;
+        };
         /** VersionCreate */
         VersionCreate: {
             /** Messages */
@@ -2495,6 +2769,23 @@ export interface components {
             variables: {
                 [key: string]: components["schemas"]["Variable"];
             };
+        };
+        /** RollbackRequest */
+        apps__control__experiments__RollbackRequest: {
+            /**
+             * Note
+             * @description Why, for other people
+             * @default
+             */
+            note?: string;
+        };
+        /** RollbackRequest */
+        apps__control__prompts__RollbackRequest: {
+            /**
+             * Expected Active
+             * @description The active version you want to leave
+             */
+            expected_active: number;
         };
     };
     responses: never;
@@ -3741,6 +4032,177 @@ export interface operations {
             };
         };
     };
+    list_experiments_api_admin_teams__team_id__prompts__name__experiments_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team_id: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExperimentView"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_experiment_api_admin_teams__team_id__prompts__name__experiments_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team_id: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExperimentCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExperimentView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    show_experiment_api_admin_teams__team_id__prompts__name__experiments__experiment_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team_id: string;
+                name: string;
+                experiment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExperimentView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    experiment_report_api_admin_teams__team_id__prompts__name__experiments__experiment_id__report_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team_id: string;
+                name: string;
+                experiment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExperimentReport"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    roll_back_experiment_api_admin_teams__team_id__prompts__name__experiments__experiment_id__rollback_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team_id: string;
+                name: string;
+                experiment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["apps__control__experiments__RollbackRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExperimentView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     promote_version_api_admin_teams__team_id__prompts__name__promote_post: {
         parameters: {
             query?: never;
@@ -3824,7 +4286,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["RollbackRequest"];
+                "application/json": components["schemas"]["apps__control__prompts__RollbackRequest"];
             };
         };
         responses: {

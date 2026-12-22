@@ -325,6 +325,7 @@ async def _respond(
 ) -> Response:
     """Sends a reply that is already complete, as a stream if the client asked for one."""
     reply = Reply(model.id)
+    trace.answered(completion)
     if not chat.stream:
         return CompletionResponse(_completion_body(reply, completion), headers=headers)
 
@@ -369,6 +370,7 @@ async def create_chat_completion(
     strict = received.tomato is not None and received.tomato.strict_model
     complete, prompt = await apply_prompt(received, team, directory)
     trace.prompt_version = prompt.label if prompt else None
+    trace.exposure = prompt.exposure if prompt else None
     chat, redactor = await guard(complete, team.config.blocked_topics)
     trace.redactions = dict(redactor.counts)
     if chat.output_limit is None:
@@ -391,6 +393,8 @@ async def create_chat_completion(
     mode = {"X-Tomato-Provider-Mode": settings.provider_mode.value}
     if prompt:
         mode["X-Tomato-Prompt"] = prompt.label
+        if prompt.exposure:
+            mode["X-Tomato-Experiment"] = prompt.exposure.header()
     if redactor.counts:
         found = sorted(redactor.counts.items())
         mode["X-Tomato-Redactions"] = ", ".join(f"{kind}={count}" for kind, count in found)
@@ -455,6 +459,7 @@ async def create_chat_completion(
 
     def finished(completion: Completion) -> None:
         trace.completed()
+        trace.answered(completion)
         cache.keep(seen, model, completion)
 
     events = _events(

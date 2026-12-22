@@ -135,6 +135,7 @@ def scope_of(
     mode: str,
     locale: str,
     prompt_version: str | None = None,
+    variant: str | None = None,
 ) -> bytes:
     """Everything besides the question that can change an answer. Only equal scopes ever meet."""
     settings, _ = chat.payload_for(model)
@@ -154,6 +155,9 @@ def scope_of(
         "encoder": ENCODER_VERSION,
         "rules": RULES_VERSION,
     }
+    if variant is not None:
+        # Added only when there is one, so entries made outside experiments keep their scope.
+        parts["variant"] = variant
     return hashlib.sha256(json.dumps(parts, sort_keys=True).encode()).digest()
 
 
@@ -225,7 +229,17 @@ class SemanticCache:
             return Lookup("bypass", "cache_unavailable")
         model = route.ranked[0]
         version = prompt.label if prompt else None
-        scope = scope_of(chat, team, model, mode=self._mode, locale=locale, prompt_version=version)
+        exposure = prompt.exposure if prompt else None
+        variant = f"{exposure.experiment_id}:{exposure.variant}" if exposure else None
+        scope = scope_of(
+            chat,
+            team,
+            model,
+            mode=self._mode,
+            locale=locale,
+            prompt_version=version,
+            variant=variant,
+        )
         try:
             async with asyncio.timeout(self._timeout):
                 embedding = await self._encoder.encode(question.text)

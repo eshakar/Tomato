@@ -3,6 +3,7 @@
 import logging
 
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException
 from starlette.responses import JSONResponse
 
@@ -65,6 +66,14 @@ def install_error_handlers(app: FastAPI) -> None:
     async def on_gateway_error(request: Request, error: GatewayError) -> JSONResponse:
         request.state.error_code = error.code  # for the trace
         return error.response()
+
+    @app.exception_handler(RequestValidationError)
+    async def on_invalid_body(_: Request, error: RequestValidationError) -> JSONResponse:
+        """In OpenAI's shape, like every other refusal on /v1. Names the field, never its value."""
+        first = error.errors()[0] if error.errors() else {}
+        where = ".".join(str(part) for part in first.get("loc", ())[1:]) or None
+        message = f"{where}: {first.get('msg', 'invalid')}" if where else "The body is not valid."
+        return GatewayError(400, "invalid_value", message, param=where).response()
 
     @app.exception_handler(HTTPException)
     async def on_http_error(_: Request, error: HTTPException) -> JSONResponse:

@@ -13,6 +13,8 @@ from typing import Annotated, Any, Literal, Self, TypedDict
 
 from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, model_validator
 
+from shared.experiments import Session
+
 MAX_TEXT = 50_000
 MAX_VALUE = 20_000
 MAX_FILLED = 1_000_000  # one long value can appear in many places
@@ -149,11 +151,16 @@ class TomatoOptions(BaseModel):
     variables: dict[str, Any] = {}
     # Only the requested model may answer. Without this, another may step in.
     strict_model: bool = False
+    # An opaque ID of the end user's session, for experiments: the same session always gets the
+    # same variant. Not stored. Without it, the whole team is one unit.
+    session: Session | None = None
 
     @model_validator(mode="after")
     def _belongs_to_a_prompt(self) -> Self:
-        if self.prompt is None and (self.version is not None or self.variables):
-            raise ValueError("version and variables need a prompt")
+        if self.prompt is None and (
+            self.version is not None or self.variables or self.session is not None
+        ):
+            raise ValueError("version, variables and session need a prompt")
         return self
 
 
@@ -167,6 +174,7 @@ def use_prompt(
     *,
     version: int | None = None,
     strict_model: bool = False,
+    session: str | None = None,
 ) -> ExtraBody:
     """Arguments that make an ordinary OpenAI SDK call use a prompt from the registry:
 
@@ -175,9 +183,13 @@ def use_prompt(
         )
 
     `messages` are added after the prompt's own. The response header X-Tomato-Prompt says which
-    version was used.
+    version was used, and X-Tomato-Experiment which variant, if an experiment chose it.
     """
     options = TomatoOptions(
-        prompt=name, version=version, variables=dict(variables or {}), strict_model=strict_model
+        prompt=name,
+        version=version,
+        variables=dict(variables or {}),
+        strict_model=strict_model,
+        session=session,
     )
     return {"extra_body": {"tomato": options.model_dump(exclude_defaults=True)}}

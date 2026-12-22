@@ -20,6 +20,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    false,
     func,
     text,
 )
@@ -205,6 +206,12 @@ class RequestTrace(Base):
             "agent_run_id",
             postgresql_where=text("agent_run_id IS NOT NULL"),
         ),
+        Index(
+            "ix_request_traces_experiment_id",
+            "experiment_id",
+            "variant",
+            postgresql_where=text("experiment_id IS NOT NULL"),
+        ),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
@@ -242,6 +249,11 @@ class RequestTrace(Base):
     agent_step: Mapped[int | None]
     decision: Mapped[dict[str, Any]] = mapped_column(JSONB)
     attempts: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
+    experiment_id: Mapped[uuid.UUID | None]
+    variant: Mapped[str | None] = mapped_column(String(32))
+    experiment_unit: Mapped[str | None] = mapped_column(String(16))  # a pseudonym, never a session
+    finish_reason: Mapped[str | None] = mapped_column(String(32))
+    model_refusal: Mapped[bool] = mapped_column(server_default=false())
 
 
 class Prompt(Base):
@@ -277,6 +289,58 @@ class PromptVersion(Base):
     variables: Mapped[dict[str, Any]] = mapped_column(JSONB)
     note: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Experiment(Base):
+    """A split of one prompt's requests between fixed versions. shared/experiments.py assigns."""
+
+    __tablename__ = "experiments"
+    __table_args__ = (
+        CheckConstraint("status IN ('running', 'rolled_back')", name="ck_experiments_status"),
+        UniqueConstraint("prompt_id", "name", name="uq_experiments_prompt_id_name"),
+        Index(
+            "uq_experiments_running",
+            "prompt_id",
+            unique=True,
+            postgresql_where=text("status = 'running'"),
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    team_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("teams.id"))
+    prompt_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("prompts.id"))
+    name: Mapped[str] = mapped_column(String(63))
+    note: Mapped[str] = mapped_column(Text)
+    salt: Mapped[bytes] = mapped_column(LargeBinary(16))
+    variants: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
+    status: Mapped[str] = mapped_column(String(16))
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    started_by: Mapped[str] = mapped_column(String(64))
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ended_by: Mapped[str | None] = mapped_column(String(64))
+    end_note: Mapped[str | None] = mapped_column(Text)
+
+
+class RequestFeedback(Base):
+    """What the caller said about one request in an experiment. No text, only an outcome."""
+
+    __tablename__ = "request_feedback"
+    __table_args__ = (
+        CheckConstraint("outcome IN ('success', 'failure')", name="ck_request_feedback_outcome"),
+        CheckConstraint(
+            "score IS NULL OR (score >= 0 AND score <= 1)", name="ck_request_feedback_score"
+        ),
+        Index("ix_request_feedback_experiment_id", "experiment_id", "variant"),
+    )
+
+    request_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    team_id: Mapped[uuid.UUID]
+    experiment_id: Mapped[uuid.UUID]
+    variant: Mapped[str] = mapped_column(String(32))
+    outcome: Mapped[str] = mapped_column(String(16))
+    score: Mapped[float | None]
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class PromptRelease(Base):
