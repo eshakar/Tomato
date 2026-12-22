@@ -24,6 +24,8 @@ Work on one phase at a time. Read those three files and `git status` first, run 
 
 - Nothing may read chat text before `apps/gateway/guardrails.py` has redacted it. New stores, logs and calls take a `SafeChatRequest`.
 - Every provider call goes through `apps/gateway/metering.py`: hold first, then settle exactly once. `usage_ledger` is append-only.
+- Ledger steps are the PostgreSQL functions `tomato_reserve` and `tomato_move`: change them only in a new migration. Each call waits for its team's share of connections (a lane), so one locked row cannot stop other teams.
+- Speed claims come from `scripts\load.ps1` runs, labelled synthetic, with the CPU check. Never compare runs whose CPU checks differ widely.
 - After changing `apps/gateway/questions.py`, raise `RULES_VERSION` in `cache.py` and repeat the measurements in docs/architecture.md.
 - `apps/gateway/prompts.py` is the one step before redaction. It only joins text, and must not log or store any.
 - Eval cases go through the gateway with `strict_model`, on the run's own temporary team. Never count a fallback or cached answer, and keep fixture and real results labelled.
@@ -49,6 +51,9 @@ powershell -ExecutionPolicy Bypass -File scripts\evals.ps1
 powershell -ExecutionPolicy Bypass -File scripts\refunds.ps1
 powershell -ExecutionPolicy Bypass -File scripts\api-types.ps1
 powershell -ExecutionPolicy Bypass -File scripts\e2e.ps1
+powershell -ExecutionPolicy Bypass -File scripts\evaluate.ps1 -Hooks on
+powershell -ExecutionPolicy Bypass -File scripts\load.ps1
+powershell -ExecutionPolicy Bypass -File scripts\drills.ps1
 ```
 
 ## Version constraints

@@ -67,6 +67,8 @@ class ServiceSettings(DatabaseSettings):
     shutdown_grace_seconds: int = Field(default=20, ge=1, le=300)
     heartbeat_interval_seconds: float = Field(default=5, gt=0, le=60)
     dependency_timeout_seconds: float = Field(default=2, gt=0, le=10)
+    # Opened when first needed, then kept. Others wait for one to come free.
+    database_connections: int = Field(default=15, ge=1, le=200)
     # The Redis Stream that carries traces. Also the prefix of the keys used to monitor it.
     trace_stream: str = Field(default="tomato:traces", min_length=1, max_length=100)
     catalog_path: Path | None = None

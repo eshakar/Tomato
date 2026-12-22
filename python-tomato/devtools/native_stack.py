@@ -12,6 +12,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from typing import IO
 
 import httpx
 
@@ -59,11 +60,15 @@ else:
     NEW_GROUP, STOP_SIGNAL = 0, signal.SIGTERM
 
 
-def start(command: list[str], env: dict[str, str], cwd: Path = BACKEND) -> Process:
-    return subprocess.Popen(command, env=env, cwd=cwd, creationflags=NEW_GROUP)
+def start(
+    command: list[str], env: dict[str, str], cwd: Path = BACKEND, output: IO[bytes] | None = None
+) -> Process:
+    return subprocess.Popen(
+        command, env=env, cwd=cwd, creationflags=NEW_GROUP, stdout=output, stderr=output
+    )
 
 
-def stop(name: str, process: Process) -> None:
+def stop(name: str, process: Process, *, quiet: bool = False) -> None:
     if process.poll() is None:
         process.send_signal(STOP_SIGNAL)
         try:
@@ -72,7 +77,8 @@ def stop(name: str, process: Process) -> None:
             say(f"{name} ignored shutdown, killing it")
             process.kill()
             process.wait()
-    say(f"{name} stopped")
+    if not quiet:
+        say(f"{name} stopped")
 
 
 def wait_for(url: str, process: Process, timeout: float = 60) -> None:

@@ -191,7 +191,7 @@ async def test_worked_example(books: Books) -> None:
         input_tokens=1_200, output_tokens=300, cached_input_tokens=1_000, reasoning_tokens=120
     )
     # 200 x 1 + 1,000 x 0.1 + 300 x 4 = USD 0.0015. Reasoning is already in the 300.
-    assert await ledger.settle(answered.id, usage) == Decimal("0.15")
+    assert await ledger.settle(answered.id, answered.rates, usage) == Decimal("0.15")
     await ledger.reserve(lost)
     await ledger.mark_pending(lost.id, "stream_closed")
     assert await ledger.totals(team) == Totals(Decimal("0.65"), 3_000, Decimal("0.15"), 1_500)
@@ -238,7 +238,7 @@ async def test_settling_gives_back_what_was_not_used(books: Books) -> None:
     first = wanted(books, team)
     await ledger.reserve(first)
     assert await try_reserve(ledger, wanted(books, team))
-    await ledger.settle(first.id, TokenUsage(input_tokens=1, output_tokens=0))
+    await ledger.settle(first.id, first.rates, TokenUsage(input_tokens=1, output_tokens=0))
     small = wanted(books, team, input_tokens=5_999)
     assert await try_reserve(ledger, small) is None, "exactly the rest of the budget"
 
@@ -275,14 +275,16 @@ async def test_an_attempt_is_closed_once(books: Books) -> None:
     await ledger.reserve(attempt)
     usage = TokenUsage(input_tokens=100, output_tokens=10)
     await asyncio.gather(
-        *(ledger.settle(attempt.id, usage) for _ in range(5)),
+        *(ledger.settle(attempt.id, attempt.rates, usage) for _ in range(5)),
         *(ledger.release(attempt.id, "x") for _ in range(5)),
         *(ledger.mark_pending(attempt.id, "x") for _ in range(5)),
     )
     closing = [r.entry for r in await books.rows(team) if r.entry in ("settled", "released")]
     assert len(closing) == 1
     assert (await ledger.totals(team)).reserved_inr == 0
-    assert await ledger.settle(uuid.uuid4(), usage) is None, "an unknown attempt changes nothing"
+    assert await ledger.settle(uuid.uuid4(), PLAIN, usage) is None, (
+        "an unknown attempt changes nothing"
+    )
 
 
 async def test_usage_that_arrives_late_still_counts(books: Books) -> None:
@@ -290,7 +292,7 @@ async def test_usage_that_arrives_late_still_counts(books: Books) -> None:
     attempt = wanted(books, team)
     await ledger.reserve(attempt)
     await ledger.mark_pending(attempt.id, "timeout")
-    await ledger.settle(attempt.id, TokenUsage(input_tokens=1_000, output_tokens=0))
+    await ledger.settle(attempt.id, attempt.rates, TokenUsage(input_tokens=1_000, output_tokens=0))
     assert (await ledger.totals(team)).spent_inr == Decimal("0.1")
     books.now += timedelta(days=1)
     assert await ledger.reconcile() == {"pending": 0, "estimated": 0}
@@ -318,7 +320,9 @@ async def test_a_new_month_starts_fresh_and_old_calls_stay_in_theirs(books: Book
     assert await try_reserve(ledger, wanted(books, team))
     books.now += timedelta(seconds=1)
     assert await try_reserve(ledger, wanted(books, team)) is None, "January has its own budget"
-    await ledger.settle(december.id, TokenUsage(input_tokens=6_000, output_tokens=1_000))
+    await ledger.settle(
+        december.id, december.rates, TokenUsage(input_tokens=6_000, output_tokens=1_000)
+    )
     assert await ledger.totals(team) == Totals(Decimal(1), 7_000), "January is untouched"
     assert (await books.rows(team))[-1].period == date(2026, 12, 1)
 
@@ -374,7 +378,9 @@ async def test_totals_survive_a_storm(books: Books) -> None:
         elif outcome == 1:
             await ledger.mark_pending(attempt.id, "x")
         else:
-            await ledger.settle(attempt.id, TokenUsage(input_tokens=tokens, output_tokens=tokens))
+            await ledger.settle(
+                attempt.id, attempt.rates, TokenUsage(input_tokens=tokens, output_tokens=tokens)
+            )
 
     plans = [(chance.choice(teams), chance.randrange(4), chance.randrange(900)) for _ in range(150)]
     await asyncio.gather(*(call(*plan) for plan in plans))

@@ -165,7 +165,7 @@ class Dispatcher:
                 if first is None:
                     raise ProviderError(model.provider, FailureKind.INVALID_RESPONSE)
                 answer = Answer(model, dropped, first=first, rest=stream)
-                await self._health.record_first_token(model, attempt.duration_ms)
+                self._health.note_first_token(model, attempt.duration_ms)
             else:
                 completion = await provider.complete(call)
                 attempt.duration_ms = round((self._clock() - started) * 1000)

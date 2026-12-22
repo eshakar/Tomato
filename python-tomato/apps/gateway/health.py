@@ -7,6 +7,7 @@ the breaker and failure opens it again. Also keeps recent times to first token.
 If Redis is unavailable every model counts as healthy: losing this must not stop requests.
 """
 
+import asyncio
 import logging
 import statistics
 import uuid
@@ -120,6 +121,7 @@ class ProviderHealth:
         self._open_ms = int(settings.breaker_open_seconds * 1000)
         # Outlives any single attempt. If a gateway dies mid-probe, another probe follows.
         self._lease_ms = int((settings.provider_response_timeout_seconds + 10) * 1000)
+        self._notes: set[asyncio.Task[None]] = set()
         self._acquire = redis.register_script(_ACQUIRE)
         self._failure = redis.register_script(_FAILURE)
         self._settle = redis.register_script(_SETTLE)
@@ -171,6 +173,12 @@ class ProviderHealth:
         return await self._redis.run(
             lambda: self._settle(keys=[self._key("breaker", model)], args=args)
         )
+
+    def note_first_token(self, model: ModelSpec, milliseconds: float) -> None:
+        """Recorded in the background: a statistic must not hold back the first event."""
+        task = asyncio.create_task(self.record_first_token(model, milliseconds))
+        self._notes.add(task)
+        task.add_done_callback(self._notes.discard)
 
     async def record_first_token(self, model: ModelSpec, milliseconds: float) -> None:
         args: Args = [

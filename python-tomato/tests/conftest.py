@@ -20,6 +20,7 @@ import httpx
 import pytest
 import uvicorn
 from fastapi import FastAPI, Request
+from redis import Redis
 from sqlalchemy import insert, select
 from sqlalchemy.ext.asyncio import create_async_engine
 from starlette.responses import JSONResponse, Response, StreamingResponse
@@ -28,9 +29,11 @@ from apps.gateway.app import create_app
 from devtools.embedded_postgres import embedded_postgres
 from devtools.fake_redis import FakeRedisServer
 from shared.billing import Limit, OverLimitError, Period, Reservation, TokenUsage, find_mismatches
+from shared.catalog import Rates
 from shared.config import GatewaySettings
 from shared.keys import generate_key
 from shared.models import ApiKey, Base, Team, UsageEntry
+from shared.providers import HEALTH_PREFIX
 from shared.teams import TeamConfig
 from tests.platforms import platform, start_platform  # noqa: F401 - fixtures for every test
 
@@ -126,7 +129,7 @@ def migrated_database(postgres_admin_url: str, template_database: str) -> Iterat
 
 
 @pytest.fixture(scope="session")
-def redis_url(worker_id: str) -> Iterator[str]:
+def redis_server_url(worker_id: str) -> Iterator[str]:
     """Real Redis when TOMATO_TEST_REDIS_URL is set (as in CI), otherwise a labelled FAKE."""
     if external := os.environ.get("TOMATO_TEST_REDIS_URL"):
         # Parallel workers share that server, so each one takes its own numbered database.
@@ -137,6 +140,15 @@ def redis_url(worker_id: str) -> Iterator[str]:
     threading.Thread(target=server.serve_forever, daemon=True).start()
     yield f"redis://127.0.0.1:{server.server_address[1]}/0"
     server.shutdown()
+
+
+@pytest.fixture
+def redis_url(redis_server_url: str) -> str:
+    """Without the provider health of earlier tests, whose failures could open a breaker here."""
+    with Redis.from_url(redis_server_url) as redis:
+        for key in redis.scan_iter(f"{HEALTH_PREFIX}:*"):
+            redis.delete(key)
+    return redis_server_url
 
 
 @dataclass
@@ -212,7 +224,9 @@ class FreeLedger:
         self.models[wanted.id] = wanted.model
         self.events.append((wanted.model, "reserved"))
 
-    async def settle(self, attempt_id: uuid.UUID, usage: TokenUsage) -> Decimal | None:
+    async def settle(
+        self, attempt_id: uuid.UUID, rates: Rates, usage: TokenUsage
+    ) -> Decimal | None:
         self.events.append((self.models[attempt_id], "settled"))
         return Decimal(1)
 

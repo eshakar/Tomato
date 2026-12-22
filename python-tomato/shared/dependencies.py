@@ -22,6 +22,10 @@ class Dependencies:
             settings.database_url.get_secret_value(),
             pool_pre_ping=True,
             pool_timeout=self._timeout,
+            # The library's own default closes most connections after each use, and opening one
+            # takes PostgreSQL longer than the query it is for.
+            pool_size=settings.database_connections,
+            max_overflow=0,
             connect_args={"timeout": self._timeout},
             hide_parameters=True,
         )

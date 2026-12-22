@@ -1,5 +1,6 @@
 """Limits and billing through the whole gateway: HTTP in, scripted provider out, real PostgreSQL."""
 
+import asyncio
 import json
 import threading
 import time
@@ -8,11 +9,13 @@ from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
 from typing import Any
 
+import asyncpg
 import httpx
 import pytest
 from openai import OpenAI, RateLimitError
 from starlette.responses import JSONResponse
 
+from shared.keys import hash_key
 from shared.models import SpendAccount, UsageEntry
 from tests.conftest import STOP, USAGE, Gateway, Upstream, answer, code, delta
 
@@ -181,6 +184,37 @@ def test_no_budget_check_means_no_provider_call(
 
 
 # Limits
+
+
+def test_a_stuck_budget_row_does_not_stop_other_teams(
+    start: Callable[..., Gateway], upstream: Upstream
+) -> None:
+    upstream.reply = answer()
+    gateway = start(TOMATO_DATABASE_CONNECTIONS="3")
+    [stuck], [other] = gateway.team(), gateway.team()
+    assert [gateway.post(key).status_code for key in (stuck, other)] == [200, 200]
+
+    async def hold_the_row() -> tuple[list[int], int, float]:
+        db = await asyncpg.connect(gateway.database.replace("+asyncpg", "", 1))
+        lock = db.transaction()
+        await lock.start()
+        await db.execute(
+            "SELECT 1 FROM spend_accounts a JOIN api_keys k ON k.team_id = a.account_id "
+            "WHERE k.key_hash = $1 FOR UPDATE OF a",
+            hash_key(stuck),
+        )
+        waiting = [asyncio.create_task(asyncio.to_thread(gateway.post, stuck)) for _ in range(6)]
+        await asyncio.sleep(1)
+        began = time.monotonic()
+        reply = await asyncio.to_thread(gateway.post, other)
+        took = time.monotonic() - began
+        await lock.rollback()
+        await db.close()
+        return [(await task).status_code for task in waiting], reply.status_code, took
+
+    late, status, took = asyncio.run(hold_the_row())
+    assert status == 200 and took < 4, "one team may not use up every connection"
+    assert set(late) == {200}, "and its own requests go on once the row is free"
 
 
 def test_zero_budget_never_reaches_a_provider(gateway: Gateway, upstream: Upstream) -> None:

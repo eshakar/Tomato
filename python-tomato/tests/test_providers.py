@@ -1,18 +1,24 @@
 """Adapters against scripted upstreams: what they send, and how they normalise what comes back."""
 
+import asyncio
 import json
+import time
 from collections.abc import AsyncIterator, Callable
 from typing import Any
 
 import httpx
 import pytest
+from pydantic import SecretStr
 
 from apps.gateway.chat_request import parse_chat_request
 from apps.gateway.providers.compatible import CompatibleProvider, sse_data
 from apps.gateway.providers.gemini import PLACEHOLDER_SIGNATURE, GeminiProvider
 from apps.gateway.providers.openai import OpenAIProvider
+from apps.gateway.providers.pool import POOLS, SplitTransport
+from apps.gateway.providers.registry import build_providers
 from apps.gateway.providers.types import Delta, FailureKind, ProviderCall, ProviderError, Usage
 from shared.catalog import Catalog, load_catalog
+from shared.config import GatewaySettings, ProviderMode
 
 CATALOG = load_catalog()
 CANARY = "canary-prompt-text"
@@ -273,6 +279,36 @@ async def test_a_stream_that_ends_early_is_never_reported_as_finished(
     assert seen == [Delta(content="half")]
 
 
+def events(*parts: Any) -> bytes:
+    return "".join(f"data: {json.dumps(part)}\n\n" for part in parts).encode()
+
+
+async def test_the_body_is_read_to_its_end_so_the_connection_can_be_used_again() -> None:
+    # httpx closes a connection whose response was not read to the end.
+    ended: list[bool] = []
+
+    async def body() -> AsyncIterator[bytes]:
+        yield events(chunk(content="hi"), chunk("stop")) + b"data: [DONE]\n\n"
+        yield events(chunk(content="late"))  # nothing after [DONE] is used
+        ended.append(True)
+
+    provider = adapter(OpenAIProvider, lambda _: httpx.Response(200, content=body()))
+    assert await collect(provider, call()) == [Delta(content="hi"), Delta(finish_reason="stop")]
+    assert ended
+
+
+async def test_a_body_that_goes_on_after_done_is_not_waited_for() -> None:
+    async def body() -> AsyncIterator[bytes]:
+        yield events(chunk(content="hi"), chunk("stop")) + b"data: [DONE]\n\n"
+        await asyncio.sleep(60)
+        yield b""
+
+    provider = adapter(OpenAIProvider, lambda _: httpx.Response(200, content=body()))
+    began = time.monotonic()
+    assert await collect(provider, call()) == [Delta(content="hi"), Delta(finish_reason="stop")]
+    assert time.monotonic() - began < 2
+
+
 # Catalogue
 
 
@@ -285,3 +321,43 @@ def test_catalogue_refuses_ambiguous_names_and_a_missing_provider() -> None:
     data["models"] = [m for m in data["models"] if m["provider"] == "openai"]
     with pytest.raises(ValueError, match="no model for: gemini"):
         Catalog.model_validate(data)
+
+
+# Connection pools
+
+
+class Recording(httpx.AsyncBaseTransport):
+    def __init__(self) -> None:
+        self.seen = 0
+        self.closed = False
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        self.seen += 1
+        return httpx.Response(200)
+
+    async def aclose(self) -> None:
+        self.closed = True
+
+
+async def test_calls_take_turns_across_small_pools() -> None:
+    # httpcore checks every pooled connection whenever a request starts or ends, so one large
+    # pool costs time that grows with the square of its size.
+    parts = [Recording() for _ in range(4)]
+    async with httpx.AsyncClient(transport=SplitTransport(parts), base_url="http://x/") as client:
+        for _ in range(10):
+            await client.get("/")
+    assert [part.seen for part in parts] == [3, 3, 2, 2]
+    assert all(part.closed for part in parts)
+
+
+def test_real_providers_get_split_pools_of_the_same_total_size() -> None:
+    key = SecretStr("test-only")
+    settings = GatewaySettings.model_construct(
+        provider_mode=ProviderMode.REAL, openai_api_key=key, gemini_api_key=key
+    )
+    for provider in build_providers(settings).values():
+        transport = provider._client._transport  # type: ignore[attr-defined]
+        assert isinstance(transport, SplitTransport)
+        pools = [part._pool for part in transport.parts]  # type: ignore[attr-defined]
+        assert len(pools) == POOLS
+        assert sum(pool._max_connections for pool in pools) == 200

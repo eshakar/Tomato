@@ -1,4 +1,4 @@
-"""Builds one adapter per provider, each with its own connection pool for the whole process."""
+"""Builds one adapter per provider, each with its own connections for the whole process."""
 
 import httpx
 
@@ -6,6 +6,7 @@ from apps.gateway.providers.compatible import CompatibleProvider
 from apps.gateway.providers.fixture import FixtureTransport
 from apps.gateway.providers.gemini import GeminiProvider
 from apps.gateway.providers.openai import OpenAIProvider
+from apps.gateway.providers.pool import provider_transport
 from apps.gateway.providers.types import Provider
 from shared.config import GatewaySettings, ProviderMode
 from shared.providers import ProviderName
@@ -35,7 +36,7 @@ def build_providers(settings: GatewaySettings) -> dict[ProviderName, Provider]:
                 base_url=base_url,
                 headers={"Authorization": f"Bearer {key.get_secret_value()}"},
                 timeout=httpx.Timeout(settings.provider_idle_timeout_seconds, connect=5),
-                limits=httpx.Limits(max_connections=200, max_keepalive_connections=50),
+                transport=provider_transport(),
                 trust_env=False,
             )
         providers[name] = adapter(client, settings.provider_response_timeout_seconds)

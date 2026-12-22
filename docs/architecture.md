@@ -237,7 +237,7 @@ Months follow `TOMATO_BILLING_TIMEZONE`, which is `Asia/Kolkata` by default. All
 
 ### How a call is paid for
 
-1. **Reserve.** One short transaction holds the most the call could cost, or refuses it. PostgreSQL checks the budget and adds the hold in one step, so two requests cannot both take the last rupee. No lock is held while a model works.
+1. **Reserve.** One call of the database function `tomato_reserve` holds the most the call could cost, or refuses it and writes nothing. PostgreSQL checks the budget and adds the hold in one step, so two requests cannot both take the last rupee. No lock is held while a model works.
 2. **Call.** The reserved output limit is sent to the provider. If the client sets none, it is 8,192 tokens (`TOMATO_DEFAULT_MAX_OUTPUT_TOKENS`), and a longer reply ends with `finish_reason: "length"`.
 3. **Settle.** The hold is replaced by the cost of the tokens the provider reported.
 
@@ -260,6 +260,8 @@ Google documents that 4xx and 5xx errors are not billed. We assume the same for 
 A call belongs to the month it was reserved in, even if its reply arrives in the next one.
 
 **Prices.** The catalogue holds dated prices and exchange rates, chosen by the UTC date of the call. Each attempt stores the prices it was given, so a later change never alters history. Cached and cache-write tokens are part of the input and replace its price. Reasoning tokens are part of the output. Neither is added on top.
+
+**One round trip each.** Reserving, settling, releasing and marking pending are each one call of `tomato_reserve` or `tomato_move` (migration 0009), a transaction by itself. Before, each was five or six statements, and a team's row stayed locked while they travelled. At 50 open streams that made reserving take 152 ms at the 95th percentile. Calls for one team, or for all evaluator teams, may use at most a third of a gateway's database connections, so a stuck budget row cannot stop the other teams.
 
 **Records.** `usage_ledger` only ever grows: a trigger refuses changes, and a unique constraint refuses a second settlement. Adding up its `spend_inr` gives what was spent, and `hold_inr` what is reserved. `spend_accounts` keeps those sums ready, and tests check that the two always agree. Fixture spending has separate accounts, so it never uses up a real budget. None of this depends on traces.
 
@@ -536,6 +538,44 @@ With reduced motion, nothing moves by itself. The counting figure is adapted fro
 
 Each block loads, fails and recovers alone. If a later read fails, the last figures stay, faded, with the time they are from. A hidden tab stops asking until it is seen again. The team, the period and the open request are in the address, so a view can be shared.
 
+## Speed and outages
+
+[README](../README.md#speed) has the measured numbers and the commands. These are the findings.
+
+### What limits one gateway
+
+Profiled with 50 open streams, in the order the problems were found:
+
+1. **Ledger round trips.** Each reservation and settlement was a transaction of five or six statements. Each waited its turn on a busy event loop while the team's row stayed locked, and SQLAlchemy spent much of the CPU building them. They are now one call each. First event overhead at p95 went from 356 to 381 ms down to 36 to 42 ms, and the gateway's CPU from about 0.8 to about 0.3 cores.
+2. **Opening database connections.** SQLAlchemy's default keeps 5 connections and closes the next 10 after every use. A burst opened hundreds of connections. Keeping the same 15 open (`TOMATO_DATABASE_CONNECTIONS`) took burst p95 from 270 to about 150 ms. The most connections a gateway can hold did not change.
+3. **A statistic before the first event.** Recording the time to first token in Redis used to delay that first event. It is now recorded in the background.
+4. **A new provider connection for every call.** The adapter stopped reading at `[DONE]`, a few bytes before the end of the body, and httpx closes a connection whose response was not read to the end. Every call therefore opened a new connection; against a real provider that is a new TLS session too. The adapter now reads on to the end, for at most a second. Twenty calls in a row used 20 connections before and 1 after. Found when this laptop ran out of local ports.
+5. **One large connection pool.** Reusing connections first made bursts slower: p95 302 to 308 ms against 259 to 264 without reuse, in alternating runs. httpcore 1.0 walks every connection in a pool, with a system call for each idle one, whenever a request starts or ends. A burst of 150 requests made 105,848 such checks and spent 765 ms on the pool's bookkeeping. Each provider now has 8 pools of 25 connections, used in turn (`apps/gateway/providers/pool.py`). The bookkeeping fell to 259 ms, and in alternating runs bursts measured 208 to 212 ms against 293 to 396 ms without reuse.
+
+What is left is the CPU of one process. A gateway is one Python process on one core. At 100 open streams it used 0.82 cores and first event overhead reached 360 ms at p95. At 200 it used 0.84 to 0.88 cores, p95 was 1.9 to 2.2 s, and 7, 8 and 86 requests in three runs got a 503 because the budget check timed out. Four gateways at 200 streams used 2.55 cores together, with no errors and a p95 of 222 ms. The first bottleneck is therefore CPU in the gateway process, and the cure is more processes.
+
+### Ten times the load
+
+Ten times 50 is 500 open streams. **This is a hypothesis, not a measurement:** the load generator, provider and database all share one laptop, so 500 streams here would measure the laptop.
+
+- CPU: four gateways handled 200 streams with 2.55 cores. That suggests about 20 gateway processes, on 6 to 8 cores, for 500 streams at a p95 under 50 ms.
+- PostgreSQL: each request makes two short function calls. At 500 streams of 1.3 seconds that is about 770 calls a second, which a single PostgreSQL usually handles. 20 gateways with 15 connections each need 300 connections, more than the default 100, so a pooler such as PgBouncer in transaction mode would be needed. Configuration notifications need a session connection, so the listener would bypass the pooler.
+- One team's row: every reservation for one team updates the same row. Here 50 streams across 10 teams waited on each other, and one team alone was not measured. At 500 streams for one team this row is the most likely next limit.
+- The evaluator pool row is shared by all evaluator teams, so it has the same limit.
+
+### Drills
+
+`scripts\drills.ps1`, last run 22 December after the restart, with the synthetic provider, real gateway, trace worker and PostgreSQL, fake Redis, and 10 to 30 clients:
+
+| Drill | What callers saw | Notes |
+|---|---|---|
+| OpenAI answers nothing for 30 s | All answered, by Gemini. First event p95 1.17 s while the breaker opened, then normal | 10 of 50 requests still tried OpenAI before its breaker opened. OpenAI was used again once the breaker's 3 s pause had passed |
+| OpenAI answers 429 | All answered, by Gemini, p95 208 ms | 5 of 50 requests tried OpenAI first |
+| Trace worker stopped for 100 requests | All answered, p95 203 ms | 100 traces waited in Redis. Once restarted, the worker stored every one in 4.9 s. One had been handed to the stopped worker, and was taken back after the idle time |
+| One team's budget row locked | That team waited about 1 s, then was answered. Other teams were unaffected, p95 127 ms | Before the per-team share of connections, the locked team took all 15, and other teams got 503s |
+
+The waits in drills are shortened: idle timeout 1 s, breaker open 3 s, trace takeover 5 s. The defaults are 60 s, 30 s and 60 s.
+
 ## Decisions
 
 | Decision | Reason | Cost |
@@ -560,6 +600,9 @@ Each block loads, fails and recovers alone. If a later read fails, the last figu
 | A word list for topics, not a model | Fast, predictable and explainable | Misses unusual paraphrases. The cache's encoder could add a second check |
 | Charge the full hold when usage is unknown | A budget can never be exceeded unnoticed | A client that often disconnects pays too much |
 | A default output limit of 8,192 tokens | Without one, each call would reserve up to 128,000 | Long replies need an explicit `max_tokens` |
+| Ledger steps as PostgreSQL functions | One round trip, so a team's row is locked only while PostgreSQL works | Two functions to change in migrations, outside the Python code |
+| Eight small connection pools per provider | httpcore's bookkeeping grows with the square of a pool's size | Up to 64 idle connections per provider instead of 50 |
+| A third of the database connections per team | A stuck row stops one team, not all | One team alone gets less of the database |
 | Running totals beside the ledger | A reservation is one guarded row update, not a sum over history | Two places to keep equal, in one transaction |
 | Budgets fail closed, rate limits fall back to local counting | Money needs certainty; a rate limit only needs to be close | A database outage stops chat requests |
 | Word rules after the vector search | No threshold separates "enable" from "disable" | Many true paraphrases are missed, and only English works |
@@ -600,5 +643,6 @@ Each block loads, fails and recovers alone. If a later read fails, the last figu
 - Compose uses one PostgreSQL superuser for everything. Phase 12 should split migration and application roles.
 - Image tags are pinned by version, not by digest.
 - A wrong cache hit is still possible when two questions differ in a way the rules do not know. Shorten the lifetime, raise the threshold, or clear the team's cache.
-- Report endpoints read every trace in the range. Speed at large volumes has not been measured. Phase 11 does that.
+- The summary, series and provider figures read every trace in the range. With a million traces in a day they take 1 to 4 seconds; up to 100,000 they stay under a quarter of a second. Summary tables would be needed above that.
+- One gateway process uses one CPU core. With 50 requests arriving at the same instant the overhead p95 is over 80 ms even with four gateways. Run more gateway processes than a rolling load needs.
 - The encoder and the word rules know English only. Questions in other languages always go to a model.

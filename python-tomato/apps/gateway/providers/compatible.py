@@ -4,6 +4,8 @@ Subclasses change the outgoing body. Everything read back is normalised here, be
 "compatible" providers differ in tool ids, tool indexes, finish reasons and usage totals.
 """
 
+import asyncio
+import contextlib
 import json
 import re
 import uuid
@@ -37,6 +39,20 @@ FINISH_REASONS = {
     "blocklist": "content_filter",
     "prohibited_content": "content_filter",
 }
+
+
+# What follows [DONE] is normally just the end of the body, already in the same packet.
+REST_SECONDS = 1.0
+
+
+async def _read_rest(events: AsyncIterator[str]) -> None:
+    """Reads past [DONE] to the end of the body, ignoring it. httpx closes a connection whose
+    response was not read to the end, so without this every call would open a new connection
+    and, against a real provider, a new TLS session."""
+    with contextlib.suppress(TimeoutError, httpx.HTTPError):
+        async with asyncio.timeout(REST_SECONDS):
+            async for _ in events:
+                pass
 
 
 async def sse_data(chunks: AsyncIterator[bytes]) -> AsyncGenerator[str]:
@@ -191,6 +207,7 @@ class CompatibleProvider:
         async with aclosing(sse_data(response.aiter_bytes())) as events:
             async for data in events:
                 if data == "[DONE]":
+                    await _read_rest(events)
                     break
                 try:
                     event = json.loads(data)

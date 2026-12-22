@@ -214,7 +214,7 @@ def test_a_client_that_leaves(
 
 
 def test_cache_hits_and_repairs(stream: Stream, gateway: Gateway, upstream: Upstream) -> None:
-    [key] = gateway.team()
+    [key] = gateway.team(rpm=1000)  # it asks until the encoder has loaded
     question = [{"role": "user", "content": "What is osmosis?"}]
     upstream.reply = answer("Water moving through a membrane.")
 

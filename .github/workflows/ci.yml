@@ -47,6 +47,20 @@ jobs:
         working-directory: python-tomato
       - run: ./scripts/check.ps1 -Only python
         shell: pwsh
+      # A shared runner is too noisy to pass or fail on speed. It does fail if a stream is cut
+      # short, or if accounting, tracing or redaction is incomplete.
+      - name: Measure gateway overhead (synthetic provider, real PostgreSQL and Redis)
+        run: ./scripts/load.ps1 | Tee-Object -Append -FilePath $env:GITHUB_STEP_SUMMARY
+        shell: pwsh
+        env:
+          TOMATO_LOAD_DATABASE_URL: postgresql+asyncpg://postgres:ci-only@127.0.0.1:5432/postgres
+          TOMATO_LOAD_REDIS_URL: redis://127.0.0.1:6379/15
+      - name: Outage drills
+        run: ./scripts/drills.ps1
+        shell: pwsh
+        env:
+          TOMATO_LOAD_DATABASE_URL: postgresql+asyncpg://postgres:ci-only@127.0.0.1:5432/postgres
+          TOMATO_LOAD_REDIS_URL: redis://127.0.0.1:6379/15
 
   web:
     runs-on: ubuntu-latest
@@ -84,10 +98,12 @@ jobs:
       - run: ./scripts/compose.ps1 up --build --wait --wait-timeout 300
       - run: ./scripts/smoke.ps1
       - run: ./scripts/contract.ps1 -Hooks off
+      - run: ./scripts/evaluate.ps1 -Hooks off
       - name: Turn the evaluator hooks on
         run: ./scripts/compose.ps1 up --wait --wait-timeout 120
         env: { TOMATO_EVAL_ENABLED: "true" }
       - run: ./scripts/contract.ps1 -Hooks on
+      - run: ./scripts/evaluate.ps1 -Hooks on
       - run: ./scripts/sdk.ps1
       - uses: pnpm/action-setup@v6.1.1
         with: { package_json_file: web-tomato/package.json }

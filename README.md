@@ -102,6 +102,64 @@ powershell -ExecutionPolicy Bypass -File scripts\check.ps1
 
 This runs lockfile, format, lint, type and test checks for Python, then lint, types and build for the UI. It needs no credentials. Set `TOMATO_TEST_DATABASE_URL` and `TOMATO_TEST_REDIS_URL` to test against real servers, as CI does.
 
+The black-box evaluator uses only the public address and the evaluator hooks, as an outside evaluator would. It needs no admin session. If an admin token is available it also checks traces:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\evaluate.ps1 -Hooks on
+```
+
+## Speed
+
+Measured with `scripts\load.ps1`. **The model provider was a synthetic local process, not OpenAI or Gemini.** Everything else was real and switched on: key check, rate limit, redaction, blocked topics, routing, budget hold and settlement, and traces. The answer cache was off, so every request reached the provider. Each request was checked to be complete, redacted, billed and traced.
+
+The target is a gateway overhead under 50 ms at the 95th percentile, with 50 streams open at once.
+
+- **First event overhead:** from a request entering the gateway to its first event leaving, minus the time that same request waited at the provider for its first event.
+- **Whole stream overhead:** from entering the gateway to the end of the response, minus every interval the provider spent waiting for this request, with overlaps counted once.
+
+Both are worked out for each request before any percentile is taken. The provider waits 300 ms before the first of 40 events, then 25 ms between events.
+
+Final runs, 22 December 2026, after a restart and with every change in Phase 11. The CPU check was 44 to 57 ms:
+
+| Setup | Arrival | First event overhead, p95 of each trial | Whole stream overhead, p95 of each trial | Requests measured | Errors | Target |
+|---|---|---|---|---|---|---|
+| 1 gateway | Rolling | 329.1, 54.4, 42.4 ms | 334.5, 71.7, 53.5 ms | 894 | 0 | Missed |
+| 1 gateway | Burst | 169.2, 210.3, 211.0 ms | 282.2, 216.4, 213.7 ms | 600 | 0 | Missed |
+| 4 gateways | Rolling | 31.4, 29.1, 32.0 ms | 50.2, 36.9, 49.1 ms | 854 | 0 | Met |
+| 4 gateways | Burst | 85.9, 94.2, 82.8 ms | 92.6, 101.0, 107.4 ms | 600 | 0 | Missed |
+
+The medians were 21 to 73 ms with one gateway and 13 to 14 ms with four, for rolling streams. With more streams, rolling, one trial each:
+
+| Setup | Streams | First event overhead p95 | Requests measured | Refused with 503 | Gateway CPU |
+|---|---|---|---|---|---|
+| 1 gateway | 100 | 360.0 ms | 565 | 0 | 0.82 cores |
+| 1 gateway | 200 | 2,155.8, 1,904.5, 2,043.4 ms in three runs | 346, 487, 493 | 86, 7, 8 | 0.84 to 0.88 cores |
+| 4 gateways | 200 | 221.8 ms | 1,345 | 0 | 2.55 cores in all |
+
+*Rolling* means 50 clients that each start a new stream when the last one ends, spread out so that 50 are open. *Burst* means 50 clients that start at the same instant, four times. Between 44 and 50 streams were open at every moment of a rolling trial with 50 clients, and all 50 at once in every burst.
+
+**What this shows.** With 50 open streams, four gateway processes meet the target. One gateway process uses one CPU core, and on this laptop it meets the target in some trials and not others: in the run above, two trials came in at 42 and 54 ms and one at 329 ms. On 21 December, before the per-team connection share and the two connection changes, one gateway measured 36 to 42 ms in all three trials. Fifty requests arriving in the same millisecond queue for that core, so a burst misses the target even with four gateways. At 200 streams one gateway is overloaded: some budget checks time out and those requests get a 503.
+
+Machine: Intel Core Ultra 5 225H (14 logical CPUs) on mains power, Windows 11, Python 3.12.10, embedded PostgreSQL 16.15, and the in-memory **fake** Redis. The "CPU check" is a fixed piece of Python work timed before and after each run. Laptops change speed with power and heat, so only runs with similar checks are comparable. CI repeats the measurement on Linux with real Redis and PostgreSQL. A shared CI runner is too noisy to fail a build on speed, so those numbers are only reported there.
+
+To repeat it. This uses its own ports and a temporary database, and takes about two minutes:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\load.ps1
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\load.ps1 -Gateways 4
+```
+
+To break one thing at a time under load, a slow provider, a provider that answers 429, no trace worker and a locked budget row:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\drills.ps1
+```
+
+[Architecture](docs/architecture.md#speed-and-outages) has the bottleneck and the drills' results.
+
 ## Configuration
 
 [.env.example](.env.example) lists every setting. Invalid combinations stop a process at startup, for example real mode without both provider keys.

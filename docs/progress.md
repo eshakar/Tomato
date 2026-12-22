@@ -10,10 +10,96 @@
 - [x] Phase 07: Traces and dashboard APIs (offline checks and CI passed; live provider checks pending)
 - [x] Phase 08: Prompt registry and asynchronous evals (offline checks and CI passed; live comparison pending)
 - [x] Phase 09: Refund-resolution agent (offline checks and CI passed; live provider checks pending)
-- [x] Phase 10: Next.js operations console (native checks passed; CI and Compose pending)
-- [ ] Phase 11: Contract audit and performance
+- [x] Phase 10: Next.js operations console (native checks passed; CI web and Compose jobs passed)
+- [x] Phase 11: Contract audit and performance (native checks passed; CI, live and Compose checks pending)
 - [ ] Phase 12: Deployment and evaluator walkthrough
 - [ ] Phase 13: Optional extensions
+
+## Phase 11 evidence, 21 and 22 December 2026
+
+Same machine. PostgreSQL is real and Redis is the labelled fake. Provider replies came from fixtures, scripted test providers or the **synthetic** load provider. **No live provider call has been made.**
+
+### CI for Phase 10
+
+[Run 50797323269](https://github.com/eshakar/Tomato/actions/runs/50797323269) on commit `531af97`: the web and Compose jobs passed, including the browser tests behind the real Caddy. The Python job failed in two tests, which this phase fixes:
+
+- `test_a_complete_answer`: real-mode tests on one test worker share Redis. An earlier test's failures left OpenAI's breaker open, so Gemini answered. Reproduced by leaving the breaker open on purpose. Each test now starts without provider health.
+- `test_cache_hits_and_repairs`: it asks the same question until the encoder has loaded, up to 200 times, but the team allowed 60 requests a minute. On a fast runner it got a 429. Reproduced with a limit of 1. The team now allows enough.
+
+### Passed
+
+| Check | Result |
+|---|---|
+| Lockfile, format, lint and strict types (Windows and Linux) | Clean, after every change below |
+| `pytest -n 8`, after the restart and every change | 774 passed |
+| `scripts\evaluate.ps1` | 73 of 73 with hooks on, 6 of 6 with hooks off. With `-Live` on a fixture stack it refuses to run |
+| `scripts\smoke.ps1` | 19 of 19, with hooks on and with hooks off |
+| `scripts\contract.ps1` | 107 of 107 with hooks on, 79 of 79 with hooks off |
+| `scripts\sdk.ps1`, `scripts\evals.ps1`, `scripts\refunds.ps1` | 22 of 22, complete, 8 of 8, in fixture mode. With `-Live` the last two refused to run |
+| `scripts\e2e.ps1` | 22 of 22 |
+| `scripts\drills.ps1` | All four drills passed, ledger complete after each, last after the restart and every change |
+| `scripts\load.ps1` | Every request complete, billed, traced and redacted, and ledger calls equal to provider calls in traces. Refusals at 200 streams on one gateway are reported as errors. Results in the README |
+| Service logs from both stack runs | No team key, admin token, refund key, customer token or test personal detail found |
+
+### Contract audit
+
+`devtools/evaluator.py` knows only the public address and the contract. It runs without an admin session, and uses the admin token, if it has one, only to read traces and, with hooks off, to make a key.
+
+| Contract | Black-box check | Also covered by |
+|---|---|---|
+| `POST /v1/chat/completions` in OpenAI's format, plain and streamed | `evaluate.ps1`, `sdk.ps1` with the official SDK | `test_chat.py` |
+| SSE with tools: whole events, one id, arguments joined into valid JSON, `finish_reason`, `[DONE]` | `evaluate.ps1`, for `tool_choice` auto and required | `test_chat.py`, `test_load.py` |
+| `model: "auto"` and any unknown name use the team's route policy | `evaluate.ps1`; `contract.ps1` for each policy | `test_routing.py` |
+| `X-Tomato-Chaos: fail-provider=<name>` for every name the providers hook lists, on new requests, plain and streamed, with auto and an unknown model | `evaluate.ps1` | `test_chat.py`, `test_routing.py` |
+| A cache hit cannot hide chaos | `evaluate.ps1` asks the question twice first, then with chaos | `test_cache.py` |
+| The provider that answered after a fallback, from traces | `evaluate.ps1` with the admin token | `test_traces.py` |
+| `POST /api/eval/team`: no body, `{}`, each field alone and all three; 200 and only `api_key`; a new team and key each time | `evaluate.ps1`, `contract.ps1` | `test_teams.py`, which also counts exactly one team and one key |
+| Explicit zero budget, plain and streamed, and nonzero defaults | `evaluate.ps1`, `contract.ps1` | `test_metering.py` |
+| `GET /api/eval/providers` lists the names chaos accepts | `evaluate.ps1`, `contract.ps1` | `test_teams.py` |
+| 429s: 12 requests at once against an rpm of 5 get exactly 5 answers, with `Retry-After` | `evaluate.ps1` | `test_ratelimit.py` |
+| Blocked topics, plain and streamed, for that team only | `evaluate.ps1` | `test_guardrails.py` |
+| Isolation: rate limit, cache and topics stay within a team; team keys open no admin route | `evaluate.ps1` | `test_teams.py`, `test_cache.py` |
+| Hooks off: both hooks 404 and chaos changes nothing | `evaluate.ps1 -Hooks off`, `contract.ps1 -Hooks off` | `test_teams.py`, `test_chat.py` |
+| The OpenAI SDK works with no custom header | `sdk.ps1` | `test_chat.py` |
+
+Nothing the evaluator found needed fixing. Live runs of it, which cost money, are pending.
+
+### Speed
+
+[README](../README.md#speed) has the results and how to repeat them. [Architecture](architecture.md#speed-and-outages) has the bottleneck, the drills and the ten-times hypothesis. In short, from the final runs: with 50 open streams, first event overhead at p95 met the 50 ms target with four gateways (29 to 32 ms). One gateway gave 42, 54 and 329 ms in three trials, so it missed. On 21 December, before the per-team connection share and the two connection changes, one gateway met it (36 to 42 ms). Fifty requests arriving at the same instant miss with any setup (83 to 94 ms with four gateways, 169 to 211 ms with one).
+
+Before the changes below, one gateway measured 356 to 381 ms at p95 for the same rolling test.
+
+Report endpoints, timed with `python -m devtools.report_volume` from `python-tomato`. 100 real traces were copied to fill the last day; each cell is the median of 5, in milliseconds, for all teams and then for one of ten teams:
+
+| Traces in the last day | `/traces` | `/metrics/summary` | `/metrics/series` | `/metrics/providers` | `/metrics/spend` |
+|---|---|---|---|---|---|
+| 10,000 | 7 / 7 | 16 / 10 | 13 / 10 | 63 / 12 | 5 / 7 |
+| 100,000 | 8 / 9 | 148 / 32 | 71 / 21 | 234 / 72 | 6 / 7 |
+| 1,000,000 | 7 / 9 | 2,582 / 1,040 | 1,407 / 540 | 3,757 / 1,920 | 9 / 7 |
+
+Listing traces and spending stay fast, because they page or read the ledger's running totals. The three figure endpoints read every trace in the range, as the Phase 07 decision expected. Up to about 100,000 a day they answer within a quarter of a second. At a million a day they take one to four seconds and would need summary tables.
+
+### Found on the way and fixed
+
+- The gateway opened a new provider connection for every call, because it stopped reading at `[DONE]`. Found when this computer ran out of local ports. Fixed and tested in `test_providers.py`.
+- Reusing connections then made bursts slower, because httpcore's bookkeeping grows with the square of a pool's size. Measured with a probe on the pool, then fixed with eight small pools per provider. Details in [architecture](architecture.md#what-limits-one-gateway).
+- The load test called requests refused before any provider call "accounting incomplete". It now compares ledger calls with the provider calls recorded in traces, and lists unsettled calls by state.
+- Each ledger step was a transaction of five or six statements. Now each is one function call (migration 0009). The existing ledger tests, including 200 concurrent reservations, pass unchanged.
+- The database pool closed most connections after each use. It now keeps 15.
+- Recording time to first token held back the first event.
+- One team's locked budget row used every connection, so other teams got 503s. A team may now use a third of them. `test_a_stuck_budget_row_does_not_stop_other_teams` failed before the fix (7.6 s) and passes after it.
+
+### Failed, then resolved
+
+- On 22 December this computer ran out of local ports for new connections. About 17,000 closed connections stayed in TIME_WAIT and did not expire, though Windows normally clears them after two minutes. It had been running for 7 days and had woken from sleep. About 8,600 of them were from the load lab, before the connection fix. New local connections then failed now and then (Windows errors 52 and 10048), and so did two tests, including `test_a_provider_that_cannot_be_reached_costs_nothing`, which also failed on the committed code. After a restart, the whole suite passed and every measurement above was taken again.
+- In the first run of 200 streams on one gateway, after the restart, 14 calls were not settled when checked, and their states were not recorded. Two reruns, with states listed, had none.
+
+### Pending
+
+- CI on this phase, including the first load test and drills on Linux with real Redis.
+- The evaluator, load test and drills against real providers.
+- 500 streams, which needs more than one computer.
 
 ## Phase 10 evidence, 21 December 2026
 
@@ -166,7 +252,7 @@ Same machine. PostgreSQL is real and Redis is the labelled fake. Provider replie
 ### Pending
 
 - ~~CI on this phase.~~ Passed on commit `9d4e982`, including the stream and worker tests on real Redis: [run 50750390194](https://github.com/eshakar/Tomato/actions/runs/50750390194).
-- Speed of the report endpoints with many traces (Phase 11).
+- ~~Speed of the report endpoints with many traces.~~ Measured in Phase 11.
 
 ## Phase 06 evidence, 21 December 2026
 
