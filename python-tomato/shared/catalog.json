@@ -1,14 +1,16 @@
 {
-  "checked_on": "2026-12-21",
+  "checked_on": "2026-12-22",
   "sources": [
-    "https://platform.openai.com/docs/models/gpt-6-luna.md",
-    "https://platform.openai.com/docs/models/gpt-6.2-sol.md",
+    "https://console.groq.com/docs/models",
+    "https://console.groq.com/docs/model/openai/gpt-oss-120b",
+    "https://console.groq.com/docs/prompt-caching",
+    "https://console.groq.com/docs/reasoning",
+    "https://console.groq.com/docs/deprecations",
     "https://ai.google.dev/gemini-api/docs/models/gemini-3.5-flash-lite",
     "https://ai.google.dev/gemini-api/docs/models/gemini-3.8-flash",
-    "https://platform.openai.com/docs/pricing",
     "https://ai.google.dev/gemini-api/docs/pricing"
   ],
-  "pricing_version": "2026-12-21.1",
+  "pricing_version": "2026-12-22.1",
   "exchange_rates": [
     {
       "effective_from": "2026-12-15",
@@ -16,25 +18,33 @@
       "source": "RBI reference rate for 15 December 2026, as republished by ceicdata.com"
     }
   ],
-  "quality_version": "2026-12-21.1",
-  "assumptions": "quality_score and cold_start_ttft_ms are operator settings, not measurements: no published benchmark covering all four models was found. Scores follow how each provider positions its models.",
+  "quality_version": "2026-12-22.1",
+  "assumptions": "quality_score and cold_start_ttft_ms are operator settings, not measurements: no published benchmark covering all four models was found. Scores follow how each provider positions its models. Groq states no cached-input price for openai/gpt-oss-20b; its prompt caching page gives 50% off input, so 0.085 is that, not a quoted price. Groq shows prices in $ without naming the currency; they are taken as USD.",
   "models": [
     {
-      "id": "gpt-6-luna",
-      "provider": "openai",
-      "context_window": 1050000,
-      "max_output_tokens": 128000,
-      "tools": true,
-      "tools_reasoning_effort": "none",
-      "reasoning_efforts": ["none", "low", "medium", "high", "xhigh"],
-      "unsupported_params": ["temperature", "top_p", "presence_penalty", "frequency_penalty"],
-      "max_input_tokens": 922000,
-      "prices": [
-        { "effective_from": "2026-12-21", "input_usd_per_million": "0.10", "cached_input_usd_per_million": "0.01", "cache_write_usd_per_million": "0.125", "output_usd_per_million": "0.50" }
+      "id": "openai/gpt-oss-20b",
+      "provider": "groq",
+      "aliases": [
+        "gpt-oss-20b"
       ],
-      "long_context": { "above_input_tokens": 272000, "input_multiplier": "2", "output_multiplier": "1.5" },
-      "quality_score": 60,
-      "cold_start_ttft_ms": 700
+      "context_window": 131072,
+      "max_output_tokens": 65536,
+      "tools": true,
+      "reasoning_efforts": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "prices": [
+        {
+          "effective_from": "2026-12-22",
+          "input_usd_per_million": "0.17",
+          "cached_input_usd_per_million": "0.085",
+          "output_usd_per_million": "0.36"
+        }
+      ],
+      "quality_score": 55,
+      "cold_start_ttft_ms": 300
     },
     {
       "id": "gemini-3.5-flash-lite",
@@ -42,9 +52,18 @@
       "context_window": 1048576,
       "max_output_tokens": 65536,
       "tools": true,
-      "reasoning_efforts": ["low", "medium", "high"],
+      "reasoning_efforts": [
+        "low",
+        "medium",
+        "high"
+      ],
       "prices": [
-        { "effective_from": "2026-12-21", "input_usd_per_million": "0.30", "cached_input_usd_per_million": "0.03", "output_usd_per_million": "2.50" }
+        {
+          "effective_from": "2026-12-21",
+          "input_usd_per_million": "0.30",
+          "cached_input_usd_per_million": "0.03",
+          "output_usd_per_million": "2.50"
+        }
       ],
       "quality_score": 50,
       "cold_start_ttft_ms": 500
@@ -55,29 +74,52 @@
       "context_window": 1048576,
       "max_output_tokens": 65536,
       "tools": true,
-      "reasoning_efforts": ["low", "medium", "high"],
+      "reasoning_efforts": [
+        "low",
+        "medium",
+        "high"
+      ],
       "prices": [
-        { "effective_from": "2026-12-21", "input_usd_per_million": "0.75", "cached_input_usd_per_million": "0.075", "output_usd_per_million": "3.75" },
-        { "effective_from": "2027-01-01", "input_usd_per_million": "1.50", "cached_input_usd_per_million": "0.15", "output_usd_per_million": "7.50" }
+        {
+          "effective_from": "2026-12-21",
+          "input_usd_per_million": "0.75",
+          "cached_input_usd_per_million": "0.075",
+          "output_usd_per_million": "3.75"
+        },
+        {
+          "effective_from": "2027-01-01",
+          "input_usd_per_million": "1.50",
+          "cached_input_usd_per_million": "0.15",
+          "output_usd_per_million": "7.50"
+        }
       ],
       "quality_score": 75,
       "cold_start_ttft_ms": 900
     },
     {
-      "id": "gpt-6.2-sol",
-      "provider": "openai",
-      "context_window": 1050000,
-      "max_output_tokens": 128000,
-      "tools": false,
-      "reasoning_efforts": ["low", "medium", "high", "xhigh"],
-      "unsupported_params": ["temperature", "top_p", "presence_penalty", "frequency_penalty"],
-      "max_input_tokens": 922000,
-      "prices": [
-        { "effective_from": "2026-12-21", "input_usd_per_million": "2.00", "cached_input_usd_per_million": "0.10", "cache_write_usd_per_million": "2.50", "output_usd_per_million": "10.00" }
+      "id": "openai/gpt-oss-120b",
+      "provider": "groq",
+      "aliases": [
+        "gpt-oss-120b"
       ],
-      "long_context": { "above_input_tokens": 272000, "input_multiplier": "2", "output_multiplier": "1.5" },
-      "quality_score": 90,
-      "cold_start_ttft_ms": 1500
+      "context_window": 131072,
+      "max_output_tokens": 65536,
+      "tools": true,
+      "reasoning_efforts": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "prices": [
+        {
+          "effective_from": "2026-12-22",
+          "input_usd_per_million": "0.33",
+          "cached_input_usd_per_million": "0.17",
+          "output_usd_per_million": "0.71"
+        }
+      ],
+      "quality_score": 80,
+      "cold_start_ttft_ms": 500
     }
   ]
 }

@@ -113,7 +113,7 @@ async def test_budgets_put_the_team_closest_to_its_limit_first(platform: Platfor
 
 async def test_the_catalogue_has_todays_prices(platform: Platform) -> None:
     seen = (await platform.admin.get("/api/admin/catalog")).json()
-    assert {model["provider"] for model in seen["models"]} == {"openai", "gemini"}
+    assert {model["provider"] for model in seen["models"]} == {"groq", "gemini"}
     assert all(Decimal(model["input_inr_per_million"]) > 0 for model in seen["models"])
 
 

@@ -7,7 +7,7 @@
 param(
     [string]$BaseUrl = 'http://127.0.0.1:8080',
     [switch]$Live,
-    [ValidateSet('openai', 'gemini')][string[]]$Provider = @('openai', 'gemini')
+    [ValidateSet('groq', 'gemini')][string[]]$Provider = @('groq', 'gemini')
 )
 . "$PSScriptRoot/_common.ps1"
 Import-AdminToken

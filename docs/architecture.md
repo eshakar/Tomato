@@ -12,7 +12,7 @@ flowchart LR
     proxy -->|/v1/*| gateway[Gateway]
     gateway --> pg[(PostgreSQL + pgvector)]
     gateway --> redis[(Redis)]
-    gateway --> providers{{OpenAI and Gemini}}
+    gateway --> providers{{Groq and Gemini}}
   end
 
   proxy -->|/api/eval, /api/admin, /api/health| control[Control API]
@@ -117,11 +117,11 @@ All under `/api/admin`, with `Authorization: Bearer <TOMATO_ADMIN_TOKEN>` or a [
 
 **Choosing a model.** [catalog.json](../python-tomato/shared/catalog.json) lists models and what each can do. `TOMATO_CATALOG_PATH` replaces it, and must be set for both the gateway and the control API. A listed name is used if the team may use it and it can handle the request. Any other name, including `auto`, uses the team's route strategy. The response's `model` is always the one that answered.
 
-**Limits by model, from the providers' documentation on 21 December 2026:**
+**Limits by model, from the providers' documentation (Gemini 21 December, Groq 22 December 2026):**
 
-- GPT-6 Luna accepts tools in Chat Completions only with reasoning off. The gateway sets that. If a request asks for tools and reasoning together, Gemini answers instead.
-- GPT-6.2 Sol is treated as unable to use tools here, because its documentation points tool use to the Responses API.
-- `temperature`, `top_p` and the two penalties are removed for the OpenAI models and named in `X-Tomato-Dropped-Params`. This is cautious: the documentation warns that some reasoning models refuse them, but does not say so for these two.
+- Groq replaced OpenAI on 22 December 2026, as the user chose. Groq hosts two production text models, gpt-oss-20b and gpt-oss-120b. Both use tools, at any of their reasoning efforts (`low`, `medium`, `high`), but never several tool calls at once.
+- Groq refuses `logprobs`, `top_logprobs`, `logit_bias`, `n` above 1 and `messages[].name`. The gateway already refuses the first four, and the Groq adapter removes `name`. It also turns a `developer` message into `system`, which Groq documents, and asks gpt-oss not to return its reasoning text, which the gateway would never pass on.
+- Not confirmed in Groq's documentation, and so live checks: usage at the end of a stream (`stream_options.include_usage`), and `max_completion_tokens`. Without reported usage a call is charged its full hold, so a gap costs money but never goes unbilled.
 
 **Unsupported options.** Options that would change the answer, such as `logprobs`, `n` above 1, images and audio, get a 400 that names the field. Options that would not, such as `user` and `metadata`, are accepted and not forwarded.
 
@@ -217,7 +217,7 @@ Rate limits, server errors, timeouts, broken connections and malformed replies a
 
 **Chaos.** With `TOMATO_EVAL_ENABLED=true`, `X-Tomato-Chaos: fail-provider=<name>` excludes that provider from one request. It never touches the breaker. An unknown name gets a 400, so a typo cannot look like a passed test. With the flag off the header does nothing.
 
-**Seeing the decision.** `X-Tomato-Route` and `X-Tomato-Attempts` show the strategy and each attempt, for example `openai/gpt-6-luna=chaos, gemini/gemini-3.5-flash-lite=ok`. The same facts are stored in the request's [trace](#traces-and-figures), and logged in case the trace is lost.
+**Seeing the decision.** `X-Tomato-Route` and `X-Tomato-Attempts` show the strategy and each attempt, for example `groq/openai/gpt-oss-20b=chaos, gemini/gemini-3.5-flash-lite=ok`. The same facts are stored in the request's [trace](#traces-and-figures), and logged in case the trace is lost.
 
 Every limit above is a `TOMATO_` setting in [config.py](../python-tomato/shared/config.py).
 
@@ -255,7 +255,7 @@ Every provider call is a separate attempt with its own hold: fallbacks, retries 
 | `pending` for 15 minutes | `estimated`: the whole hold is charged |
 | Usage arrives while `pending` | `settled` with the real numbers |
 
-Google documents that 4xx and 5xx errors are not billed. We assume the same for OpenAI. An estimate is always labelled, and its token counts stay empty. If the database fails while settling, the client still gets its reply, and settling is retried for a few seconds. If the database is down before the call, the request gets a 503.
+Google documents that 4xx and 5xx errors are not billed. We assume the same for Groq. An estimate is always labelled, and its token counts stay empty. If the database fails while settling, the client still gets its reply, and settling is retried for a few seconds. If the database is down before the call, the request gets a 503.
 
 A call belongs to the month it was reserved in, even if its reply arrives in the next one.
 
@@ -566,7 +566,7 @@ Ten times 50 is 500 open streams. **This is a hypothesis, not a measurement:** t
 
 ### Drills
 
-`scripts\drills.ps1`, last run 22 December after the restart, with the synthetic provider, real gateway, trace worker and PostgreSQL, fake Redis, and 10 to 30 clients:
+`scripts\drills.ps1`, last run 22 December after the restart, before Groq replaced OpenAI, so the synthetic provider stood in for OpenAI. It does not depend on the real provider. With the synthetic provider, real gateway, trace worker and PostgreSQL, fake Redis, and 10 to 30 clients:
 
 | Drill | What callers saw | Notes |
 |---|---|---|
@@ -581,6 +581,7 @@ The waits in drills are shortened: idle timeout 1 s, breaker open 3 s, trace tak
 
 | Decision | Reason | Cost |
 |---|---|---|
+| Groq instead of OpenAI as the second provider (22 December 2026) | The user's choice. Groq hosts OpenAI's open-weight gpt-oss models behind an OpenAI-compatible API | `/api/eval/providers` lists `["groq","gemini"]` and chaos takes `fail-provider=groq`. The spec's example lists `openai`, so an evaluator expecting that name will see a difference. Teams limited to the old model names must be given new ones |
 | One Python project and one image, five entrypoints | One lockfile and no version skew between services | Every image carries all dependencies |
 | `/api/health` sits outside `/api/admin/*` | The status page and smoke tests need it without a session | One extra public route |
 | Workers serve HTTP health probes on the internal network | All five processes are probed the same way | An unused port per worker |

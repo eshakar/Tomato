@@ -88,7 +88,7 @@ BASE = {
 @pytest.mark.parametrize(
     ("overrides", "message"),
     [
-        ({"OPENAI_API_KEY": "canary"}, "must not be given OPENAI_API_KEY"),
+        ({"GROQ_API_KEY": "canary"}, "must not be given GROQ_API_KEY"),
         ({"GEMINI_API_KEY": "canary"}, "must not be given GEMINI_API_KEY"),
         ({"TOMATO_REFUND_API_KEY": "sk-canary" + "a" * 40}, "Tomato team key"),
         ({"TOMATO_REFUND_API_KEY": "tmt_short"}, "at least 40"),
@@ -122,7 +122,13 @@ def test_only_the_refund_agent_uses_the_openai_sdk_and_names_no_provider() -> No
     assert users == {"refund_agent"}
     for path in (BACKEND / "apps/refund_agent").glob("*.py"):
         code = path.read_text(encoding="utf-8")
-        for name in ("api.openai.com", "googleapis", "OPENAI_API_KEY", "GEMINI_API_KEY"):
+        for name in (
+            "api.groq.com",
+            "api.openai.com",
+            "googleapis",
+            "GROQ_API_KEY",
+            "GEMINI_API_KEY",
+        ):
             assert name not in code
 
 
@@ -133,14 +139,14 @@ async def _fixture_calls(said: str, tools: list[dict[str, Any]]) -> list[tuple[s
     """Plays a whole turn with the stand-in, answering each call with an empty result."""
     messages: list[dict[str, Any]] = [{"role": "user", "content": said}]
     calls: list[tuple[str, Any]] = []
-    async with httpx.AsyncClient(transport=FixtureTransport(ProviderName.OPENAI)) as client:
+    async with httpx.AsyncClient(transport=FixtureTransport(ProviderName.GROQ)) as client:
         for _ in range(6):
             body = {"messages": messages, "tools": tools, "stream": False}
             reply = await client.post("https://provider.test", json=body)
             message = reply.json()["choices"][0]["message"]
             messages.append(message)
             if not message.get("tool_calls"):
-                assert message["content"].startswith("[fixture:openai]")
+                assert message["content"].startswith("[fixture:groq]")
                 return calls
             [call] = message["tool_calls"]
             calls.append((call["function"]["name"], json.loads(call["function"]["arguments"])))

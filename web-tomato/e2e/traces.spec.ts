@@ -3,7 +3,7 @@ import { expect, expectAccessible, expectNoOverflow, signIn, test } from "./plat
 test("a fallback can be explained from the live table, with the keyboard", async ({ page, platform }) => {
   const team = await platform.team({ route_strategy: "cheapest" });
   // Whichever provider is the cheapest, one of these two requests has to be rerouted.
-  for (const provider of ["openai", "gemini"]) {
+  for (const provider of ["groq", "gemini"]) {
     expect((await platform.ask(team.key, `Why do leaves turn yellow? ${provider}`, provider)).status).toBe(200);
   }
   await signIn(page, `/?team=${team.id}`);
@@ -18,7 +18,7 @@ test("a fallback can be explained from the live table, with the keyboard", async
   await expect(drawer.getByRole("heading", { name: "Why did this request cost what it did?" })).toBeVisible();
   await expect(drawer.getByText("was made to fail by a chaos test.").first()).toBeVisible();
   await expect(drawer.getByText(/So the next model on the route, .+, answered\./)).toBeVisible();
-  const steps = drawer.getByRole("listitem").filter({ hasText: /^(OpenAI|Gemini), / });
+  const steps = drawer.getByRole("listitem").filter({ hasText: /^(Groq|Gemini), / });
   await expect(steps).toHaveCount(2);
   await expect(steps.first()).toContainText("chaos test");
   await expect(steps.last()).toContainText("It answered");

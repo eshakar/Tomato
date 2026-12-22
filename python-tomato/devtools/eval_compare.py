@@ -14,7 +14,7 @@ from typing import Any
 
 import httpx
 
-DEFAULT_MODELS = ["gpt-6-luna", "gemini-3.5-flash-lite"]
+DEFAULT_MODELS = ["openai/gpt-oss-20b", "gemini-3.5-flash-lite"]
 OPEN = ("queued", "running")
 
 

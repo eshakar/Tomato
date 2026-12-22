@@ -20,8 +20,9 @@ from shared.models import SpendAccount, UsageEntry
 from tests.conftest import STOP, USAGE, Gateway, Upstream, answer, code, delta
 
 HELLO: Any = [{"role": "user", "content": "hello"}]
-# GPT-6 Luna: (100 x 0.10 + 600 x 0.01 + 300 x 0.125 + 50 x 0.50) / 1e6 USD, at INR 92.213.
-COST = Decimal("0.0000785") * Decimal("92.213")
+# gpt-oss-20b: (100 x 0.17 + 600 x 0.085 + 300 x 0.17 + 50 x 0.36) / 1e6 USD, at INR 92.213.
+# Groq charges nothing extra for writing to its cache, so those 300 cost the input price.
+COST = Decimal("0.000137") * Decimal("92.213")
 
 
 # What is billed
@@ -57,13 +58,13 @@ def test_a_stream_is_billed_the_same_even_if_the_client_never_sees_usage(
     assert (settled.spend_inr, settled.input_tokens, settled.output_tokens) == (COST, 1000, 50)
 
 
-@pytest.mark.parametrize("model", ["gpt-6-luna", "gemini-3.8-flash"])
+@pytest.mark.parametrize("model", ["openai/gpt-oss-20b", "gemini-3.8-flash"])
 def test_the_reserved_output_is_enforced_by_the_provider(
     gateway: Gateway, upstream: Upstream, model: str
 ) -> None:
     upstream.reply = answer()
     key = gateway.team()[0]
-    for asked, sent in ((None, 8_192), (100, 100), (10**6, 128_000 if "gpt" in model else 65_536)):
+    for asked, sent in ((None, 8_192), (100, 100), (10**6, 65_536)):
         gateway.post(key, model=model, **({"max_tokens": asked} if asked else {}))
         body = upstream.requests[-1]
         assert body.get("max_completion_tokens", body.get("max_tokens")) == sent
@@ -76,7 +77,7 @@ def test_each_attempt_of_a_fallback_is_its_own_entry(gateway: Gateway, upstream:
     reply = gateway.post(gateway.team()[0])
     assert reply.headers["x-tomato-provider"] == "gemini"
     rows = gateway.entries("reserved", "released", "reserved", "settled")
-    assert [(r.attempt, r.provider) for r in rows] == [(1, "openai")] * 2 + [(2, "gemini")] * 2
+    assert [(r.attempt, r.provider) for r in rows] == [(1, "groq")] * 2 + [(2, "gemini")] * 2
     assert len({r.request_id for r in rows}) == 1
     assert rows[1].reason == "unavailable"
 
@@ -109,7 +110,7 @@ def test_a_reply_without_usage_is_pending_and_never_guessed(
 def test_a_client_that_leaves_mid_stream(gateway: Gateway, upstream: Upstream) -> None:
     upstream.stream(delta("a"), then_hang=True)
     headers = {"Authorization": f"Bearer {gateway.team()[0]}"}
-    body = {"model": "gpt-6-luna", "messages": HELLO, "stream": True}
+    body = {"model": "openai/gpt-oss-20b", "messages": HELLO, "stream": True}
     path = f"{gateway.url}/v1/chat/completions"
     with httpx.Client(trust_env=False) as client:
         with client.stream("POST", path, json=body, headers=headers) as reply:
@@ -123,7 +124,7 @@ def test_a_client_that_leaves_before_the_reply(gateway: Gateway, upstream: Upstr
     with pytest.raises(httpx.ReadTimeout):
         httpx.post(
             f"{gateway.url}/v1/chat/completions",
-            json={"model": "gpt-6-luna", "messages": HELLO, "stop": "hang"},
+            json={"model": "openai/gpt-oss-20b", "messages": HELLO, "stop": "hang"},
             headers={"Authorization": f"Bearer {key}"},
             timeout=httpx.Timeout(10, read=1),
             trust_env=False,
@@ -139,7 +140,7 @@ def test_a_stream_that_breaks_is_pending(gateway: Gateway, upstream: Upstream) -
 
 
 def test_a_provider_that_cannot_be_reached_costs_nothing(start: Callable[..., Gateway]) -> None:
-    gateway = start(TOMATO_OPENAI_BASE_URL="http://127.0.0.1:1", TOMATO_PROVIDER_MAX_ATTEMPTS="1")
+    gateway = start(TOMATO_GROQ_BASE_URL="http://127.0.0.1:1", TOMATO_PROVIDER_MAX_ATTEMPTS="1")
     assert gateway.post(gateway.team()[0]).status_code == 503
     assert gateway.entries("reserved", "released")[1].reason == "connection"
 
@@ -255,9 +256,10 @@ def test_a_cheaper_model_is_used_when_the_first_no_longer_fits(
     gateway: Gateway, upstream: Upstream
 ) -> None:
     upstream.reply = answer()
-    key = gateway.team(monthly_budget_inr=1)[0]
-    reply = gateway.post(key, model="gpt-6.2-sol")
-    assert (reply.status_code, reply.json()["model"]) == (200, "gpt-6-luna")
+    # Holding 8,192 output tokens costs about INR 0.54 on gpt-oss-120b and 0.27 on gpt-oss-20b.
+    key = gateway.team(monthly_budget_inr="0.40")[0]
+    reply = gateway.post(key, model="openai/gpt-oss-120b")
+    assert (reply.status_code, reply.json()["model"]) == (200, "openai/gpt-oss-20b")
 
 
 def test_two_keys_share_a_budget_but_not_a_rate_limit(gateway: Gateway, upstream: Upstream) -> None:

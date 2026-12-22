@@ -34,7 +34,7 @@ def test_missing_required_setting_is_refused(monkeypatch: pytest.MonkeyPatch, na
 
 
 REAL = {"TOMATO_PROVIDER_MODE": "real"}
-KEYS = {"OPENAI_API_KEY": "canary-secret", "GEMINI_API_KEY": "canary-secret"}
+KEYS = {"GROQ_API_KEY": "canary-secret", "GEMINI_API_KEY": "canary-secret"}
 
 
 @pytest.mark.parametrize(
@@ -44,8 +44,8 @@ KEYS = {"OPENAI_API_KEY": "canary-secret", "GEMINI_API_KEY": "canary-secret"}
         ({"TOMATO_REDIS_URL": "http://canary-secret@h"}, "redis://"),
         ({"TOMATO_ENV": "production"}, "fixture is not allowed"),
         ({"TOMATO_ENV": "evaluator"}, "fixture is not allowed"),
-        (REAL, "OPENAI_API_KEY, GEMINI_API_KEY"),
-        (REAL | {"OPENAI_API_KEY": "canary-secret"}, "requires GEMINI_API_KEY"),
+        (REAL, "GROQ_API_KEY, GEMINI_API_KEY"),
+        (REAL | {"GROQ_API_KEY": "canary-secret"}, "requires GEMINI_API_KEY"),
         (
             REAL | KEYS | {"TOMATO_ENV": "production", "TOMATO_EVAL_ENABLED": "true"},
             "TOMATO_EVAL_ENABLED=true is not allowed",
@@ -66,19 +66,19 @@ def test_evaluator_with_both_keys_is_accepted(monkeypatch: pytest.MonkeyPatch) -
 
 
 def test_secrets_are_masked_in_repr(monkeypatch: pytest.MonkeyPatch) -> None:
-    assert "canary-secret" not in repr(load(monkeypatch, OPENAI_API_KEY="canary-secret"))
+    assert "canary-secret" not in repr(load(monkeypatch, GROQ_API_KEY="canary-secret"))
 
 
 def test_provider_keys_are_never_sent_over_plain_http(monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(ValidationError, match="must use https"):
-        load(monkeypatch, TOMATO_OPENAI_BASE_URL="http://example.com/v1")
+        load(monkeypatch, TOMATO_GROQ_BASE_URL="http://example.com/v1")
 
 
 def test_secrets_can_come_from_files(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     # Docker secrets are files, so they never appear in the environment or `docker inspect`.
     files = {
         "TOMATO_DATABASE_URL": "postgresql+asyncpg://u:canary-secret@db/tomato\n",
-        "OPENAI_API_KEY": "file-openai-key\n",
+        "GROQ_API_KEY": "file-groq-key\n",
         "GEMINI_API_KEY": "file-gemini-key",
     }
     for name, content in files.items():
@@ -90,9 +90,9 @@ def test_secrets_can_come_from_files(monkeypatch: pytest.MonkeyPatch, tmp_path: 
         monkeypatch.setenv(name, value)
     settings = GatewaySettings()
     assert settings.database_url.get_secret_value() == files["TOMATO_DATABASE_URL"].strip()
-    assert settings.openai_api_key is not None and settings.gemini_api_key is not None
-    keys = settings.openai_api_key.get_secret_value(), settings.gemini_api_key.get_secret_value()
-    assert keys == ("file-openai-key", "file-gemini-key")
+    assert settings.groq_api_key is not None and settings.gemini_api_key is not None
+    keys = settings.groq_api_key.get_secret_value(), settings.gemini_api_key.get_secret_value()
+    assert keys == ("file-groq-key", "file-gemini-key")
 
 
 def test_a_secret_file_problem_is_refused_without_its_contents(
@@ -113,5 +113,5 @@ def test_a_secret_file_problem_is_refused_without_its_contents(
 def test_an_empty_secret_file_means_unset(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     # Fixture mode has no provider keys, but Compose still mounts their (empty) files.
     (tmp_path / "key").write_text("\n", encoding="utf-8")
-    monkeypatch.setenv("OPENAI_API_KEY_FILE", str(tmp_path / "key"))
-    assert load(monkeypatch).openai_api_key is None
+    monkeypatch.setenv("GROQ_API_KEY_FILE", str(tmp_path / "key"))
+    assert load(monkeypatch).groq_api_key is None

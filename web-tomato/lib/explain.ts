@@ -13,7 +13,8 @@ export interface Attempt {
   billing: string;
 }
 
-export const PROVIDERS: Record<string, string> = { openai: "OpenAI", gemini: "Gemini" };
+// openai stays so that traces from before the switch to Groq still read well.
+export const PROVIDERS: Record<string, string> = { groq: "Groq", gemini: "Gemini", openai: "OpenAI" };
 
 /** What an attempt's outcome means, written to follow the model's name. */
 const HAPPENED: Record<string, string> = {

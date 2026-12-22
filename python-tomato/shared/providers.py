@@ -8,7 +8,7 @@ from enum import StrEnum
 
 
 class ProviderName(StrEnum):
-    OPENAI = "openai"
+    GROQ = "groq"
     GEMINI = "gemini"
 
 

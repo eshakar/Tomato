@@ -33,7 +33,7 @@ def check_hooks_off(client: httpx.Client) -> None:
 
 def check_hooks_on(client: httpx.Client) -> None:
     providers = client.get("/api/eval/providers")
-    expected = {"providers": ["openai", "gemini"]}
+    expected = {"providers": ["groq", "gemini"]}
     check("providers match exactly", (providers.status_code, providers.json()) == (200, expected))
 
     def create(**request: Any) -> dict[str, Any]:
@@ -145,8 +145,8 @@ def check_routing(client: httpx.Client, admin_token: str, hooks: bool) -> None:
             return str(issued["api_key"])
 
         for strategy, first in (
-            ("cheapest", "openai/gpt-6-luna"),
-            ("best_quality", "openai/gpt-6.2-sol"),
+            ("cheapest", "groq/openai/gpt-oss-20b"),
+            ("best_quality", "groq/openai/gpt-oss-120b"),
         ):
             status, _, attempts = chat(client, team(route_strategy=strategy))
             check(f"{strategy} picks {first}", (status, attempts) == (200, f"{first}=ok"), attempts)
@@ -154,17 +154,17 @@ def check_routing(client: httpx.Client, admin_token: str, hooks: bool) -> None:
         check(
             "fastest answers at the first attempt", status == 200 and "," not in attempts, attempts
         )
-        only_openai = team(allowed_models=["gpt-6-luna"])
+        only_groq = team(allowed_models=["openai/gpt-oss-20b"])
 
     if not hooks:
-        key = only_openai
-        for chaos in ("openai", "nonsense"):
+        key = only_groq
+        for chaos in ("groq", "nonsense"):
             seen = chat(client, key, chaos=chaos)
-            check(f"chaos {chaos} is ignored when off", seen[:2] == (200, "openai"), seen)
+            check(f"chaos {chaos} is ignored when off", seen[:2] == (200, "groq"), seen)
         return
 
     names = client.get("/api/eval/providers").json()["providers"]
-    models = {"openai": "gpt-6-luna", "gemini": "gemini-3.5-flash-lite"}
+    models = {"groq": "openai/gpt-oss-20b", "gemini": "gemini-3.5-flash-lite"}
     for name in names:
         for stream in (False, True):
             key = client.post("/api/eval/team").json()["api_key"]
@@ -176,9 +176,9 @@ def check_routing(client: httpx.Client, admin_token: str, hooks: bool) -> None:
             check(label, passed and attempts.startswith(f"{name}/{models[name]}=chaos, "), attempts)
             after = chat(client, key, model=models[name])
             check(f"{name} is used again without the header", after[:2] == (200, name), after)
-    seen = chat(client, only_openai, chaos="openai")
+    seen = chat(client, only_groq, chaos="groq")
     check("no provider left gives 503", seen[0] == 503, seen)
-    seen = chat(client, only_openai, chaos="nonsense")
+    seen = chat(client, only_groq, chaos="nonsense")
     check("an unknown chaos name gives 400", seen[0] == 400, seen)
 
 
@@ -314,7 +314,7 @@ def check_traces(client: httpx.Client, admin_token: str, hooks: bool) -> None:
     words = "contract-canary words"
 
     def ask(**body: Any) -> httpx.Response:
-        headers = bearer(key) | ({"X-Tomato-Chaos": "fail-provider=openai"} if hooks else {})
+        headers = bearer(key) | ({"X-Tomato-Chaos": "fail-provider=groq"} if hooks else {})
         messages = [{"role": "user", "content": words}]
         return client.post(CHAT, headers=headers, json={"messages": messages} | body)
 
@@ -351,9 +351,7 @@ def check_traces(client: httpx.Client, admin_token: str, hooks: bool) -> None:
         check("the answering provider is recorded", detail["provider"] == answered, detail)
         if hooks:
             tried = [(a["provider"], a["outcome"]) for a in detail["attempts"]]
-            check(
-                "the fallback is visible", tried == [("openai", "chaos"), ("gemini", "ok")], tried
-            )
+            check("the fallback is visible", tried == [("groq", "chaos"), ("gemini", "ok")], tried)
         leaked = words in str(detail) or key in str(detail)
         check("no message or key is in the trace", not leaked)
         summary = read("/metrics/summary")
@@ -420,7 +418,7 @@ def check_prompts_and_evals(client: httpx.Client, admin_token: str) -> None:
         plan = {
             "prompt": example["prompt"],
             "prompt_versions": [1, 2],
-            "models": ["gpt-6-luna", "gemini-3.5-flash-lite"],
+            "models": ["openai/gpt-oss-20b", "gemini-3.5-flash-lite"],
             "dataset": example["dataset"],
         }
         refused = admin.post(f"{team}/evals", json=plan | {"provider_mode": "real"}).status_code

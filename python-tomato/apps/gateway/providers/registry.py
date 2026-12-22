@@ -5,21 +5,21 @@ import httpx
 from apps.gateway.providers.compatible import CompatibleProvider
 from apps.gateway.providers.fixture import FixtureTransport
 from apps.gateway.providers.gemini import GeminiProvider
-from apps.gateway.providers.openai import OpenAIProvider
+from apps.gateway.providers.groq import GroqProvider
 from apps.gateway.providers.pool import provider_transport
 from apps.gateway.providers.types import Provider
 from shared.config import GatewaySettings, ProviderMode
 from shared.providers import ProviderName
 
 ADAPTERS: dict[ProviderName, type[CompatibleProvider]] = {
-    ProviderName.OPENAI: OpenAIProvider,
+    ProviderName.GROQ: GroqProvider,
     ProviderName.GEMINI: GeminiProvider,
 }
 
 
 def build_providers(settings: GatewaySettings) -> dict[ProviderName, Provider]:
     connections = {
-        ProviderName.OPENAI: (settings.openai_base_url, settings.openai_api_key),
+        ProviderName.GROQ: (settings.groq_base_url, settings.groq_api_key),
         ProviderName.GEMINI: (settings.gemini_base_url, settings.gemini_api_key),
     }
     providers: dict[ProviderName, Provider] = {}

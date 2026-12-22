@@ -8,6 +8,7 @@ import json
 import logging
 import uuid
 from collections.abc import Callable, Iterator
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -24,6 +25,7 @@ from apps.gateway.encoder import EncoderPool
 from apps.gateway.health import ProviderHealth
 from apps.gateway.metering import Billing
 from apps.gateway.ratelimit import RateLimiter
+from shared.catalog import DEFAULT_PATH as DEFAULT_CATALOG
 from shared.catalog import load_catalog
 from shared.config import GatewaySettings
 from shared.teams import TeamConfig, TeamKind
@@ -99,8 +101,8 @@ def test_the_exact_contract_request(start: Start) -> None:
     assert reply.status_code == 200
     data = reply.json()
     assert set(data) == {"id", "object", "created", "model", "choices", "usage"}
-    assert (data["object"], data["model"]) == ("chat.completion", "gpt-6-luna")
-    assert "[fixture:openai]" in data["choices"][0]["message"]["content"]
+    assert (data["object"], data["model"]) == ("chat.completion", "openai/gpt-oss-20b")
+    assert "[fixture:groq]" in data["choices"][0]["message"]["content"]
     assert reply.headers["x-tomato-provider-mode"] == "fixture"
     assert reply.headers["x-request-id"].startswith("req_")
 
@@ -118,9 +120,15 @@ def test_stream_framing(start: Start) -> None:
     assert chunks[-1]["choices"] == [] and chunks[-1]["usage"]["total_tokens"] > 0
 
 
-def test_structured_output_and_dropped_hints(start: Start) -> None:
+def test_structured_output_and_dropped_hints(start: Start, tmp_path: Path) -> None:
+    # No model in the catalogue refuses a hint today, so this copy makes gpt-oss-20b refuse one.
+    catalog = json.loads(DEFAULT_CATALOG.read_text(encoding="utf-8"))
+    for model in catalog["models"]:
+        if model["id"] == "openai/gpt-oss-20b":
+            model["unsupported_params"] = ["temperature"]
+    (tmp_path / "catalog.json").write_text(json.dumps(catalog), encoding="utf-8")
     schema = {"type": "object", "properties": {"ok": {"type": "boolean"}}}
-    url = start()
+    url = start(TOMATO_CATALOG_PATH=str(tmp_path / "catalog.json"))
     reply = post(
         url,
         temperature=0,
@@ -207,7 +215,7 @@ def test_failures_before_any_output_keep_their_status_and_hide_details(
     status: int,
     code: str,
 ) -> None:
-    body = {"error": {"message": "canary-prompt canary-openai-key"}}
+    body = {"error": {"message": "canary-prompt canary-groq-key"}}
     upstream.reply = lambda: JSONResponse(body, upstream_status)
     with caplog.at_level(logging.DEBUG):
         reply = post(start(**real_mode(upstream)), stream=stream)
@@ -301,8 +309,8 @@ FINISH = {"choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]}
 def test_chaos_falls_back_in_both_directions(start: Start, stream: bool) -> None:
     url = start(TOMATO_EVAL_ENABLED="true")
     for failed, model, answered in (
-        ("openai", "gpt-6-luna", "gemini"),
-        ("gemini", "gemini-3.8-flash", "openai"),
+        ("groq", "openai/gpt-oss-20b", "gemini"),
+        ("gemini", "gemini-3.8-flash", "groq"),
     ):
         reply = post(url, chaos=failed, model=model, stream=stream)
         assert (reply.status_code, reply.headers["x-tomato-provider"]) == (200, answered)
@@ -315,16 +323,16 @@ def test_chaos_falls_back_in_both_directions(start: Start, stream: bool) -> None
 
 def test_chaos_has_no_effect_when_evaluation_is_off(start: Start) -> None:
     url = start()
-    assert post(url, chaos="openai").headers["x-tomato-provider"] == "openai"
+    assert post(url, chaos="groq").headers["x-tomato-provider"] == "groq"
     assert post(url, chaos="azure").status_code == 200
 
 
 def test_all_down_is_a_503_that_says_so(start: Start) -> None:
-    url = start(allowed=["gpt-6-luna"], TOMATO_EVAL_ENABLED="true")
-    reply = post(url, chaos="openai")
+    url = start(allowed=["openai/gpt-oss-20b"], TOMATO_EVAL_ENABLED="true")
+    reply = post(url, chaos="groq")
     assert reply.status_code == 503
     assert reply.json()["error"]["code"] == "all_providers_unavailable"
-    assert reply.headers["x-tomato-attempts"] == "openai/gpt-6-luna=chaos"
+    assert reply.headers["x-tomato-attempts"] == "groq/openai/gpt-oss-20b=chaos"
 
 
 @pytest.mark.parametrize("failure", ["empty stream", "error event", "status"])
@@ -352,7 +360,10 @@ def test_a_stream_fails_over_before_output_without_repeating_any(
     url = start(**real_mode(upstream))
     with caplog.at_level(logging.INFO):
         reply = post(url, stream=True)
-    assert [r["model"] for r in upstream.requests] == ["gpt-6-luna", "gemini-3.5-flash-lite"]
+    assert [r["model"] for r in upstream.requests] == [
+        "openai/gpt-oss-20b",
+        "gemini-3.5-flash-lite",
+    ]
     assert reply.text.count("only once") == 1 and reply.text.endswith("data: [DONE]\n\n")
     chunks = [json.loads(e[6:]) for e in reply.text.strip().split("\n\n")[:-1]]
     assert {chunk["model"] for chunk in chunks} == {"gemini-3.5-flash-lite"}
@@ -367,7 +378,7 @@ def test_streams_that_break_midway_open_the_breaker_but_are_never_replayed(
     start: Start, upstream: Upstream
 ) -> None:
     upstream.stream(content("half"))
-    url = start(allowed=["gpt-6-luna"], **real_mode(upstream))
+    url = start(allowed=["openai/gpt-oss-20b"], **real_mode(upstream))
     for _ in range(5):
         assert "all_providers" not in post(url, stream=True).text
     assert len(upstream.requests) == 5, "each broken stream was called once"
@@ -400,7 +411,7 @@ def answers(upstream: Upstream, *texts: str | None, **message: Any) -> None:
     upstream.reply = reply
 
 
-@pytest.mark.parametrize("model", ["gpt-6-luna", "gemini-3.8-flash"])
+@pytest.mark.parametrize("model", ["openai/gpt-oss-20b", "gemini-3.8-flash"])
 def test_personal_details_never_reach_a_provider_or_the_log(
     start: Start, upstream: Upstream, model: str, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -463,7 +474,7 @@ def test_an_invalid_reply_is_repaired_once_and_both_are_charged(
     usage = reply.json()["usage"]
     assert (usage["prompt_tokens"], usage["completion_tokens"]) == (20, 10)
     assert reply.headers["x-tomato-attempts"] == (
-        "openai/gpt-6-luna=invalid_output, openai/gpt-6-luna=ok"
+        "groq/openai/gpt-oss-20b=invalid_output, groq/openai/gpt-oss-20b=ok"
     )
     first, second = upstream.requests
     assert second["messages"][: len(first["messages"])] == first["messages"]
@@ -544,7 +555,7 @@ def test_an_unusable_schema_is_refused_before_any_provider(
 
 
 def test_chaos_still_applies_to_schema_requests(start: Start) -> None:
-    reply = post(start(TOMATO_EVAL_ENABLED="true"), chaos="openai", response_format=AS_JSON)
+    reply = post(start(TOMATO_EVAL_ENABLED="true"), chaos="groq", response_format=AS_JSON)
     assert reply.status_code == 200 and reply.headers["x-tomato-provider"] == "gemini"
 
 

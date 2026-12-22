@@ -121,7 +121,7 @@ def check_provider(client: OpenAI, provider: str, mode: str, default_model: str)
         assert first[0].function.name == "lookup_order"
         text = "".join(f.function.arguments or "" for f in first if f.function)
         assert set(json.loads(text)) == {"order_id", "include_items"}, "wrong arguments"
-        if mode == "fixture" and provider == "openai":
+        if mode == "fixture" and provider == "groq":
             assert len(first) > 3, "arguments were not fragmented"
 
     def tool_exchange(keep_extras: bool) -> Callable[[], None]:
@@ -219,7 +219,7 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--base-url", required=True)
     parser.add_argument("--live", action="store_true", help="send small paid requests")
-    parser.add_argument("--provider", choices=["openai", "gemini"], action="append")
+    parser.add_argument("--provider", choices=["groq", "gemini"], action="append")
     args = parser.parse_args()
     base_url = args.base_url.rstrip("/")
     admin_token = os.environ.get("TOMATO_ADMIN_TOKEN")
@@ -232,7 +232,7 @@ def main() -> int:
         print(f"Refusing to run: the platform is in {mode} mode, not {expected}", file=sys.stderr)
         return 2
     client = None
-    for provider in args.provider or ["openai", "gemini"]:
+    for provider in args.provider or ["groq", "gemini"]:
         models = [m.id for m in load_catalog().models if m.provider == provider]
         key = team_key(base_url, admin_token, models)
         client = OpenAI(base_url=f"{base_url}/v1", api_key=key, max_retries=0, timeout=120)

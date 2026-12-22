@@ -49,7 +49,7 @@ function Test-Deployment {
         if (-not (Test-Path $path)) { $problems += "secret file $name is missing; run -Action secrets" }
         elseif ((Get-Item $path).Length -eq 0) { $problems += "secret file $name is empty" }
     }
-    foreach ($name in 'OPENAI_API_KEY', 'GEMINI_API_KEY') {
+    foreach ($name in 'GROQ_API_KEY', 'GEMINI_API_KEY') {
         if ($settings.ContainsKey($name)) { $problems += "$name must be a secret file, not in the env file" }
     }
     if ($problems) { throw ("Not ready:`n  " + ($problems -join "`n  ")) }
@@ -80,12 +80,12 @@ switch ($Action) {
         $files = Get-SecretFiles $values
         foreach ($name in $files.Keys) {
             if (Test-Path (Join-Path $secretDir $name)) { Write-Host "kept  $name"; continue }
-            $value = if ($name -in 'openai_api_key', 'gemini_api_key') { '' } else { $files[$name] }
+            $value = if ($name -in 'groq_api_key', 'gemini_api_key') { '' } else { $files[$name] }
             Write-SecretFile $secretDir $name $value
             Write-Host "made  $name"
         }
-        Write-Host "Put the provider keys in $secretDir/openai_api_key and gemini_api_key, without a line break or echoing them, for example:" -ForegroundColor Yellow
-        Write-Host "  sudo install -m 444 /dev/stdin $secretDir/openai_api_key   (paste, then Ctrl+D)"
+        Write-Host "Put the provider keys in $secretDir/groq_api_key and gemini_api_key, without a line break or echoing them, for example:" -ForegroundColor Yellow
+        Write-Host "  sudo install -m 444 /dev/stdin $secretDir/groq_api_key   (paste, then Ctrl+D)"
     }
     'check' { Test-Deployment; Invoke-Compose @('config', '--quiet') }
     'up' {

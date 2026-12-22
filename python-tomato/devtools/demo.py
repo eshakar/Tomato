@@ -195,7 +195,7 @@ def step_prompts(demo: Demo, version: int | None = None) -> None:
     state = load_state()
     base = f"/api/admin/teams/{state['team']}"
     example = demo.call("POST", f"{base}/examples/refunds")
-    models = ["gpt-6-luna", "gemini-3.5-flash-lite"]
+    models = ["openai/gpt-oss-20b", "gemini-3.5-flash-lite"]
     plan = {
         "prompt": example["prompt"],
         "prompt_versions": [1, 2],

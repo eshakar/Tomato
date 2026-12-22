@@ -46,7 +46,7 @@ def test_the_refund_agent_has_no_route_to_the_internet(compose: dict[str, Any]) 
 @pytest.mark.parametrize(
     ("secret", "owners"),
     [
-        ("openai_api_key", ["gateway"]),
+        ("groq_api_key", ["gateway"]),
         ("gemini_api_key", ["gateway"]),
         ("admin_token", ["control"]),
         ("refund_api_key", ["setup-refunds", "refund-agent"]),

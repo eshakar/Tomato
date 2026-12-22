@@ -87,7 +87,7 @@ async def test_eval_team_refuses_bad_input_and_creates_nothing(
 
 async def test_providers_hook_matches_the_contract(platform: Platform) -> None:
     reply = await platform.public.get("/api/eval/providers")
-    assert (reply.status_code, reply.json()) == (200, {"providers": ["openai", "gemini"]})
+    assert (reply.status_code, reply.json()) == (200, {"providers": ["groq", "gemini"]})
 
 
 async def test_disabled_hooks_do_not_exist(
@@ -400,9 +400,11 @@ async def test_database_outage_is_a_503_not_a_401(
 
 
 async def test_allowed_models_are_checked_against_the_catalogue(platform: Platform) -> None:
-    url, issued = await platform.team(allowed_models=["openai/gpt-6-luna", "gpt-6-luna"])
+    url, issued = await platform.team(
+        allowed_models=["groq/openai/gpt-oss-20b", "openai/gpt-oss-20b"]
+    )
     seen = (await platform.probe(issued["api_key"])).json()["config"]["allowed_models"]
-    assert seen == ["gpt-6-luna"], "names are stored in one form, once"
+    assert seen == ["openai/gpt-oss-20b"], "names are stored in one form, once"
     refused = await platform.admin.patch(url, json={"config": {"allowed_models": ["gpt-typo"]}})
     assert refused.status_code == 422
     assert "gemini-3.8-flash" in refused.text, "the reply lists the real names"

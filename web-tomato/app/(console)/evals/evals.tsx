@@ -282,7 +282,7 @@ function Run({ team, id, onEnd }: { team: string; id: string; onEnd: () => void 
                 <Notice>
                   <p>
                     Test fixtures gave these answers. The scores show that evals work. They say nothing about
-                    OpenAI&apos;s or Gemini&apos;s models.
+                    Groq&apos;s or Gemini&apos;s models.
                   </p>
                 </Notice>
               )}

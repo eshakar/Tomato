@@ -151,7 +151,7 @@ def wanted(books: Books, team: uuid.UUID, **changes: Any) -> Reservation:
         "key_id": uuid.uuid4(),
         "request_id": "req_test",
         "attempt": 1,
-        "provider": "openai",
+        "provider": "groq",
         "model": "m",
         "review_at": books.now + timedelta(seconds=360),
         **ONE_RUPEE,

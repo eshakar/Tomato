@@ -111,7 +111,7 @@ def test_streams_and_complete_replies_share_answers(
     client = OpenAI(base_url=f"{cached.url}/v1", api_key=key)
     chunks = list(
         client.chat.completions.create(
-            model="gpt-6-luna",
+            model="openai/gpt-oss-20b",
             messages=[{"role": "user", "content": PARAPHRASE}],
             stream=True,
             stream_options={"include_usage": True},
@@ -339,7 +339,7 @@ def test_chaos_is_never_hidden_by_a_hit(start: Start, upstream: Upstream) -> Non
     gateway = ready(start(TOMATO_EVAL_ENABLED="true"))
     key = gateway.team()[0]
     fill(gateway, key)
-    reply = ask(gateway, key, headers={"X-Tomato-Chaos": "fail-provider=openai"})
+    reply = ask(gateway, key, headers={"X-Tomato-Chaos": "fail-provider=groq"})
     assert result(reply) == "bypass; reason=chaos"
     assert reply.headers["x-tomato-provider"] == "gemini"
     stored(gateway, 1)

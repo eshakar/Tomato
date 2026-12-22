@@ -193,10 +193,11 @@ class RefundSettings(ServiceSettings):
 
     @model_validator(mode="after")
     def _cannot_reach_a_provider(self) -> Self:
-        if found := [n for n in ("OPENAI_API_KEY", "GEMINI_API_KEY") if os.environ.get(n)]:
+        keys = ("GROQ_API_KEY", "GEMINI_API_KEY", "OPENAI_API_KEY")
+        if found := [n for n in keys if os.environ.get(n)]:
             raise ValueError(f"the refund agent must not be given {', '.join(found)}")
         host = urlsplit(self.refund_gateway_url).hostname or ""
-        if f".{host}".endswith((".openai.com", ".googleapis.com")):
+        if f".{host}".endswith((".groq.com", ".googleapis.com", ".openai.com")):
             raise ValueError("TOMATO_REFUND_GATEWAY_URL must be the Tomato gateway")
         return self
 
@@ -240,15 +241,15 @@ class GatewaySettings(ServiceSettings):
     breaker_window_seconds: float = Field(default=30, gt=0, le=3600)
     breaker_open_seconds: float = Field(default=30, gt=0, le=3600)
     health_timeout_seconds: float = Field(default=0.25, gt=0, le=5)
-    openai_base_url: str = "https://api.openai.com/v1/"
+    groq_base_url: str = "https://api.groq.com/openai/v1/"
     gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai/"
 
-    openai_api_key: SecretStr | None = Field(default=None, validation_alias="OPENAI_API_KEY")
+    groq_api_key: SecretStr | None = Field(default=None, validation_alias="GROQ_API_KEY")
     gemini_api_key: SecretStr | None = Field(default=None, validation_alias="GEMINI_API_KEY")
 
     @model_validator(mode="after")
     def _check_base_urls(self) -> Self:
-        for url in (urlsplit(self.openai_base_url), urlsplit(self.gemini_base_url)):
+        for url in (urlsplit(self.groq_base_url), urlsplit(self.gemini_base_url)):
             if url.scheme != "https" and url.hostname not in {"127.0.0.1", "localhost"}:
                 raise ValueError("provider base URLs must use https://, because they receive keys")
         return self
@@ -256,7 +257,7 @@ class GatewaySettings(ServiceSettings):
     @model_validator(mode="after")
     def _check_provider_keys(self) -> Self:
         if self.provider_mode is ProviderMode.REAL:
-            keys = {"OPENAI_API_KEY": self.openai_api_key, "GEMINI_API_KEY": self.gemini_api_key}
+            keys = {"GROQ_API_KEY": self.groq_api_key, "GEMINI_API_KEY": self.gemini_api_key}
             missing = [n for n, v in keys.items() if v is None or not v.get_secret_value().strip()]
             if missing:
                 raise ValueError(f"TOMATO_PROVIDER_MODE=real requires {', '.join(missing)}")

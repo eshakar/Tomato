@@ -15,7 +15,7 @@ An OpenAI-compatible gateway with routing and fallback, guardrails, a semantic c
    (hot path)   │     (teams, keys, prompts,      (tools, policy,
        │        │      evals, reports)              confirmations)
        │        └─► Redis stream ─► trace-worker ─► PostgreSQL
-       ├─► OpenAI, Gemini           eval-worker ──► gateway
+       ├─► Groq, Gemini             eval-worker ──► gateway
        └─► PostgreSQL (ledger functions, cache vectors), Redis (rate limits, breakers)
 ```
 
@@ -77,7 +77,7 @@ To deploy with TLS, see [docs/deployment.md](docs/deployment.md).
 | `TOMATO_EVAL_ENABLED` | `true` turns on `/api/eval/*` and `X-Tomato-Chaos`. Evaluator deployment only |
 | `TOMATO_EVAL_MONTHLY_BUDGET_INR` | One monthly budget shared by all evaluator teams |
 | `TOMATO_ADMIN_TOKEN` | Admin bearer token, 32+ characters. Control API only |
-| `OPENAI_API_KEY`, `GEMINI_API_KEY` | Provider keys. Gateway only |
+| `GROQ_API_KEY`, `GEMINI_API_KEY` | Provider keys. Gateway only |
 | `TOMATO_DATABASE_URL`, `TOMATO_REDIS_URL` | Data stores. Services connect as `tomato_app` |
 | `TOMATO_DATABASE_CONNECTIONS` | Connections per process. One team may use a third |
 | `TOMATO_BILLING_TIMEZONE` | Where monthly limits reset |
@@ -135,7 +135,7 @@ Invoke-RestMethod http://127.0.0.1:8080/api/eval/providers
 ```
 
 ```powershell
-Invoke-WebRequest http://127.0.0.1:8080/v1/chat/completions -Method Post -Headers @{ Authorization = "Bearer $($eval.api_key)"; 'X-Tomato-Chaos' = 'fail-provider=openai' } -ContentType application/json -Body '{"model":"auto","messages":[{"role":"user","content":"Reply with OK"}]}' | Select-Object -ExpandProperty Headers
+Invoke-WebRequest http://127.0.0.1:8080/v1/chat/completions -Method Post -Headers @{ Authorization = "Bearer $($eval.api_key)"; 'X-Tomato-Chaos' = 'fail-provider=groq' } -ContentType application/json -Body '{"model":"auto","messages":[{"role":"user","content":"Reply with OK"}]}' | Select-Object -ExpandProperty Headers
 ```
 
 Evaluator teams expire after 24 hours, at most 1,000 can be made an hour, and all of them share one monthly budget.
@@ -162,16 +162,18 @@ Use `-Hooks off` when the hooks are off. CI runs all of these on every push, plu
 
 ## Models and prices
 
-`python-tomato/shared/catalog.json` is the only place for model names, abilities and prices, checked against the providers' pages on 21 December 2026. Rupees use USD 1 = INR 92.213 (RBI reference rate, 15 December 2026).
+`python-tomato/shared/catalog.json` is the only place for model names, abilities and prices, checked against the providers' pages on 21 December 2026 (Gemini) and 22 December 2026 (Groq). Rupees use USD 1 = INR 92.213 (RBI reference rate, 15 December 2026).
 
 | Model | Provider | Input, USD per million tokens | Output | Quality score |
 |---|---|---|---|---|
-| `gpt-6-luna` | OpenAI | 0.10 | 0.50 | 60 |
+| `openai/gpt-oss-20b` | Groq | 0.17 | 0.36 | 55 |
 | `gemini-3.5-flash-lite` | Gemini | 0.30 | 2.50 | 50 |
 | `gemini-3.8-flash` | Gemini | 0.75 (1.50 from 1 January 2027) | 3.75 (7.50) | 75 |
-| `gpt-6.2-sol` | OpenAI | 2.00 | 10.00 | 90 |
+| `openai/gpt-oss-120b` | Groq | 0.33 | 0.71 | 80 |
 
-Assumptions: quality scores and cold-start times are operator settings, not measurements. Cached input and long-context prices are in the catalogue. A call is held at its worst-case cost before it is sent and settled from the reported usage; without usage, the full hold is charged. Prices are edited by hand, so also set a spending limit with each provider.
+Groq replaced OpenAI on 22 December 2026. Its two production text models are OpenAI's open-weight gpt-oss models, hosted by Groq; the `openai/` is part of Groq's model name, and `gpt-oss-20b` and `gpt-oss-120b` also work. Groq's Llama models were shut down on 16 August 2026.
+
+Assumptions: quality scores and cold-start times are operator settings, not measurements. Groq gives no cached-input price for gpt-oss-20b, so its 0.085 is the 50% discount its caching page states. Cached input and long-context prices are in the catalogue. A call is held at its worst-case cost before it is sent and settled from the reported usage; without usage, the full hold is charged. Prices are edited by hand, so also set a spending limit with each provider.
 
 ## Speed
 
@@ -196,12 +198,12 @@ powershell -ExecutionPolicy Bypass -File scripts\load.ps1 -Gateways 4
 
 The comparison is 2 prompt versions × 2 models × 24 labelled cases (96 calls), through the gateway with `strict_model`, on a temporary team, with the cache off. Fallbacks and cached answers never count.
 
-| | `gpt-6-luna` | `gemini-3.5-flash-lite` |
+| | `openai/gpt-oss-20b` | `gemini-3.5-flash-lite` |
 |---|---|---|
 | `refund-classifier` version 1 | Pending: live run not made | Pending |
 | `refund-classifier` version 2 | Pending | Pending |
 
-Fixture runs complete all four cells, but their answers are made up, so their scores are not results. A live run costs at most INR 15.12 at catalogue prices; it shows that figure and stops unless you give a budget:
+Fixture runs complete all four cells, but their answers are made up, so their scores are not results. A live run costs at most INR 14.64 at catalogue prices; it shows that figure and stops unless you give a budget:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\evals.ps1 -Live -BudgetInr 25
@@ -222,7 +224,7 @@ Then `-Step outage`, `policy`, `prompts`, `refund` and `spend`. The answers to t
 This costs money. Each team can spend up to its monthly budget, INR 500 by default. Set `TOMATO_PROVIDER_MODE=real` and both keys in `.env`, restart, and check each provider with about 12 small requests:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\sdk.ps1 -Live -Provider openai
+powershell -ExecutionPolicy Bypass -File scripts\sdk.ps1 -Live -Provider groq
 ```
 
 ```powershell

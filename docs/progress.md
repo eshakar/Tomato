@@ -15,6 +15,44 @@
 - [x] Phase 12: Deployment and evaluator walkthrough (built and checked locally; deployment, public checks and live checks pending)
 - [ ] Phase 13: Optional extensions
 
+## Provider change: Groq replaces OpenAI, 22 December 2026
+
+At the user's request Groq replaced OpenAI as the second provider, completely: the user chose a full replacement over keeping OpenAI selectable. **No live call to Groq or Gemini has been made.**
+
+### What changed
+
+- `shared/providers.py`: the provider is `groq`. `GET /api/eval/providers` returns `["groq","gemini"]` and chaos takes `fail-provider=groq`. The spec's example lists `openai`; [requirements](requirements.md) and [architecture](architecture.md#decisions) record the difference.
+- `shared/catalog.json`: `openai/gpt-oss-20b` and `openai/gpt-oss-120b` replace the two OpenAI models. These are Groq's only production text models; its Llama models were shut down on 16 August 2026. Figures are from Groq's models, model, prompt caching, reasoning and deprecation pages, read on 22 December. gpt-oss-20b's cached price (0.085) is derived from the stated 50% discount. Quality scores (55 and 80) and cold starts (300 and 500 ms) are operator settings.
+- `apps/gateway/providers/groq.py` replaces the OpenAI adapter. It removes `messages[].name`, which Groq refuses, turns `developer` into `system`, and asks gpt-oss not to return its reasoning text.
+- Settings: `GROQ_API_KEY` (and `GROQ_API_KEY_FILE`) and `TOMATO_GROQ_BASE_URL`. The refund agent refuses Groq, Gemini and OpenAI keys and hosts. Compose, deployment scripts, `.env.example`, `dev.ps1`, the console's labels and the documents follow. Old traces keep `openai` and still display as OpenAI.
+- `scripts\dev.ps1`: a variable already set in the shell now wins over `.env`. Before, `$env:TOMATO_EVAL_ENABLED = 'true'` had no effect once a `.env` existed.
+
+### Found on the way
+
+- **Test requests reached Groq.** The tests set each provider's address with `TOMATO_OPENAI_BASE_URL`, which the rename first missed, so real-mode tests in the first run sent requests to `api.groq.com` with the tests' fake key. Groq refused them all with 401 before any model ran: at least 374, counted from the logs of failing tests only. No real key was involved and nothing was charged. The load lab had the same setting and was fixed before it ran. The tests now point both providers at a closed local port unless a test gives its own address, so a missed setting fails instead of reaching a provider.
+- With Groq's prices, both Groq models are cheaper than either Gemini model for most requests, so cheapest routing tries Groq twice before Gemini. A provider failure still moves the next attempt to the other provider.
+- Every model now uses tools at every reasoning effort, so the routing paths that exclude a model for those reasons, and the dropped-hint header, are tested on a modified copy of the catalogue.
+
+### Passed
+
+| Check | Result |
+|---|---|
+| Format, lint, strict types | Clean, 146 files |
+| `pytest -n 8` | **838 passed** |
+| Console types, lint, build | Clean; built again for the browser tests |
+| Native stack, hooks on | smoke 19, public smoke 24, contract 107, evaluator 73, SDK 22, refunds 8, browser 22 of 22, all six demo steps. Evals in fixture mode; `-Live` refused on a fixture stack |
+| Native stack, hooks off | smoke 19, public smoke 21, contract 79, evaluator 6 |
+| Logs of both runs | No key, token, customer token, hostile note or test personal detail; no error lines |
+
+The demo output in [demo](demo.md) is from this run. The eval comparison now costs at most INR 14.64 (it was 15.12).
+
+### Pending
+
+- Every live check against Groq: `scripts\sdk.ps1 -Live -Provider groq`, the refund agent and the eval matrix. Not confirmed in Groq's documentation: usage at the end of a stream and `max_completion_tokens`. Without usage a call is charged its full hold.
+- Groq's rate limits for the account used. Its pages disagree (1,000 requests a minute on the models page; 10 a minute and 100 a day on the rate-limits page).
+- CI on this change. The drills, load test and hot-path figures were measured before the switch, with a synthetic provider; CI reruns the drills.
+- From before this change: CI run 50993264339 failed one timing-sensitive health test (`test_status_is_ok_only_when_every_process_reports`); a fix was proposed and deferred.
+
 ## Phase 12 evidence, 22 December 2026
 
 Same machine. PostgreSQL is real and Redis is the labelled fake. Provider replies came from fixtures or the **synthetic** load provider. **No live provider call has been made, and nothing has been deployed.**

@@ -151,9 +151,9 @@ def open_lab(*, gateways: int = 1, worker: bool = True, **env: str) -> Iterator[
             "TOMATO_TRACE_STREAM": f"load:{uuid.uuid4().hex}",
             # "real" mode, so the gateway uses its real HTTP path. The address is the synthetic one.
             "TOMATO_PROVIDER_MODE": "real",
-            "TOMATO_OPENAI_BASE_URL": f"{lab.upstream}/v1",
+            "TOMATO_GROQ_BASE_URL": f"{lab.upstream}/v1",
             "TOMATO_GEMINI_BASE_URL": f"{lab.upstream}/v1",
-            "OPENAI_API_KEY": "synthetic",
+            "GROQ_API_KEY": "synthetic",
             "GEMINI_API_KEY": "synthetic",
         }
         lab.env |= env

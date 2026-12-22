@@ -381,14 +381,14 @@ async def test_strict_model_never_substitutes(
 ) -> None:
     registry = await new_registry(await start_platform(**real_mode(upstream)))
     upstream.gate = None
-    body: dict[str, Any] = {"model": "gpt-6-luna", "tomato": {"strict_model": True}}
+    body: dict[str, Any] = {"model": "openai/gpt-oss-20b", "tomato": {"strict_model": True}}
     failed = await registry.ask(**body)  # the scripted provider answers 500
     assert failed.status_code >= 500
-    assert {request["model"] for request in upstream.requests} == {"gpt-6-luna"}
+    assert {request["model"] for request in upstream.requests} == {"openai/gpt-oss-20b"}
     upstream.requests.clear()
-    await registry.ask(model="gpt-6-luna", tomato=None)
+    await registry.ask(model="openai/gpt-oss-20b", tomato=None)
     assert len({request["model"] for request in upstream.requests}) > 1
-    chaos = {"X-Tomato-Chaos": "fail-provider=openai"}
+    chaos = {"X-Tomato-Chaos": "fail-provider=groq"}
     assert (await registry.ask(headers=chaos, **body)).status_code == 503
 
 

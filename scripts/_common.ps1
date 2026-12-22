@@ -65,7 +65,7 @@ function Read-EnvFile([string]$Path) {
 
 # The files infra/compose.yaml mounts under /run/secrets, built from the few values they share.
 $SecretNames = @('postgres_password', 'owner_database_url', 'app_db_password', 'app_database_url',
-    'redis_password', 'redis_url', 'admin_token', 'refund_api_key', 'openai_api_key', 'gemini_api_key')
+    'redis_password', 'redis_url', 'admin_token', 'refund_api_key', 'groq_api_key', 'gemini_api_key')
 
 function Get-SecretFiles([hashtable]$Values) {
     $pg = $Values['POSTGRES_PASSWORD']; $app = $Values['TOMATO_APP_DB_PASSWORD']; $redis = $Values['REDIS_PASSWORD']
@@ -78,7 +78,7 @@ function Get-SecretFiles([hashtable]$Values) {
         redis_url          = "redis://:$redis@redis:6379/0"
         admin_token        = $Values['TOMATO_ADMIN_TOKEN']
         refund_api_key     = $Values['TOMATO_REFUND_API_KEY']
-        openai_api_key     = $Values['OPENAI_API_KEY']
+        groq_api_key     = $Values['GROQ_API_KEY']
         gemini_api_key     = $Values['GEMINI_API_KEY']
     }
 }

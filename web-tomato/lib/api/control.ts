@@ -1530,7 +1530,7 @@ export interface components {
          * ProviderName
          * @enum {string}
          */
-        ProviderName: "openai" | "gemini";
+        ProviderName: "groq" | "gemini";
         /** ProviderView */
         ProviderView: {
             /**

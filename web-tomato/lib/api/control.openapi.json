@@ -1732,7 +1732,7 @@
    },
    "ProviderName": {
     "enum": [
-     "openai",
+     "groq",
      "gemini"
     ],
     "title": "ProviderName",

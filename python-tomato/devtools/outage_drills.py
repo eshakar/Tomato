@@ -20,7 +20,7 @@ from shared.catalog import load_catalog
 from shared.providers import ProviderName
 from shared.traces import GROUP
 
-OPENAI = [m.id for m in load_catalog().models if m.provider is ProviderName.OPENAI]
+GROQ_MODELS = [m.id for m in load_catalog().models if m.provider is ProviderName.GROQ]
 SHORTER: Any = {
     "TOMATO_PROVIDER_IDLE_TIMEOUT_SECONDS": "1",
     "TOMATO_BREAKER_OPEN_SECONDS": "3",
@@ -66,23 +66,23 @@ async def failing_provider(lab: Lab, behaviour: dict[str, Any], what: str) -> No
     keys = await lab.teams(5)
     before = await load(lab, keys, 10, 3)
     describe("before", before)
-    await lab.script(models={model: behaviour for model in OPENAI})
+    await lab.script(models={model: behaviour for model in GROQ_MODELS})
     during = await load(lab, keys, 10, 5)
     describe("during", during)
     check(f"{what}: every caller still gets a whole answer", all_whole(during, 10))
     others = {one.headers["x-tomato-provider"] for one in during}
     check(f"{what}: Gemini answers instead", others == {"gemini"}, others)
     _, upstream, _ = await lab.records()
-    tried = sum(record["model"] in OPENAI for record in upstream[len(before) :])
+    tried = sum(record["model"] in GROQ_MODELS for record in upstream[len(before) :])
     # Callers already waiting when the breaker opens each finish their own try.
     check(f"{what}: the breaker stops most calls to it", tried < len(during) / 2, tried)
-    print(f"      calls that still went to OpenAI: {tried} for {len(during)} requests")
+    print(f"      calls that still went to Groq: {tried} for {len(during)} requests")
     await lab.script(models={})
     await asyncio.sleep(3.2)
     after = await load(lab, keys, 10, 3)
     describe("after", after)
     used = Counter(one.headers["x-tomato-provider"] for one in after)
-    check(f"{what}: OpenAI is used again afterwards", used["openai"] >= len(after) / 2, used)
+    check(f"{what}: Groq is used again afterwards", used["groq"] >= len(after) / 2, used)
 
 
 async def slow_provider(lab: Lab) -> None:

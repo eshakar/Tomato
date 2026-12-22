@@ -28,7 +28,12 @@ RUN = uuid.uuid4()
 
 
 def trace(number: int, **changes: Any) -> dict[str, Any]:
-    attempt = {"provider": "openai", "model": "gpt-6-luna", "outcome": "ok", "duration_ms": 50}
+    attempt = {
+        "provider": "groq",
+        "model": "openai/gpt-oss-20b",
+        "outcome": "ok",
+        "duration_ms": 50,
+    }
     return {
         "request_id": f"req_{number:032x}",
         "started_at": NOON + timedelta(minutes=number),
@@ -45,8 +50,8 @@ def trace(number: int, **changes: Any) -> dict[str, Any]:
         "requested_model": "auto",
         "strategy": "cheapest",
         "chaos": None,
-        "provider": "openai",
-        "model": "gpt-6-luna",
+        "provider": "groq",
+        "model": "openai/gpt-oss-20b",
         "prompt_version": None,
         "fallback": False,
         "repair": "none",
@@ -66,9 +71,9 @@ def trace(number: int, **changes: Any) -> dict[str, Any]:
     } | changes
 
 
-def tried(*outcomes: str, model: str = "gpt-6-luna") -> list[dict[str, Any]]:
+def tried(*outcomes: str, model: str = "openai/gpt-oss-20b") -> list[dict[str, Any]]:
     return [
-        {"provider": "openai", "model": model, "outcome": outcome, "duration_ms": 7}
+        {"provider": "groq", "model": model, "outcome": outcome, "duration_ms": 7}
         for outcome in outcomes
     ]
 
@@ -103,8 +108,8 @@ def entry(team: uuid.UUID, spend: str, kind: str = "settled", **changes: Any) ->
         "key_id": uuid.uuid4(),
         "request_id": "req_" + "0" * 31 + "1",
         "attempt": 1,
-        "provider": "openai",
-        "model": "gpt-6-luna",
+        "provider": "groq",
+        "model": "openai/gpt-oss-20b",
         "provider_mode": "fixture",
         "period": NOON.date().replace(day=1),
         "at": NOON,
@@ -280,19 +285,19 @@ async def test_the_series_fills_quiet_periods(admin: httpx.AsyncClient) -> None:
 
 async def test_provider_health(admin: httpx.AsyncClient, redis_url: str) -> None:
     redis: Redis = Redis.from_url(redis_url, decode_responses=True)
-    key = "tomato:health:fixture:breaker:openai:gpt-6-luna"
+    key = "tomato:health:fixture:breaker:groq:openai/gpt-oss-20b"
     try:
         await redis.hset(key, "opened_at", str(int(NOON.timestamp() * 1000)))
         seen = await get(admin, "/metrics/providers")
         models = {view["model"]: view for view in seen["models"]}
         assert list(models) == [model.id for model in load_catalog().models]
-        luna = models["gpt-6-luna"]
-        assert (luna["breaker"], luna["opened_at"]) == ("open", "2026-06-10T12:00:00Z")
+        oss20 = models["openai/gpt-oss-20b"]
+        assert (oss20["breaker"], oss20["opened_at"]) == ("open", "2026-06-10T12:00:00Z")
         # 18 plain answers and both halves of the repair worked. Three calls failed.
-        assert (luna["calls"], luna["ok"], luna["failed"]) == (24, 20, 3)
-        assert luna["failures"] == {"connection": 1, "timeout": 1, "unavailable": 1}
-        assert luna["error_rate"] == pytest.approx(3 / 23)
-        assert (luna["duration_ms"]["count"], luna["duration_ms"]["p50"]) == (20, 50)
+        assert (oss20["calls"], oss20["ok"], oss20["failed"]) == (24, 20, 3)
+        assert oss20["failures"] == {"connection": 1, "timeout": 1, "unavailable": 1}
+        assert oss20["error_rate"] == pytest.approx(3 / 23)
+        assert (oss20["duration_ms"]["count"], oss20["duration_ms"]["p50"]) == (20, 50)
         flash = models["gemini-3.8-flash"]
         assert (flash["breaker"], flash["calls"], flash["failed"]) == ("closed", 1, 0)
     finally:

@@ -12,7 +12,7 @@ import { useData } from "@/lib/use-data";
 
 const FILTERS = {
   outcome: { label: "Result", options: { ok: "Answered", refused: "Turned away", failed: "Failed", cancelled: "Caller left" } },
-  provider: { label: "Provider", options: { openai: "OpenAI", gemini: "Gemini" } },
+  provider: { label: "Provider", options: { groq: "Groq", gemini: "Gemini" } },
   cache: { label: "Cache", options: { hit: "Hit", miss: "Miss", bypass: "Bypassed" } },
   fallback: { label: "Fallback", options: { true: "Needed one", false: "First choice answered" } },
 } as const;

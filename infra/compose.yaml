@@ -109,10 +109,10 @@ services:
     <<: *python
     command: ["python", "-m", "apps.gateway"]
     networks: [data, edge, agents]
-    secrets: [app_database_url, redis_url, openai_api_key, gemini_api_key]
+    secrets: [app_database_url, redis_url, groq_api_key, gemini_api_key]
     environment:
       <<: *env
-      OPENAI_API_KEY_FILE: /run/secrets/openai_api_key
+      GROQ_API_KEY_FILE: /run/secrets/groq_api_key
       GEMINI_API_KEY_FILE: /run/secrets/gemini_api_key
 
   control:
@@ -198,7 +198,7 @@ secrets:
   redis_url: { file: "${TOMATO_SECRETS_DIR:-../.local/compose-secrets}/redis_url" }
   admin_token: { file: "${TOMATO_SECRETS_DIR:-../.local/compose-secrets}/admin_token" }
   refund_api_key: { file: "${TOMATO_SECRETS_DIR:-../.local/compose-secrets}/refund_api_key" }
-  openai_api_key: { file: "${TOMATO_SECRETS_DIR:-../.local/compose-secrets}/openai_api_key" }
+  groq_api_key: { file: "${TOMATO_SECRETS_DIR:-../.local/compose-secrets}/groq_api_key" }
   gemini_api_key: { file: "${TOMATO_SECRETS_DIR:-../.local/compose-secrets}/gemini_api_key" }
 
 networks:

@@ -13,7 +13,7 @@ Status: **done** means built and passing its offline checks. **Partly** means a 
 | Cache hits and retries cannot hide chaos | `apps/gateway/cache.py` (`ineligible`), `routing.py` | `test_cache.py::test_chaos_is_never_hidden_by_a_hit`, `test_routing.py` | Phase 06, 11 | Done |
 | Unknown models and `auto` use the team's route policy | `apps/gateway/routing.py` | `test_routing.py` | Phase 03, 11 | Done |
 | `POST /api/eval/team`: any subset, one team and one key, 200 `{"api_key"}`, zero budget honoured, nonzero defaults | `apps/control/evaluator.py` | `test_teams.py`, `test_metering.py`; `devtools/evaluator.py` | Phase 01, 11 (`evaluate.ps1` 73 of 73) | Done |
-| `GET /api/eval/providers` lists the names chaos accepts | `apps/control/evaluator.py` | `test_teams.py` | Phase 01, 11 | Done |
+| `GET /api/eval/providers` lists the names chaos accepts | `apps/control/evaluator.py` | `test_teams.py` | Phase 01, 11 | Done, with a difference: it returns `["groq","gemini"]`, not the spec's example `["openai","gemini"]`, since Groq replaced OpenAI at the user's choice. The spec asks for the configured names |
 | `TOMATO_EVAL_ENABLED`: off means 404 and no chaos; usable without an admin session | `shared/config.py`, `apps/control/app.py` | `test_teams.py`, `test_chat.py`, `test_config.py` | Phase 11 (`evaluate.ps1 -Hooks off` 6 of 6) | Done |
 
 ## Phases
@@ -22,7 +22,7 @@ Status: **done** means built and passing its offline checks. **Partly** means a 
 |---|---|---|---|---|---|
 | 00 | Separate processes, one origin, proxy routes, SSE unbuffered, health and readiness, startup order, CI | `apps/*/__main__.py`, `infra/compose.yaml`, `infra/routes.caddy`, `.github/workflows/ci.yml` | `test_boundaries.py`, `test_proxy_routes.py`, `test_compose.py`, `test_health.py` | Phase 00, CI | Done |
 | 01 | Teams, hashed keys, rotation and revocation, admin auth, audit, cached configuration with invalidation | `apps/control/teams.py`, `admin.py`, `shared/keys.py`, `apps/gateway/directory.py` | `test_teams.py` | Phase 01 | Done |
-| 02 | OpenAI and Gemini adapters, streaming, tools, labelled fixtures, real mode never uses fixtures | `apps/gateway/providers/` | `test_providers.py`, `test_chat.py`, `test_config.py` | Phase 02 | Done offline. Live pending |
+| 02 | Provider adapters (Groq, which replaced OpenAI on 22 December, and Gemini), streaming, tools, labelled fixtures, real mode never uses fixtures | `apps/gateway/providers/` | `test_providers.py`, `test_chat.py`, `test_config.py` | Phase 02 | Done offline. Live pending |
 | 03 | Cheapest, fastest, best quality; fallback; shared breaker with probe lease | `apps/gateway/routing.py`, `dispatch.py`, `health.py` | `test_routing.py`, `scripts/drills.ps1` | Phase 03, 11; CI drills | Done offline. Live pending |
 | 04 | Redaction before anything reads text, blocked topics, JSON schema checks and repair | `apps/gateway/guardrails.py`, `topics.py`, `structured.py` | `test_guardrails.py` | Phase 04 | Done offline. Live pending |
 | 05 | RPM, token caps, INR budgets, hold then settle once, append-only ledger | `apps/gateway/ratelimit.py`, `metering.py`, `shared/billing.py`, migration 0009 | `test_ratelimit.py`, `test_metering.py`, `test_billing.py`, `test_db_roles.py` | Phase 05, 11 | Done offline. Live pending |

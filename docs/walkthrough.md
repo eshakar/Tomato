@@ -38,7 +38,7 @@ Closing runs as its own task, retried after 0.2, 1 and 5 seconds, and is shielde
 
 **Chaos stays in its request.** `X-Tomato-Chaos: fail-provider=<name>` is read only when `TOMATO_EVAL_ENABLED=true` (`parse_chaos`). It removes that provider from this request's route before any call. The provider is never contacted, so the breaker records nothing and other requests are unaffected (`test_chaos_skips_a_provider_for_one_request_only`). A chaos request bypasses the cache, so a hit cannot hide it (`tests/test_cache.py::test_chaos_is_never_hidden_by_a_hit`). Retries cannot hide it either, because the named provider is out of the plan for every attempt (`test_chaos_provider_is_not_used_even_when_the_other_one_is_down`).
 
-Drill on 22 December, Linux CI with real Redis: with OpenAI silent for 30 s, all 50 requests were answered by Gemini, and 10 tried OpenAI before its breaker opened. Afterwards OpenAI answered 25 of the next 30.
+Drill on 22 December, Linux CI with real Redis, before Groq replaced OpenAI (the provider was synthetic either way): with OpenAI silent for 30 s, all 50 requests were answered by Gemini, and 10 tried OpenAI before its breaker opened. Afterwards OpenAI answered 25 of the next 30.
 
 ## 3. How do you prevent a wrong cache hit?
 

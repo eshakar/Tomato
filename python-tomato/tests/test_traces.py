@@ -89,7 +89,11 @@ def test_a_complete_answer(stream: Stream, gateway: Gateway, upstream: Upstream)
     assert (event.status, event.outcome, event.error_code) == (200, "ok", None)
     assert event.key_prefix and key.startswith(event.key_prefix) and event.key_prefix != key
     assert event.team_id and event.key_id
-    assert (event.provider, event.model, event.strategy) == ("openai", "gpt-6-luna", "cheapest")
+    assert (event.provider, event.model, event.strategy) == (
+        "groq",
+        "openai/gpt-oss-20b",
+        "cheapest",
+    )
     assert (event.agent_run_id, event.agent_step) == (run, 3)
     assert (event.input_tokens, event.output_tokens, event.billing) == (1000, 50, "settled")
     settled = gateway.entries("reserved", "settled")[-1]
@@ -164,7 +168,7 @@ def test_a_failure_and_a_fallback(stream: Stream, start: Start, upstream: Upstre
     [key] = gateway.team()
     assert gateway.post(key).status_code == 503  # the scripted provider answers 500
     upstream.reply = answer()
-    reply = gateway.post(key, headers={"X-Tomato-Chaos": "fail-provider=openai"})
+    reply = gateway.post(key, headers={"X-Tomato-Chaos": "fail-provider=groq"})
     assert reply.headers["x-tomato-provider"] == "gemini"
     failed, rescued = stream.events(2)
     assert (failed.status, failed.outcome) == (503, "failed")
@@ -172,9 +176,9 @@ def test_a_failure_and_a_fallback(stream: Stream, start: Start, upstream: Upstre
     assert {(a.outcome, a.status, a.billing) for a in failed.attempts} == {
         ("unavailable", 500, "released")
     }
-    assert (rescued.outcome, rescued.fallback, rescued.chaos) == ("ok", True, "openai")
+    assert (rescued.outcome, rescued.fallback, rescued.chaos) == ("ok", True, "groq")
     assert [(a.provider, a.outcome) for a in rescued.attempts] == [
-        ("openai", "chaos"),
+        ("groq", "chaos"),
         ("gemini", "ok"),
     ]
 
@@ -228,7 +232,7 @@ def test_cache_hits_and_repairs(stream: Stream, gateway: Gateway, upstream: Upst
         assert asked < 200
         time.sleep(0.05)
     hit = stream.events(asked)[-1]
-    assert (hit.cache_result, hit.outcome, hit.model) == ("hit", "ok", "gpt-6-luna")
+    assert (hit.cache_result, hit.outcome, hit.model) == ("hit", "ok", "openai/gpt-oss-20b")
     assert hit.attempts == [] and hit.cost_inr == 0 and hit.billing == "none"
 
     schema = {"type": "object", "properties": {"n": {"type": "integer"}}, "required": ["n"]}
@@ -328,7 +332,7 @@ def make_event(**changes: Any) -> TraceEvent:
         "outcome": "ok",
         "total_ms": 10,
         "cost_inr": Decimal("0.0123"),
-        "attempts": [{"provider": "openai", "model": "m", "outcome": "ok", "cost_inr": "0.0123"}],
+        "attempts": [{"provider": "groq", "model": "m", "outcome": "ok", "cost_inr": "0.0123"}],
     }
     return TraceEvent.model_validate(values | changes)
 

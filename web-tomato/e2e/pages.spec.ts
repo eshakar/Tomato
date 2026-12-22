@@ -5,7 +5,7 @@ const WIDTHS = [390, 768, 1440];
 
 async function busyTeam(platform: Platform): Promise<Team> {
   const team = await platform.team({ monthly_budget_inr: 50 });
-  for (const chaos of [undefined, "openai", "gemini", undefined]) {
+  for (const chaos of [undefined, "groq", "gemini", undefined]) {
     await platform.ask(team.key, `How do I prune a tomato plant? ${crypto.randomUUID()}`, chaos);
   }
   await platform.admin("POST", `/teams/${team.id}/examples/refunds`);
@@ -65,7 +65,7 @@ test("the 3D view is fetched only when asked for", async ({ page, platform }) =>
   await signIn(page, `/?team=${team.id}`);
   await expect(page.getByRole("region", { name: "Latest requests" })).toBeVisible();
   await page.goto(`/providers?team=${team.id}`);
-  await expect(page.getByRole("region", { name: "Models of OpenAI" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Models of Groq" })).toBeVisible();
   await page.waitForLoadState("load");
   await Promise.all(reads);
   expect(scripts).toEqual([]);

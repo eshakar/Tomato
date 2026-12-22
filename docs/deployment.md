@@ -11,7 +11,7 @@ There are two deployments of the same code, each on its own server, because both
 | Evaluator spending | None: pool budget 0 | All evaluator teams share `TOMATO_EVAL_MONTHLY_BUDGET_INR`, INR 500 in the example |
 | Env file | [infra/deploy/production.env.example](../infra/deploy/production.env.example) | [infra/deploy/evaluator.env.example](../infra/deploy/evaluator.env.example) |
 
-Both refuse fixture mode, so each needs working OpenAI and Gemini keys.
+Both refuse fixture mode, so each needs working Groq and Gemini keys.
 
 ## What a deployment is
 
@@ -50,7 +50,7 @@ sudo pwsh scripts/deploy.ps1 -EnvFile /etc/tomato/evaluator/deploy.env -Action s
 Put each provider key in its file without echoing it. Paste, press Enter, then Ctrl+D:
 
 ```powershell
-sudo install -m 444 /dev/stdin /etc/tomato/evaluator/secrets/openai_api_key
+sudo install -m 444 /dev/stdin /etc/tomato/evaluator/secrets/groq_api_key
 ```
 
 ```powershell
@@ -99,7 +99,7 @@ Every migration is compatible with the release before it, and readiness accepts 
 - **Per team.** Every team has a monthly budget in rupees, checked before each provider call. A call is held first and settled once (`apps/gateway/metering.py`).
 - **Evaluator teams.** Whatever budget a caller asks for, all evaluator teams also share one pool. When it is used up they get 429 `budget_exceeded`, with a message naming the shared budget, until the month turns. At most `TOMATO_EVAL_MAX_TEAMS_PER_HOUR` teams can be made an hour, and each expires after `TOMATO_EVAL_TEAM_TTL_HOURS`.
 - **Watching it.** `GET /api/admin/metrics/budgets` returns each team's budget and the evaluator pool: budget, spent, held, left, active and expired teams, and teams made in the last hour. The console's overview shows the same.
-- **At the provider.** Budgets depend on the prices in `shared/catalog.json`, which are edited by hand. Also set a monthly spending limit in the OpenAI and Google AI accounts whose keys you use. That is the only limit that does not depend on this code.
+- **At the provider.** Budgets depend on the prices in `shared/catalog.json`, which are edited by hand. Also set a monthly spending limit in the Groq and Google AI accounts whose keys you use. That is the only limit that does not depend on this code.
 
 ## Cleanup
 
@@ -128,6 +128,6 @@ These need you, and none can be done from this repository:
 1. **Eligibility.** The brief's unlock time is not recorded anywhere I can read. The repository `eshakar/Tomato` was created on 2026-12-21 at 05:31:38 UTC (GitHub API). Whether that is after the unlock must be checked against the actual unlock time, not a commit date.
 2. **Two servers**, one per deployment, with Docker, Compose 2.24+, Git and PowerShell 7.
 3. **Two domain names**, with DNS pointing at each server, and an email address for Let's Encrypt.
-4. **Provider keys** for OpenAI and Gemini for each deployment, with a monthly spending limit set at each provider.
+4. **Provider keys** for Groq and Gemini for each deployment, with a monthly spending limit set at each provider. Check Groq's rate limits for your plan first. Its pages disagree: the models page shows 1,000 requests a minute for gpt-oss-120b on the Developer plan, while the rate-limits page shows 10 a minute and 100 a day. At the lower figures, one eval comparison (96 calls) or a contract run would not fit in a day.
 5. **Your authorization** to deploy and to spend money on provider calls.
 6. After deploying: the public smoke, contract suite and evaluator against each public URL, and the live checks still pending from earlier phases.

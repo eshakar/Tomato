@@ -56,14 +56,21 @@ def serve(
     return server, f"http://127.0.0.1:{sock.getsockname()[1]}"
 
 
+# Port 9 (discard) on loopback: nothing listens there in tests.
+CLOSED_PORT = "http://127.0.0.1:9/v1/"
+
+
 @pytest.fixture(autouse=True)
 def clean_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     """A developer's own settings must not change test results."""
     for name in list(os.environ):
         if name.startswith("TOMATO_") and not name.startswith("TOMATO_TEST_"):
             monkeypatch.delenv(name)
-    for name in ("OPENAI_API_KEY", "GEMINI_API_KEY"):
+    for name in ("GROQ_API_KEY", "GEMINI_API_KEY"):
         monkeypatch.delenv(name, raising=False)
+    # A test that forgets its stand-in provider gets a refused connection, never the real one.
+    for name in ("TOMATO_GROQ_BASE_URL", "TOMATO_GEMINI_BASE_URL"):
+        monkeypatch.setenv(name, CLOSED_PORT)
 
 
 @pytest.fixture(scope="session")
@@ -202,9 +209,9 @@ def upstream() -> Iterator[Upstream]:
 def real_mode(upstream: Upstream) -> dict[str, str]:
     return {
         "TOMATO_PROVIDER_MODE": "real",
-        "TOMATO_OPENAI_BASE_URL": upstream.url,
+        "TOMATO_GROQ_BASE_URL": upstream.url,
         "TOMATO_GEMINI_BASE_URL": upstream.url,
-        "OPENAI_API_KEY": "canary-openai-key",
+        "GROQ_API_KEY": "canary-groq-key",
         "GEMINI_API_KEY": "canary-gemini-key",
     }
 
@@ -320,7 +327,10 @@ class Gateway:
             time.sleep(0.05)
 
     def post(self, key: str, *, headers: Any = None, **body: Any) -> httpx.Response:
-        body = {"model": "gpt-6-luna", "messages": [{"role": "user", "content": "hello"}]} | body
+        body = {
+            "model": "openai/gpt-oss-20b",
+            "messages": [{"role": "user", "content": "hello"}],
+        } | body
         headers = {"Authorization": f"Bearer {key}"} | (headers or {})
         path = f"{self.url}/v1/chat/completions"
         return httpx.post(path, json=body, headers=headers, timeout=20, trust_env=False)

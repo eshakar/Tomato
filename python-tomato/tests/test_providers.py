@@ -13,7 +13,7 @@ from pydantic import SecretStr
 from apps.gateway.chat_request import parse_chat_request
 from apps.gateway.providers.compatible import CompatibleProvider, sse_data
 from apps.gateway.providers.gemini import PLACEHOLDER_SIGNATURE, GeminiProvider
-from apps.gateway.providers.openai import OpenAIProvider
+from apps.gateway.providers.groq import GroqProvider
 from apps.gateway.providers.pool import POOLS, SplitTransport
 from apps.gateway.providers.registry import build_providers
 from apps.gateway.providers.types import Delta, FailureKind, ProviderCall, ProviderError, Usage
@@ -26,7 +26,7 @@ WEATHER = {"type": "function", "function": {"name": "weather", "parameters": {"d
 Handler = Callable[[httpx.Request], httpx.Response]
 
 
-def call(model: str = "gpt-6-luna", **body: Any) -> ProviderCall:
+def call(model: str = "openai/gpt-oss-20b", **body: Any) -> ProviderCall:
     spec = CATALOG.find(model)
     assert spec
     request = {"messages": [{"role": "user", "content": CANARY}]} | body
@@ -84,19 +84,21 @@ TOOL_HISTORY = [
 ]
 
 
-async def test_openai_body() -> None:
+async def test_groq_body() -> None:
     history = json.loads(json.dumps(TOOL_HISTORY))
     history[2]["tool_calls"][0]["extra_content"] = {"google": {"thought_signature": "s"}}
+    history[1]["name"] = "customer"  # Groq refuses messages[].name with a 400
     body = await sent_by(
-        OpenAIProvider, call(messages=history, tools=[WEATHER], max_tokens=50, temperature=0.2)
+        GroqProvider, call(messages=history, tools=[WEATHER], max_tokens=50, temperature=0.2)
     )
-    assert body["model"] == "gpt-6-luna"
-    assert body["reasoning_effort"] == "none", "Luna refuses tools with reasoning on"
-    assert body["store"] is False
+    assert body["model"] == "openai/gpt-oss-20b"
+    assert body["include_reasoning"] is False, "gpt-oss reasoning text is never passed on"
+    assert "store" not in body and "reasoning_effort" not in body
     assert body["max_completion_tokens"] == 50 and "max_tokens" not in body
-    assert "temperature" not in body
+    assert body["temperature"] == 0.2
     assert "extra_content" not in json.dumps(body)
-    assert body["messages"][0]["role"] == "developer"
+    assert not any("name" in message for message in body["messages"])
+    assert body["messages"][0]["role"] == "system", "developer is not documented by Groq"
     assert "refusal" not in body["messages"][2]
     assert body["tools"][0]["function"]["parameters"] == {"default": None}, "schema was altered"
 
@@ -126,7 +128,7 @@ async def test_openai_tool_arguments_arrive_in_fragments_with_a_stable_index() -
         return {"index": index, "function": function, **extra}
 
     provider = adapter(
-        OpenAIProvider,
+        GroqProvider,
         replying(
             chunk(tool_calls=[part(0, "", id="c1", function={"name": "weather"})]),
             chunk(tool_calls=[part(0, '{"ci')]),
@@ -219,7 +221,7 @@ async def test_error_statuses_are_classified_without_their_text(
     streaming: bool, status: int, body: Any, kind: FailureKind, code: str | None
 ) -> None:
     provider = adapter(
-        OpenAIProvider,
+        GroqProvider,
         lambda _: httpx.Response(status, json=body, headers={"Retry-After": "7"}),
     )
     with pytest.raises(ProviderError) as caught:
@@ -245,7 +247,7 @@ async def test_network_failures_are_classified(
     def handler(_: httpx.Request) -> httpx.Response:
         raise failure
 
-    provider = adapter(OpenAIProvider, handler)
+    provider = adapter(GroqProvider, handler)
     with pytest.raises(ProviderError) as caught:
         await (collect(provider, call()) if streaming else provider.complete(call()))
     assert caught.value.kind is kind
@@ -253,7 +255,7 @@ async def test_network_failures_are_classified(
 
 @pytest.mark.parametrize("body", [{}, {"choices": []}, {"choices": [{}]}, [], "text"])
 async def test_malformed_success_is_an_invalid_response(body: Any) -> None:
-    provider = adapter(OpenAIProvider, lambda _: httpx.Response(200, json=body))
+    provider = adapter(GroqProvider, lambda _: httpx.Response(200, json=body))
     with pytest.raises(ProviderError) as caught:
         await provider.complete(call())
     assert caught.value.kind is FailureKind.INVALID_RESPONSE
@@ -273,7 +275,7 @@ async def test_a_stream_that_ends_early_is_never_reported_as_finished(
 ) -> None:
     seen: list[Delta] = []
     with pytest.raises(ProviderError) as caught:
-        async for delta in adapter(OpenAIProvider, handler).stream(call()):
+        async for delta in adapter(GroqProvider, handler).stream(call()):
             seen.append(delta)
     assert caught.value.kind is kind
     assert seen == [Delta(content="half")]
@@ -292,7 +294,7 @@ async def test_the_body_is_read_to_its_end_so_the_connection_can_be_used_again()
         yield events(chunk(content="late"))  # nothing after [DONE] is used
         ended.append(True)
 
-    provider = adapter(OpenAIProvider, lambda _: httpx.Response(200, content=body()))
+    provider = adapter(GroqProvider, lambda _: httpx.Response(200, content=body()))
     assert await collect(provider, call()) == [Delta(content="hi"), Delta(finish_reason="stop")]
     assert ended
 
@@ -303,7 +305,7 @@ async def test_a_body_that_goes_on_after_done_is_not_waited_for() -> None:
         await asyncio.sleep(60)
         yield b""
 
-    provider = adapter(OpenAIProvider, lambda _: httpx.Response(200, content=body()))
+    provider = adapter(GroqProvider, lambda _: httpx.Response(200, content=body()))
     began = time.monotonic()
     assert await collect(provider, call()) == [Delta(content="hi"), Delta(finish_reason="stop")]
     assert time.monotonic() - began < 2
@@ -315,10 +317,10 @@ async def test_a_body_that_goes_on_after_done_is_not_waited_for() -> None:
 def test_catalogue_refuses_ambiguous_names_and_a_missing_provider() -> None:
     data = CATALOG.model_dump(mode="json")
     clash = json.loads(json.dumps(data))
-    clash["models"][1]["aliases"] = ["gpt-6-luna"]
+    clash["models"][1]["aliases"] = ["openai/gpt-oss-20b"]
     with pytest.raises(ValueError, match="share a name"):
         Catalog.model_validate(clash)
-    data["models"] = [m for m in data["models"] if m["provider"] == "openai"]
+    data["models"] = [m for m in data["models"] if m["provider"] == "groq"]
     with pytest.raises(ValueError, match="no model for: gemini"):
         Catalog.model_validate(data)
 
@@ -353,7 +355,7 @@ async def test_calls_take_turns_across_small_pools() -> None:
 def test_real_providers_get_split_pools_of_the_same_total_size() -> None:
     key = SecretStr("test-only")
     settings = GatewaySettings.model_construct(
-        provider_mode=ProviderMode.REAL, openai_api_key=key, gemini_api_key=key
+        provider_mode=ProviderMode.REAL, groq_api_key=key, gemini_api_key=key
     )
     for provider in build_providers(settings).values():
         transport = provider._client._transport  # type: ignore[attr-defined]

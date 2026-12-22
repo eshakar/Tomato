@@ -151,7 +151,7 @@ def open_shop(
         asyncio.run(_set_up(gateway.database, secret))
         # The gateway has read its settings. From here on the provider keys do not exist, and
         # settings that the OpenAI SDK would read by itself point nowhere.
-        for name in ("OPENAI_API_KEY", "GEMINI_API_KEY"):
+        for name in ("GROQ_API_KEY", "GEMINI_API_KEY"):
             monkeypatch.delenv(name)
         monkeypatch.setenv("OPENAI_BASE_URL", "http://127.0.0.1:1/direct")
         monkeypatch.setenv("HTTP_PROXY", "http://127.0.0.1:1")

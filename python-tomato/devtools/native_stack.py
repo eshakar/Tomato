@@ -38,7 +38,7 @@ ADMIN_TOKEN = "TOMATO_ADMIN_TOKEN"  # noqa: S105 - a variable name, not a token
 REFUND_KEY = "TOMATO_REFUND_API_KEY"
 # Which process may see which secret. Nothing else inherits them.
 SECRETS = {
-    "gateway": ("OPENAI_API_KEY", "GEMINI_API_KEY"),
+    "gateway": ("GROQ_API_KEY", "GEMINI_API_KEY"),
     "control": (ADMIN_TOKEN,),
     "refund-agent": (REFUND_KEY,),
 }

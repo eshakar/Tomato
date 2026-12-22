@@ -30,7 +30,7 @@ from shared.prompts import PromptContent
 from tests.conftest import BACKEND, USAGE, Gateway, Upstream, answer, real_mode
 from tests.platforms import Platform, eventually
 
-LUNA, LITE = "gpt-6-luna", "gemini-3.5-flash-lite"
+OSS20, LITE = "openai/gpt-oss-20b", "gemini-3.5-flash-lite"
 LABELS = ["yes", "no"]
 CASES = [
     {"id": "a", "variables": {"q": "alpha"}, "expected": "yes"},
@@ -91,9 +91,9 @@ def test_datasets_must_be_consistent() -> None:
 
 def reading(headers: dict[str, str] | None = None, **changes: Any) -> Outcome:
     job = Job(uuid.uuid4(), "lease", "key", "p", LABELS, 100, "real")
-    case = Case(2, LUNA, "a", "yes", {})
+    case = Case(2, OSS20, "a", "yes", {})
     choice = {"message": {"content": "yes"}, "finish_reason": "stop"} | changes.pop("choice", {})
-    body = {"model": LUNA, "choices": [choice], "usage": USAGE} | changes
+    body = {"model": OSS20, "choices": [choice], "usage": USAGE} | changes
     right = {"x-tomato-provider-mode": "real", "x-tomato-prompt": "p@2", "x-tomato-cache": "bypass"}
     outcome = Outcome()
     runner = Runner.__new__(Runner)
@@ -162,7 +162,7 @@ class Lab:
         plan = {
             "prompt": "judge",
             "prompt_versions": [1, 2],
-            "models": [LUNA, LITE],
+            "models": [OSS20, LITE],
             "dataset": "letters",
             "provider_mode": "real",
             "budget_inr": 100,
@@ -236,7 +236,7 @@ async def test_known_answers_give_known_scores(lab: Lab, upstream: Upstream) -> 
     def reply(version: int, model: str, question: str) -> Response:
         if version == 2:  # always right
             return answer(f" {RIGHT[question].upper()}. ")()
-        if model == LUNA:  # always "yes": two of four
+        if model == OSS20:  # always "yes": two of four
             return answer("yes")()
         # Right, wrong, not a label, and an answer that was cut off.
         texts = {"alpha": "yes", "beta": "no", "gamma": "no, I think", "delta": "no"}
@@ -252,12 +252,12 @@ async def test_known_answers_give_known_scores(lab: Lab, upstream: Upstream) -> 
     seen = await lab.get(run["id"])
     assert (seen["status"], seen["cases_done"], seen["cases_total"]) == ("finished", 16, 16)
     cells = {(c["prompt_version"], c["model"]): c for c in seen["cells"]}
-    assert list(cells) == [(1, LUNA), (1, LITE), (2, LUNA), (2, LITE)]
+    assert list(cells) == [(1, OSS20), (1, LITE), (2, OSS20), (2, LITE)]
     names = ("accuracy", "coverage", "correct", "answered", "failed", "unknown_label")
     assert {cell: tuple(values[n] for n in names) for cell, values in cells.items()} == {
-        (1, LUNA): (0.5, 1.0, 2, 4, 0, 0),
+        (1, OSS20): (0.5, 1.0, 2, 4, 0, 0),
         (1, LITE): (0.25, 0.75, 1, 3, 1, 1),
-        (2, LUNA): (1.0, 1.0, 4, 4, 0, 0),
+        (2, OSS20): (1.0, 1.0, 4, 4, 0, 0),
         (2, LITE): (1.0, 1.0, 4, 4, 0, 0),
     }
     catalog = load_catalog()
@@ -324,7 +324,7 @@ async def test_the_example_runs_as_labelled_fixtures(platform: Platform) -> None
 @pytest.mark.integration
 async def test_another_model_never_stands_in(lab: Lab, upstream: Upstream) -> None:
     def reply(version: int, model: str, question: str) -> Response:
-        return JSONResponse({}, 500) if model == LUNA else answer(RIGHT[question])()
+        return JSONResponse({}, 500) if model == OSS20 else answer(RIGHT[question])()
 
     script(upstream, reply)
     run = await lab.start()
@@ -334,13 +334,13 @@ async def test_another_model_never_stands_in(lab: Lab, upstream: Upstream) -> No
         (c["prompt_version"], c["model"]): (c["accuracy"], c["coverage"]) for c in seen["cells"]
     }
     assert results == {
-        (1, LUNA): (0.0, 0.0),
+        (1, OSS20): (0.0, 0.0),
         (1, LITE): (1.0, 1.0),
-        (2, LUNA): (0.0, 0.0),
+        (2, OSS20): (0.0, 0.0),
         (2, LITE): (1.0, 1.0),
     }
     assert Counter(request["model"] for request in upstream.requests)[LITE] == 8
-    failed = [r for r in await lab.get(f"{run['id']}/results") if r["model"] == LUNA]
+    failed = [r for r in await lab.get(f"{run['id']}/results") if r["model"] == OSS20]
     assert {(r["status"], r["tries"], len(r["request_ids"])) for r in failed} == {("failed", 2, 2)}
     assert all(r["error_code"] for r in failed)
 
@@ -356,7 +356,7 @@ async def test_trouble_that_passes_is_retried(lab: Lab, upstream: Upstream) -> N
         return JSONResponse({}, 503) if failing else answer(RIGHT[question])()
 
     script(upstream, reply)
-    run = await lab.start(models=[LUNA], prompt_versions=[1])
+    run = await lab.start(models=[OSS20], prompt_versions=[1])
     await lab.runner().work_once()
     cell = (await lab.get(run["id"]))["cells"][0]
     assert (cell["accuracy"], cell["failed"]) == (1.0, 0)
@@ -567,7 +567,7 @@ async def test_repeating_a_request_starts_one_run(lab: Lab) -> None:
     plan = {
         "prompt": "judge",
         "prompt_versions": [1],
-        "models": [LUNA],
+        "models": [OSS20],
         "dataset": "letters",
         "provider_mode": "real",
         "budget_inr": "5",
@@ -592,8 +592,8 @@ async def test_runs_that_are_refused(lab: Lab) -> None:
     await lab.start(status=409, provider_mode="fixture")
     await lab.start(status=422, provider_mode=None)
     await lab.start(status=422, budget_inr=None)
-    await lab.start(status=422, models=[LUNA, "unknown-model"])
-    await lab.start(status=422, models=[LUNA, f"openai/{LUNA}"])
+    await lab.start(status=422, models=[OSS20, "unknown-model"])
+    await lab.start(status=422, models=[OSS20, f"openai/{OSS20}"])
     await lab.start(status=422, prompt_versions=[1, 1])
     await lab.start(status=404, prompt_versions=[3])
     await lab.start(status=404, dataset="nothing")
