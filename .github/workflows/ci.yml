@@ -14,6 +14,16 @@ concurrency:
 
 # No repository secrets are used, so fork pull requests run every job.
 jobs:
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with: { persist-credentials: false, fetch-depth: 0 }
+      # Every commit of every branch, the tracked files and unignored new files. Standard library only.
+      - run: python3 -m devtools.secret_scan
+        working-directory: python-tomato
+
   python:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -95,14 +105,34 @@ jobs:
       - run: ./scripts/init-env.ps1
       - run: ./scripts/compose.ps1 config --quiet
       - run: ./scripts/compose.ps1 run --rm --no-deps proxy caddy validate --config /etc/caddy/Caddyfile
+      - name: Check both deployment configurations
+        run: |
+          foreach ($kind in 'production', 'evaluator') {
+            $file = ".local/$kind.env"
+            (Get-Content "infra/deploy/$kind.env.example") `
+              -replace '^TOMATO_DOMAIN=$', "TOMATO_DOMAIN=$kind.example.test" `
+              -replace '^TOMATO_ACME_EMAIL=$', 'TOMATO_ACME_EMAIL=ops@example.test' `
+              -replace '^TOMATO_SECRETS_DIR=.*', 'TOMATO_SECRETS_DIR=../.local/compose-secrets' |
+              Set-Content $file
+            docker compose --env-file $file -f infra/compose.yaml -f infra/compose.deploy.yaml config --quiet
+            if ($LASTEXITCODE) { throw "$kind configuration is invalid" }
+          }
+          docker run --rm -v "${PWD}/infra:/etc/caddy:ro" -e TOMATO_DOMAIN=tomato.example.test `
+            -e TOMATO_ACME_EMAIL=ops@example.test caddy:2.11.9-alpine `
+            caddy validate --config /etc/caddy/Caddyfile.deploy
+          if ($LASTEXITCODE) { throw 'Caddyfile.deploy is invalid' }
       - run: ./scripts/compose.ps1 up --build --wait --wait-timeout 300
       - run: ./scripts/smoke.ps1
+      - run: ./scripts/public-smoke.ps1 -BaseUrl http://127.0.0.1:8080 -Hooks off
       - run: ./scripts/contract.ps1 -Hooks off
       - run: ./scripts/evaluate.ps1 -Hooks off
       - name: Turn the evaluator hooks on
         run: ./scripts/compose.ps1 up --wait --wait-timeout 120
         env: { TOMATO_EVAL_ENABLED: "true" }
       - run: ./scripts/contract.ps1 -Hooks on
+      - run: ./scripts/public-smoke.ps1 -BaseUrl http://127.0.0.1:8080 -Hooks on -Stream
+      - name: Retire expired evaluator teams
+        run: ./scripts/compose.ps1 exec -T control python -m apps.control.cleanup
       - run: ./scripts/evaluate.ps1 -Hooks on
       - run: ./scripts/sdk.ps1
       - uses: pnpm/action-setup@v6.1.1

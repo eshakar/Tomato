@@ -40,11 +40,14 @@ from tests.platforms import platform, start_platform  # noqa: F401 - fixtures fo
 BACKEND = Path(__file__).resolve().parent.parent
 
 
-def serve(app: FastAPI, lifespan: Literal["on", "off"] = "on") -> tuple[uvicorn.Server, str]:
+def serve(
+    app: FastAPI, lifespan: Literal["on", "off"] = "on", *, server_header: bool = True
+) -> tuple[uvicorn.Server, str]:
     """Runs an app on a real local port, for behaviour that in-process calls cannot show."""
     sock = socket.socket()
     sock.bind(("127.0.0.1", 0))
-    server = uvicorn.Server(uvicorn.Config(app, log_level="error", lifespan=lifespan))
+    config = uvicorn.Config(app, log_level="error", lifespan=lifespan, server_header=server_header)
+    server = uvicorn.Server(config)
     threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True).start()
     deadline = time.monotonic() + 10
     while not server.started:

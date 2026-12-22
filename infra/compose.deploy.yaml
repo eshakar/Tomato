@@ -1,0 +1,20 @@
+# Deployment override: public HTTPS on 80 and 443, certificates kept in a volume.
+# Use with a deployment env file, through scripts/deploy.ps1 (docs/deployment.md).
+services:
+  proxy:
+    ports: !override
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      TOMATO_DOMAIN: ${TOMATO_DOMAIN:?set TOMATO_DOMAIN in the deployment env file}
+      TOMATO_ACME_EMAIL: ${TOMATO_ACME_EMAIL:?set TOMATO_ACME_EMAIL in the deployment env file}
+    volumes: !override
+      - ./Caddyfile.deploy:/etc/caddy/Caddyfile:ro
+      - ./routes.caddy:/etc/caddy/routes.caddy:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  caddy-data:
+  caddy-config:

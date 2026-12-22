@@ -1,0 +1,39 @@
+# The public routes, shared by Caddyfile (local) and Caddyfile.deploy (TLS).
+# tests/test_proxy_routes.py keeps devtools/dev_proxy.py in step with them.
+# flush_interval -1 sends every chunk at once, which server-sent events need.
+(tomato_routes) {
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		X-Frame-Options DENY
+		-Server
+	}
+
+	handle /v1/* {
+		reverse_proxy gateway:8000 {
+			flush_interval -1
+		}
+	}
+	handle /api/eval/* {
+		reverse_proxy control:8000
+	}
+	handle /api/admin/* {
+		reverse_proxy control:8000
+	}
+	handle /api/health {
+		reverse_proxy control:8000
+	}
+	handle /api/refunds/* {
+		reverse_proxy refund-agent:8000 {
+			flush_interval -1
+		}
+	}
+	# Unknown API paths are refused here, so they never fall through to the UI.
+	handle /api/* {
+		header Content-Type application/json
+		respond `{"detail":"Not Found"}` 404
+	}
+	handle /* {
+		reverse_proxy web:3000
+	}
+}

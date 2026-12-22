@@ -1,9 +1,12 @@
-# Run through scripts/compose.ps1, or from the repo root:
-#   docker compose --env-file .env -f infra/compose.yaml up --build --wait
+# Local: run through scripts/compose.ps1, which writes the secret files from .env first.
+# Deployment: add compose.deploy.yaml and a deployment env file (docs/deployment.md).
+#
+# Every secret is a file mounted under /run/secrets, read through NAME_FILE settings, so none
+# appears in a container's environment or in `docker inspect`.
 name: tomato
 
 x-python: &python
-  image: tomato-python:local
+  image: tomato-python:${TOMATO_IMAGE_TAG:-local}
   build:
     context: ../python-tomato
   init: true
@@ -11,6 +14,7 @@ x-python: &python
   stop_grace_period: 30s
   security_opt: ["no-new-privileges:true"]
   networks: [data, edge]
+  secrets: [app_database_url, redis_url]
   depends_on:
     migrate: { condition: service_completed_successfully }
     postgres: { condition: service_healthy }
@@ -29,8 +33,10 @@ x-env: &env
   TOMATO_LOG_LEVEL: ${TOMATO_LOG_LEVEL:-INFO}
   TOMATO_BILLING_TIMEZONE: ${TOMATO_BILLING_TIMEZONE:-Asia/Kolkata}
   TOMATO_EVAL_MONTHLY_BUDGET_INR: ${TOMATO_EVAL_MONTHLY_BUDGET_INR:-1000}
-  TOMATO_DATABASE_URL: &database_url postgresql+asyncpg://tomato:${POSTGRES_PASSWORD:?run scripts/init-env.ps1}@postgres:5432/tomato
-  TOMATO_REDIS_URL: redis://:${REDIS_PASSWORD:?run scripts/init-env.ps1}@redis:6379/0
+  TOMATO_DATABASE_CONNECTIONS: ${TOMATO_DATABASE_CONNECTIONS:-15}
+  # The services' role: rows only, no schema changes, no rewriting of history.
+  TOMATO_DATABASE_URL_FILE: /run/secrets/app_database_url
+  TOMATO_REDIS_URL_FILE: /run/secrets/redis_url
   TOMATO_BIND_HOST: 0.0.0.0
   TOMATO_PORT: "8000"
 
@@ -39,10 +45,11 @@ services:
     image: pgvector/pgvector:0.8.7-pg17-bookworm
     restart: unless-stopped
     networks: [data]
+    secrets: [postgres_password]
     environment:
       POSTGRES_USER: tomato
       POSTGRES_DB: tomato
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run scripts/init-env.ps1}
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
     volumes: ["postgres-data:/var/lib/postgresql/data"]
     healthcheck:
       # Over TCP, because the image's init phase answers on the local socket only.
@@ -56,40 +63,44 @@ services:
     image: redis:8.2.13-bookworm
     restart: unless-stopped
     networks: [data]
-    environment:
-      REDISCLI_AUTH: ${REDIS_PASSWORD:?run scripts/init-env.ps1}
-    command: ["sh", "-c", "exec redis-server --appendonly yes --requirepass \"$$REDISCLI_AUTH\""]
+    secrets: [redis_password]
+    command: ["sh", "-c", "exec redis-server --appendonly yes --requirepass \"$$(cat /run/secrets/redis_password)\""]
     volumes: ["redis-data:/data"]
     healthcheck:
-      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$(cat /run/secrets/redis_password)\" redis-cli ping | grep -q PONG"]
       interval: 5s
       timeout: 3s
       retries: 12
 
+  # The release step, as the database owner: new migrations, then the services' role and its
+  # rights. A rollback to an older image leaves a newer schema alone (shared/migrate.py).
   migrate:
-    image: tomato-python:local
+    image: tomato-python:${TOMATO_IMAGE_TAG:-local}
     build:
       context: ../python-tomato
-    command: ["python", "-m", "alembic", "upgrade", "head"]
+    command: ["python", "-m", "shared.migrate"]
     restart: "no"
     networks: [data]
+    secrets: [owner_database_url, app_db_password]
     environment:
-      TOMATO_DATABASE_URL: *database_url
+      TOMATO_DATABASE_URL_FILE: /run/secrets/owner_database_url
+      TOMATO_APP_DB_PASSWORD_FILE: /run/secrets/app_db_password
     healthcheck: { disable: true }
     depends_on:
       postgres: { condition: service_healthy }
 
   # Gives the refund agent its team, key and prompt. Changes nothing the second time.
   setup-refunds:
-    image: tomato-python:local
+    image: tomato-python:${TOMATO_IMAGE_TAG:-local}
     build:
       context: ../python-tomato
     command: ["python", "-m", "apps.control.setup_refunds"]
     restart: "no"
     networks: [data]
+    secrets: [app_database_url, refund_api_key]
     environment:
-      TOMATO_DATABASE_URL: *database_url
-      TOMATO_REFUND_API_KEY: ${TOMATO_REFUND_API_KEY:?run scripts/init-env.ps1}
+      TOMATO_DATABASE_URL_FILE: /run/secrets/app_database_url
+      TOMATO_REFUND_API_KEY_FILE: /run/secrets/refund_api_key
     healthcheck: { disable: true }
     depends_on:
       migrate: { condition: service_completed_successfully }
@@ -98,23 +109,26 @@ services:
     <<: *python
     command: ["python", "-m", "apps.gateway"]
     networks: [data, edge, agents]
+    secrets: [app_database_url, redis_url, openai_api_key, gemini_api_key]
     environment:
       <<: *env
-      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
-      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      OPENAI_API_KEY_FILE: /run/secrets/openai_api_key
+      GEMINI_API_KEY_FILE: /run/secrets/gemini_api_key
 
   control:
     <<: *python
     command: ["python", "-m", "apps.control"]
+    secrets: [app_database_url, redis_url, admin_token]
     environment:
       <<: *env
-      TOMATO_ADMIN_TOKEN: ${TOMATO_ADMIN_TOKEN:?run scripts/init-env.ps1}
+      TOMATO_ADMIN_TOKEN_FILE: /run/secrets/admin_token
 
   refund-agent:
     <<: *python
     command: ["python", "-m", "apps.refund_agent"]
     # Not on edge, so it has no route to a provider or anything else on the internet.
     networks: [data, agents]
+    secrets: [app_database_url, redis_url, refund_api_key]
     depends_on:
       migrate: { condition: service_completed_successfully }
       setup-refunds: { condition: service_completed_successfully }
@@ -122,7 +136,7 @@ services:
       redis: { condition: service_healthy }
     environment:
       <<: *env
-      TOMATO_REFUND_API_KEY: ${TOMATO_REFUND_API_KEY:?run scripts/init-env.ps1}
+      TOMATO_REFUND_API_KEY_FILE: /run/secrets/refund_api_key
       TOMATO_REFUND_GATEWAY_URL: http://gateway:8000
       TOMATO_REFUND_MODEL: ${TOMATO_REFUND_MODEL:-auto}
 
@@ -139,7 +153,7 @@ services:
       TOMATO_EVAL_GATEWAY_URL: http://gateway:8000
 
   web:
-    image: tomato-web:local
+    image: tomato-web:${TOMATO_IMAGE_TAG:-local}
     build:
       context: ../web-tomato
     init: true
@@ -153,13 +167,15 @@ services:
       retries: 6
       start_period: 10s
 
-  # The only published port. Loopback by default; Phase 12 adds TLS and a public bind.
+  # The only published port: loopback here, 80 and 443 with TLS in compose.deploy.yaml.
   proxy:
     image: caddy:2.11.9-alpine
     restart: unless-stopped
     networks: [edge, agents]
     ports: ["127.0.0.1:${TOMATO_PUBLIC_PORT:-8080}:8080"]
-    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./routes.caddy:/etc/caddy/routes.caddy:ro
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
       interval: 10s
@@ -170,6 +186,20 @@ services:
       control: { condition: service_healthy }
       refund-agent: { condition: service_healthy }
       web: { condition: service_healthy }
+
+# Files in TOMATO_SECRETS_DIR. scripts/compose.ps1 writes them from .env for local runs;
+# scripts/deploy.ps1 -Action secrets makes them for a deployment.
+secrets:
+  postgres_password: { file: "${TOMATO_SECRETS_DIR:-../.local/compose-secrets}/postgres_password" }
+  owner_database_url: { file: "${TOMATO_SECRETS_DIR:-../.local/compose-secrets}/owner_database_url" }
+  app_db_password: { file: "${TOMATO_SECRETS_DIR:-../.local/compose-secrets}/app_db_password" }
+  app_database_url: { file: "${TOMATO_SECRETS_DIR:-../.local/compose-secrets}/app_database_url" }
+  redis_password: { file: "${TOMATO_SECRETS_DIR:-../.local/compose-secrets}/redis_password" }
+  redis_url: { file: "${TOMATO_SECRETS_DIR:-../.local/compose-secrets}/redis_url" }
+  admin_token: { file: "${TOMATO_SECRETS_DIR:-../.local/compose-secrets}/admin_token" }
+  refund_api_key: { file: "${TOMATO_SECRETS_DIR:-../.local/compose-secrets}/refund_api_key" }
+  openai_api_key: { file: "${TOMATO_SECRETS_DIR:-../.local/compose-secrets}/openai_api_key" }
+  gemini_api_key: { file: "${TOMATO_SECRETS_DIR:-../.local/compose-secrets}/gemini_api_key" }
 
 networks:
   # No route in or out: PostgreSQL and Redis are reachable only by backend containers.

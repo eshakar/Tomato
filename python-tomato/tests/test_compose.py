@@ -1,5 +1,6 @@
 """Static checks on the Compose file. They do not replace running it: CI does that."""
 
+import re
 from pathlib import Path
 from typing import Any
 
@@ -45,14 +46,81 @@ def test_the_refund_agent_has_no_route_to_the_internet(compose: dict[str, Any]) 
 @pytest.mark.parametrize(
     ("secret", "owners"),
     [
-        ("OPENAI_API_KEY", ["gateway"]),
-        ("GEMINI_API_KEY", ["gateway"]),
-        ("TOMATO_ADMIN_TOKEN", ["control"]),
-        ("TOMATO_REFUND_API_KEY", ["setup-refunds", "refund-agent"]),
+        ("openai_api_key", ["gateway"]),
+        ("gemini_api_key", ["gateway"]),
+        ("admin_token", ["control"]),
+        ("refund_api_key", ["setup-refunds", "refund-agent"]),
+        ("owner_database_url", ["migrate"]),
+        ("app_db_password", ["migrate"]),
+        ("postgres_password", ["postgres"]),
+        ("redis_password", ["redis"]),
     ],
 )
 def test_each_secret_reaches_only_its_owner(
     compose: dict[str, Any], secret: str, owners: list[str]
 ) -> None:
     services = compose["services"].items()
-    assert [n for n, s in services if secret in s.get("environment", {})] == owners
+    assert [n for n, s in services if secret in s.get("secrets", [])] == owners
+
+
+def test_secrets_are_files_never_environment_values(compose: dict[str, Any]) -> None:
+    for name, service in compose["services"].items():
+        for variable, value in (service.get("environment") or {}).items():
+            if variable.endswith("_FILE"):
+                secret = value.removeprefix("/run/secrets/")
+                assert secret in service["secrets"], f"{name} reads {secret} but does not mount it"
+            else:
+                assert not re.search(r"PASSWORD|TOKEN|API_KEY|_URL\b", variable) or variable in {
+                    "TOMATO_REFUND_GATEWAY_URL",
+                    "TOMATO_EVAL_GATEWAY_URL",
+                }, f"{name} has {variable} in its environment"
+                assert "${" not in str(value) or not re.search(r"PASSWORD|TOKEN|KEY", str(value))
+    for secret in compose["secrets"].values():
+        assert secret["file"].startswith("${TOMATO_SECRETS_DIR:-../.local/compose-secrets}/")
+
+
+def test_services_use_their_own_role_and_only_migrate_owns_the_schema(
+    compose: dict[str, Any],
+) -> None:
+    services = compose["services"]
+    owners = [n for n, s in services.items() if "owner_database_url" in s.get("secrets", [])]
+    assert owners == ["migrate"]
+    assert services["migrate"]["command"] == ["python", "-m", "shared.migrate"]
+    for name in ServiceName:
+        assert "app_database_url" in services[name]["secrets"]
+
+
+class _Loader(yaml.SafeLoader):
+    """Reads Compose's !override and !reset tags as plain values."""
+
+
+_Loader.add_multi_constructor("!", lambda loader, _, node: loader.construct_sequence(node))
+
+
+def test_a_deployment_publishes_only_https_and_its_redirect() -> None:
+    text = (COMPOSE.parent / "compose.deploy.yaml").read_text("utf-8")
+    override = yaml.load(text, _Loader)  # noqa: S506 - _Loader is a SafeLoader
+    assert list(override["services"]) == ["proxy"]
+    proxy = override["services"]["proxy"]
+    assert proxy["ports"] == ["80:80", "443:443", "443:443/udp"]
+    assert "./Caddyfile.deploy:/etc/caddy/Caddyfile:ro" in proxy["volumes"]
+    assert "caddy-data:/data" in proxy["volumes"], "certificates survive a restart"
+
+
+def _env_file(name: str) -> dict[str, str]:
+    lines = (COMPOSE.parent / "deploy" / name).read_text("utf-8").splitlines()
+    return dict(line.split("=", 1) for line in lines if line and not line.startswith("#"))
+
+
+def test_only_the_evaluator_deployment_has_the_hooks() -> None:
+    production = _env_file("production.env.example")
+    evaluator = _env_file("evaluator.env.example")
+    assert (production["TOMATO_ENV"], production["TOMATO_EVAL_ENABLED"]) == ("production", "false")
+    assert (evaluator["TOMATO_ENV"], evaluator["TOMATO_EVAL_ENABLED"]) == ("evaluator", "true")
+    assert production["COMPOSE_PROJECT_NAME"] != evaluator["COMPOSE_PROJECT_NAME"]
+    assert production["TOMATO_SECRETS_DIR"] != evaluator["TOMATO_SECRETS_DIR"]
+    for settings in production, evaluator:
+        assert settings["TOMATO_PROVIDER_MODE"] == "real"
+        assert not any(re.search(r"PASSWORD|TOKEN|API_KEY", name) for name in settings)
+    assert int(production["TOMATO_EVAL_MONTHLY_BUDGET_INR"]) == 0
+    assert 0 < int(evaluator["TOMATO_EVAL_MONTHLY_BUDGET_INR"])

@@ -1,0 +1,133 @@
+# Deployment
+
+**Not deployed yet.** Everything here was checked locally and in CI with test values. No server, domain or real provider key has been used. [Outstanding steps](#outstanding-external-steps) lists what is missing.
+
+There are two deployments of the same code, each on its own server, because both need ports 80 and 443:
+
+| | Production | Evaluator |
+|---|---|---|
+| `TOMATO_ENV` | `production` | `evaluator` |
+| `TOMATO_EVAL_ENABLED` | `false`. Production refuses to start with `true` | `true`: `/api/eval/team`, `/api/eval/providers` and `X-Tomato-Chaos` work |
+| Evaluator spending | None: pool budget 0 | All evaluator teams share `TOMATO_EVAL_MONTHLY_BUDGET_INR`, INR 500 in the example |
+| Env file | [infra/deploy/production.env.example](../infra/deploy/production.env.example) | [infra/deploy/evaluator.env.example](../infra/deploy/evaluator.env.example) |
+
+Both refuse fixture mode, so each needs working OpenAI and Gemini keys.
+
+## What a deployment is
+
+`infra/compose.yaml` plus [infra/compose.deploy.yaml](../infra/compose.deploy.yaml):
+
+- **TLS.** Caddy obtains and renews a certificate for `TOMATO_DOMAIN` (Let's Encrypt, `TOMATO_ACME_EMAIL`), redirects HTTP to HTTPS and sends HSTS for a year. Certificates live in the `caddy-data` volume. Only ports 80 and 443 are published.
+- **Streaming.** `/v1/*` and `/api/refunds/*` are proxied with `flush_interval -1`, so each event leaves at once. The routes are in [infra/routes.caddy](../infra/routes.caddy), shared with the local proxy; `tests/test_proxy_routes.py` keeps the two and the native stand-in equal.
+- **Private data stores.** PostgreSQL and Redis are only on the `data` network, which is `internal`: no published port and no route out. Redis needs a password.
+- **Two database roles.** `migrate` runs as the owner `tomato`. Every service connects as `tomato_app`, which may read and write rows but cannot change the schema, truncate, or update or delete the ledger, audit log, refunds, prompt versions, releases and datasets (`shared/db_roles.py`, `tests/test_db_roles.py`).
+- **Secrets as files.** Each secret is a file in `TOMATO_SECRETS_DIR`, mounted at `/run/secrets/<name>` only into the containers that need it, and read through `NAME_FILE` settings (`shared/config.py`). None is in an environment variable, a Compose file or `docker inspect`. `tests/test_compose.py` checks which container gets which secret.
+- **Health checks.** Every container has one; `up --wait` waits for all of them, and the proxy starts only when the services behind it are healthy.
+- **Admin authentication.** The admin API and console need `TOMATO_ADMIN_TOKEN`. The console exchanges it for an HttpOnly, Secure, SameSite=Strict session cookie, and changes also need the `X-Tomato-Console` header.
+
+## First deployment
+
+On a Linux server with Docker Engine, Compose 2.24 or newer, Git and PowerShell 7. DNS for the domain must already point at the server, and ports 80 and 443 must be open. The example is the evaluator; for production use `production` throughout.
+
+```powershell
+git clone https://github.com/eshakar/Tomato.git /opt/tomato
+```
+
+```powershell
+sudo install -d -m 700 /etc/tomato/evaluator
+```
+
+```powershell
+sudo cp /opt/tomato/infra/deploy/evaluator.env.example /etc/tomato/evaluator/deploy.env
+```
+
+Fill in `TOMATO_DOMAIN` and `TOMATO_ACME_EMAIL` in that file. Then, from `/opt/tomato`, make the secret files. This writes random database, Redis, admin and refund-agent secrets, keeps any that exist, and leaves the two provider keys empty:
+
+```powershell
+sudo pwsh scripts/deploy.ps1 -EnvFile /etc/tomato/evaluator/deploy.env -Action secrets
+```
+
+Put each provider key in its file without echoing it. Paste, press Enter, then Ctrl+D:
+
+```powershell
+sudo install -m 444 /dev/stdin /etc/tomato/evaluator/secrets/openai_api_key
+```
+
+```powershell
+sudo install -m 444 /dev/stdin /etc/tomato/evaluator/secrets/gemini_api_key
+```
+
+Check the settings, then start. `up` builds images tagged with the commit, runs migrations as the owner, grants the application role, and waits for every health check:
+
+```powershell
+sudo pwsh scripts/deploy.ps1 -EnvFile /etc/tomato/evaluator/deploy.env -Action check
+```
+
+```powershell
+sudo pwsh scripts/deploy.ps1 -EnvFile /etc/tomato/evaluator/deploy.env -Action up
+```
+
+Keep the image tag it prints. From any computer, check the public address. `-Stream` sends one small paid request, charged to the evaluator pool:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\public-smoke.ps1 -BaseUrl https://<evaluator domain> -Hooks on -Stream
+```
+
+For production, use `-Hooks off` and no `-Stream`. The same check runs from GitHub: Actions, **Deployment check**, Run workflow. It uses no repository secrets.
+
+Then rerun the public contract suite and the black-box evaluator. Both need the admin token from `/etc/tomato/<kind>/secrets/admin_token`, so run them from a computer you trust, with the token in `TOMATO_ADMIN_TOKEN`. In real mode they make paid calls:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\contract.ps1 -BaseUrl https://<evaluator domain> -Hooks on
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\evaluate.ps1 -BaseUrl https://<evaluator domain> -Hooks on
+```
+
+## Updates and rollback
+
+Every migration is compatible with the release before it, and readiness accepts a newer schema, so the previous image runs on the new schema.
+
+1. Back up: `-Action backup` writes a `pg_dump` to `/var/backups/tomato`.
+2. `git pull`, then `-Action up`. Migrations run first; services restart only after they succeed.
+3. To go back, `-Action rollback -To <previous tag>`. It starts the old images without building, and the release step leaves the newer schema alone (`shared/migrate.py`, `tests/test_migrate.py`).
+4. Only if a migration itself must be undone: `-Action downgrade -Revision <revision>`. It takes a backup first.
+
+## Spending
+
+- **Per team.** Every team has a monthly budget in rupees, checked before each provider call. A call is held first and settled once (`apps/gateway/metering.py`).
+- **Evaluator teams.** Whatever budget a caller asks for, all evaluator teams also share one pool. When it is used up they get 429 `budget_exceeded`, with a message naming the shared budget, until the month turns. At most `TOMATO_EVAL_MAX_TEAMS_PER_HOUR` teams can be made an hour, and each expires after `TOMATO_EVAL_TEAM_TTL_HOURS`.
+- **Watching it.** `GET /api/admin/metrics/budgets` returns each team's budget and the evaluator pool: budget, spent, held, left, active and expired teams, and teams made in the last hour. The console's overview shows the same.
+- **At the provider.** Budgets depend on the prices in `shared/catalog.json`, which are edited by hand. Also set a monthly spending limit in the OpenAI and Google AI accounts whose keys you use. That is the only limit that does not depend on this code.
+
+## Cleanup
+
+An expired evaluator team can no longer call the gateway. Once a day, retire expired teams: this deactivates them, revokes their keys and deletes their cached answers, with an audit entry for each. Team rows, ledger and traces stay, so spending still adds up. Running it twice changes nothing.
+
+```powershell
+sudo pwsh scripts/deploy.ps1 -EnvFile /etc/tomato/evaluator/deploy.env -Action cleanup
+```
+
+From cron, for example daily at 03:00:
+
+```
+0 3 * * * cd /opt/tomato && pwsh scripts/deploy.ps1 -EnvFile /etc/tomato/evaluator/deploy.env -Action cleanup
+```
+
+To end the evaluator deployment for good: `-Action backup`, then `-Action down`, then remove `/etc/tomato/evaluator`, and revoke its two provider keys in the providers' consoles.
+
+## Before publishing
+
+`python -m devtools.secret_scan`, from `python-tomato`, checks every commit, the tracked files and untracked files that Git would add, for keys, tokens, passwords and files that should never be committed. It prints where and which rule, never the value. CI runs it on the full history. The last result is in [progress](progress.md).
+
+## Outstanding external steps
+
+These need you, and none can be done from this repository:
+
+1. **Eligibility.** The brief's unlock time is not recorded anywhere I can read. The repository `eshakar/Tomato` was created on 2026-12-21 at 05:31:38 UTC (GitHub API). Whether that is after the unlock must be checked against the actual unlock time, not a commit date.
+2. **Two servers**, one per deployment, with Docker, Compose 2.24+, Git and PowerShell 7.
+3. **Two domain names**, with DNS pointing at each server, and an email address for Let's Encrypt.
+4. **Provider keys** for OpenAI and Gemini for each deployment, with a monthly spending limit set at each provider.
+5. **Your authorization** to deploy and to spend money on provider calls.
+6. After deploying: the public smoke, contract suite and evaluator against each public URL, and the live checks still pending from earlier phases.

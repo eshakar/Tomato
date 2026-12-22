@@ -1,0 +1,23 @@
+# Deployment: one public origin with automatic HTTPS. Caddy gets and renews the certificate for
+# TOMATO_DOMAIN, redirects port 80 to HTTPS, and keeps certificates in the caddy-data volume.
+{
+	admin off
+	email {$TOMATO_ACME_EMAIL}
+	# These would write request lines and headers when something fails.
+	log default {
+		exclude http.log.access http.log.error http.handlers.reverse_proxy
+	}
+}
+
+import routes.caddy
+
+{$TOMATO_DOMAIN} {
+	header Strict-Transport-Security "max-age=31536000"
+	import tomato_routes
+}
+
+# Only for the container's health check. The port is not published.
+http://:8080 {
+	bind 127.0.0.1
+	import tomato_routes
+}

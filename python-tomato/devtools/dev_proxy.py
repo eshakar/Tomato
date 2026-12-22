@@ -1,11 +1,11 @@
 """Local stand-in for Caddy when Docker is unavailable. Never deploy this.
 
-infra/Caddyfile is the real public proxy. tests/test_proxy_routes.py fails if the two
-route tables drift apart.
+infra/routes.caddy holds the real public routes. tests/test_proxy_routes.py fails if the two
+route tables or response headers drift apart.
 """
 
 import argparse
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from http.cookiejar import CookieJar, DefaultCookiePolicy
 
 import httpx
@@ -34,6 +34,13 @@ HOP_BY_HOP = {
     "transfer-encoding",
     "upgrade",
 }
+# The header block of infra/routes.caddy, which also removes Server. A test keeps them equal.
+RESPONSE_HEADERS = {
+    "x-content-type-options": "nosniff",
+    "referrer-policy": "no-referrer",
+    "x-frame-options": "DENY",
+}
+REMOVED_HEADERS = {"server"}
 METHODS = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
 
 
@@ -55,6 +62,16 @@ def create_proxy(upstreams: Mapping[str, str]) -> FastAPI:
     )
     client.headers.clear()  # httpx defaults would add headers the caller never sent
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+
+    @app.middleware("http")
+    async def harden(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        response = await call_next(request)
+        for name in REMOVED_HEADERS:
+            del response.headers[name]
+        response.headers.update(RESPONSE_HEADERS)
+        return response
 
     @app.api_route("/{path:path}", methods=METHODS)
     async def forward(request: Request) -> Response:
@@ -93,7 +110,13 @@ def main() -> None:
     parser.add_argument("--upstream", action="append", required=True, metavar="NAME=URL")
     args = parser.parse_args()
     upstreams = dict(item.split("=", 1) for item in args.upstream)
-    uvicorn.run(create_proxy(upstreams), host="127.0.0.1", port=args.port, access_log=False)
+    uvicorn.run(
+        create_proxy(upstreams),
+        host="127.0.0.1",
+        port=args.port,
+        access_log=False,
+        server_header=False,
+    )
 
 
 if __name__ == "__main__":

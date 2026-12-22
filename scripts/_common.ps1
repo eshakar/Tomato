@@ -46,3 +46,46 @@ function Import-AdminToken {
         }
     }
 }
+
+function New-Secret {
+    $bytes = New-Object byte[] 24
+    $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+    try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
+    return -join ($bytes | ForEach-Object { $_.ToString('x2') })
+}
+
+function Read-EnvFile([string]$Path) {
+    # NAME=value lines into a hashtable. Comments and blank lines are skipped. Never printed.
+    $values = @{}
+    foreach ($line in Get-Content $Path) {
+        if ($line -match '^\s*([A-Za-z_][A-Za-z0-9_]*)=(.*)$') { $values[$Matches[1]] = $Matches[2].Trim() }
+    }
+    return $values
+}
+
+# The files infra/compose.yaml mounts under /run/secrets, built from the few values they share.
+$SecretNames = @('postgres_password', 'owner_database_url', 'app_db_password', 'app_database_url',
+    'redis_password', 'redis_url', 'admin_token', 'refund_api_key', 'openai_api_key', 'gemini_api_key')
+
+function Get-SecretFiles([hashtable]$Values) {
+    $pg = $Values['POSTGRES_PASSWORD']; $app = $Values['TOMATO_APP_DB_PASSWORD']; $redis = $Values['REDIS_PASSWORD']
+    return [ordered]@{
+        postgres_password  = $pg
+        owner_database_url = "postgresql+asyncpg://tomato:$pg@postgres:5432/tomato"
+        app_db_password    = $app
+        app_database_url   = "postgresql+asyncpg://tomato_app:$app@postgres:5432/tomato"
+        redis_password     = $redis
+        redis_url          = "redis://:$redis@redis:6379/0"
+        admin_token        = $Values['TOMATO_ADMIN_TOKEN']
+        refund_api_key     = $Values['TOMATO_REFUND_API_KEY']
+        openai_api_key     = $Values['OPENAI_API_KEY']
+        gemini_api_key     = $Values['GEMINI_API_KEY']
+    }
+}
+
+function Write-SecretFile([string]$Directory, [string]$Name, [string]$Value) {
+    $path = Join-Path $Directory $Name
+    [System.IO.File]::WriteAllText($path, "$Value", (New-Object System.Text.UTF8Encoding $false))
+    # Readable inside the containers, which run as other users. The folder itself is private.
+    if ($IsLinux -or $IsMacOS) { chmod 444 $path }
+}

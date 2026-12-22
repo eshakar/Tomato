@@ -799,9 +799,11 @@ export interface components {
         };
         /**
          * BudgetsView
-         * @description This month's budgets of active standard teams, closest to their limit first.
+         * @description This month's budgets of active standard teams, closest to their limit first, and the
+         *     evaluator pool.
          */
         BudgetsView: {
+            evaluators: components["schemas"]["EvaluatorPool"];
             /**
              * Period
              * Format: date
@@ -1111,6 +1113,37 @@ export interface components {
             /** Pricing Version */
             pricing_version: string;
             provider_mode: components["schemas"]["ProviderMode"];
+        };
+        /**
+         * EvaluatorPool
+         * @description The one budget all evaluator teams share, whatever each was given, and those teams.
+         */
+        EvaluatorPool: {
+            /**
+             * Active Teams
+             * @description Not yet expired
+             */
+            active_teams: number;
+            /** Budget Inr */
+            budget_inr: string;
+            /**
+             * Expired Teams
+             * @description Expired but not yet retired by the cleanup command
+             */
+            expired_teams: number;
+            /** Remaining Inr */
+            remaining_inr: string;
+            /** Reserved Inr */
+            reserved_inr: string;
+            /** Spent Inr */
+            spent_inr: string;
+            /** Teams Last Hour */
+            teams_last_hour: number;
+            /**
+             * Used
+             * @description Spent and reserved, out of the budget. 1 if the budget is 0
+             */
+            used: number;
         };
         /** ExamplesView */
         ExamplesView: {

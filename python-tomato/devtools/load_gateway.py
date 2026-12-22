@@ -3,15 +3,20 @@
 The stopwatch is the outermost layer. For each request that carries X-Load-Name it notes, on this
 computer's monotonic clock, when the request came in, when the first event was handed to the
 socket, and when the response ended. Nothing in apps/gateway knows about it.
+
+With TOMATO_LOAD_PROBE set it also times the shared resources (devtools/hot_path_probe.py) and
+reports them at /load/probe.
 """
 
 import json
+import os
 import time
 from typing import Any
 
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from apps.gateway.app import create_app
+from devtools import hot_path_probe
 from shared.config import GatewaySettings
 from shared.contracts import ServiceName
 from shared.service import run_service
@@ -29,6 +34,9 @@ class Stopwatch:
             return
         if scope["path"] == "/load/records":
             await self._report(send)
+            return
+        if scope["path"] == "/load/probe":
+            await self._send_json(send, hot_path_probe.summary())
             return
         name = dict(scope["headers"]).get(b"x-load-name")
         if name is None:
@@ -52,13 +60,19 @@ class Stopwatch:
     async def _report(self, send: Send) -> None:
         """Hands over the records and forgets them. Also this process's CPU time so far."""
         found, self._records = self._records, []
-        body = json.dumps({"cpu_seconds": time.process_time(), "records": found}).encode()
+        await self._send_json(send, {"cpu_seconds": time.process_time(), "records": found})
+
+    @staticmethod
+    async def _send_json(send: Send, data: object) -> None:
+        body = json.dumps(data).encode()
         headers = [(b"content-type", b"application/json")]
         await send({"type": "http.response.start", "status": 200, "headers": headers})
         await send({"type": "http.response.body", "body": body})
 
 
 def main() -> None:
+    if os.environ.get("TOMATO_LOAD_PROBE"):
+        hot_path_probe.install()
     settings = GatewaySettings()
     app = create_app(settings)
     app.add_middleware(Stopwatch)  # added last, so it is outermost

@@ -11,14 +11,15 @@ import pytest
 from fastapi import FastAPI, Request
 from starlette.responses import Response, StreamingResponse
 
-from devtools.dev_proxy import ROUTES, create_proxy, resolve
+from devtools.dev_proxy import REMOVED_HEADERS, RESPONSE_HEADERS, ROUTES, create_proxy, resolve
 from tests.conftest import serve
 
-CADDYFILE = Path(__file__).resolve().parents[2] / "infra" / "Caddyfile"
+INFRA = Path(__file__).resolve().parents[2] / "infra"
+ROUTES_FILE = INFRA / "routes.caddy"
 
 
 def caddy_routes() -> tuple[tuple[str, str | None], ...]:
-    text = CADDYFILE.read_text(encoding="utf-8")
+    text = ROUTES_FILE.read_text(encoding="utf-8")
     blocks = re.findall(r"^\thandle (\S+) \{\n(.*?)^\t\}", text, re.MULTILINE | re.DOTALL)
     routes: list[tuple[str, str | None]] = []
     for pattern, body in blocks:
@@ -29,6 +30,28 @@ def caddy_routes() -> tuple[tuple[str, str | None], ...]:
 
 def test_dev_proxy_matches_caddyfile() -> None:
     assert caddy_routes() == ROUTES
+
+
+def test_dev_proxy_sends_the_caddy_response_headers() -> None:
+    text = ROUTES_FILE.read_text(encoding="utf-8")
+    block = re.search(r"^\theader \{\n(.*?)^\t\}", text, re.MULTILINE | re.DOTALL)
+    assert block is not None
+    lines = [line.strip() for line in block.group(1).splitlines() if line.strip()]
+    removed = {line[1:].lower() for line in lines if line.startswith("-")}
+    added = dict(line.split(" ", 1) for line in lines if not line.startswith("-"))
+    assert {name.lower(): value for name, value in added.items()} == RESPONSE_HEADERS
+    assert removed == REMOVED_HEADERS
+
+
+@pytest.mark.parametrize("name", ["Caddyfile", "Caddyfile.deploy"])
+def test_local_and_deployed_proxies_serve_the_same_routes(name: str) -> None:
+    text = (INFRA / name).read_text(encoding="utf-8")
+    assert "import routes.caddy" in text
+    sites = re.findall(r"^(\S[^\n{]*)\{\n(.*?)^\}", text, re.MULTILINE | re.DOTALL)
+    served = [address.strip() for address, body in sites if "import tomato_routes" in body]
+    expected = [":8080"] if name == "Caddyfile" else ["{$TOMATO_DOMAIN}", "http://:8080"]
+    assert served == expected
+    assert "handle " not in text, "routes live in routes.caddy only"
 
 
 @pytest.mark.parametrize(
@@ -76,7 +99,8 @@ def proxied() -> Iterator[tuple[str, threading.Event]]:
         }
 
     upstream_server, upstream_url = serve(upstream)
-    proxy_server, proxy_url = serve(create_proxy({"gateway": upstream_url}))
+    # As devtools.dev_proxy.main runs it. The upstream still sends its own Server header.
+    proxy_server, proxy_url = serve(create_proxy({"gateway": upstream_url}), server_header=False)
     yield proxy_url, release
     release.set()
     proxy_server.should_exit = upstream_server.should_exit = True
@@ -103,6 +127,15 @@ def test_proxy_does_not_ask_for_compression_the_caller_did_not(
         sent = client.get(f"{proxied[0]}/v1/headers").json()
     assert "accept-encoding" not in sent
     assert "user-agent" not in sent
+
+
+def test_replies_carry_the_proxy_headers_and_no_server(
+    proxied: tuple[str, threading.Event],
+) -> None:
+    for path in ("/v1/headers", "/api/unknown"):
+        reply = httpx.get(f"{proxied[0]}{path}", trust_env=False)
+        assert {name: reply.headers.get(name) for name in RESPONSE_HEADERS} == RESPONSE_HEADERS
+        assert reply.headers.get("server") is None, path
 
 
 def test_request_is_forwarded_unchanged(proxied: tuple[str, threading.Event]) -> None:

@@ -206,7 +206,19 @@ function Budgets({ budgets, team }: { budgets: Schemas["BudgetsView"]; team: str
         {!team && hidden > 0 && `Closest to their limit. ${plural(hidden, "more team")} not shown. `}
         Resets on {day(budgets.resets_at)}.
       </p>
+      {!team && <EvaluatorPool pool={budgets.evaluators} />}
     </>
+  );
+}
+
+function EvaluatorPool({ pool }: { pool: Schemas["EvaluatorPool"] }) {
+  if (Number(pool.budget_inr) === 0 && pool.active_teams === 0) return null;
+  return (
+    <p className={`${ui.soft} ${ui.small}`}>
+      Evaluator teams share {inr(pool.budget_inr)}: {inr(pool.remaining_inr)} left,{" "}
+      {plural(pool.active_teams, "active team")}
+      {pool.expired_teams > 0 && `, ${plural(pool.expired_teams, "expired team")} waiting for cleanup`}.
+    </p>
   );
 }
 

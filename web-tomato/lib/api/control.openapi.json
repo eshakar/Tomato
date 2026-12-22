@@ -82,8 +82,11 @@
     "type": "object"
    },
    "BudgetsView": {
-    "description": "This month's budgets of active standard teams, closest to their limit first.",
+    "description": "This month's budgets of active standard teams, closest to their limit first, and the\nevaluator pool.",
     "properties": {
+     "evaluators": {
+      "$ref": "#/components/schemas/EvaluatorPool"
+     },
      "period": {
       "format": "date",
       "title": "Period",
@@ -105,7 +108,8 @@
     "required": [
      "period",
      "resets_at",
-     "teams"
+     "teams",
+     "evaluators"
     ],
     "title": "BudgetsView",
     "type": "object"
@@ -779,6 +783,58 @@
      "cells"
     ],
     "title": "Estimate",
+    "type": "object"
+   },
+   "EvaluatorPool": {
+    "description": "The one budget all evaluator teams share, whatever each was given, and those teams.",
+    "properties": {
+     "active_teams": {
+      "description": "Not yet expired",
+      "title": "Active Teams",
+      "type": "integer"
+     },
+     "budget_inr": {
+      "title": "Budget Inr",
+      "type": "string"
+     },
+     "expired_teams": {
+      "description": "Expired but not yet retired by the cleanup command",
+      "title": "Expired Teams",
+      "type": "integer"
+     },
+     "remaining_inr": {
+      "title": "Remaining Inr",
+      "type": "string"
+     },
+     "reserved_inr": {
+      "title": "Reserved Inr",
+      "type": "string"
+     },
+     "spent_inr": {
+      "title": "Spent Inr",
+      "type": "string"
+     },
+     "teams_last_hour": {
+      "title": "Teams Last Hour",
+      "type": "integer"
+     },
+     "used": {
+      "description": "Spent and reserved, out of the budget. 1 if the budget is 0",
+      "title": "Used",
+      "type": "number"
+     }
+    },
+    "required": [
+     "budget_inr",
+     "spent_inr",
+     "reserved_inr",
+     "remaining_inr",
+     "used",
+     "active_teams",
+     "expired_teams",
+     "teams_last_hour"
+    ],
+    "title": "EvaluatorPool",
     "type": "object"
    },
    "ExamplesView": {

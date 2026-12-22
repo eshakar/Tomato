@@ -4,6 +4,7 @@ Startup order matches Compose: data stores, one-shot migration, services, then t
 """
 
 import argparse
+import asyncio
 import os
 import secrets
 import shutil
@@ -15,8 +16,10 @@ from pathlib import Path
 from typing import IO
 
 import httpx
+from sqlalchemy.engine import make_url
 
 from devtools.embedded_postgres import embedded_postgres
+from shared.db_roles import APP_ROLE, grant
 
 BACKEND = Path(__file__).resolve().parent.parent
 REPO = BACKEND.parent
@@ -124,6 +127,12 @@ def launch(running: dict[str, Process], database_url: str, port: int, node: str)
     setup = [python, "-m", "apps.control.setup_refunds"]
     key = {REFUND_KEY: os.environ[REFUND_KEY]}
     subprocess.run(setup, env=env | key, cwd=BACKEND, check=True)
+    # Services connect as the restricted role, as in a deployment. The owner only migrates.
+    password = secrets.token_urlsafe(24)
+    asyncio.run(grant(database_url, password))
+    app_url = make_url(database_url).set(username=APP_ROLE, password=password)
+    env["TOMATO_DATABASE_URL"] = app_url.render_as_string(hide_password=False)
+    say(f"services connect as {APP_ROLE}, without rights to change schema or history")
 
     for name, (module, service_port) in SERVICES.items():
         service_env = env | {"TOMATO_PORT": str(service_port)}

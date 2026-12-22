@@ -1,0 +1,48 @@
+name: Deployment check
+
+# Run by hand after a deployment: Actions > Deployment check > Run workflow.
+# Reaches the deployment through its public URL only, with no repository secrets, so it can
+# change nothing there except one evaluator team when "stream" is chosen. The full contract
+# suite needs the admin token, so the operator runs it from their own machine (docs/deployment.md).
+on:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: Public base URL, https://...
+        required: true
+      hooks:
+        description: Evaluator hooks expected on this deployment
+        required: true
+        type: choice
+        options: ["off", "on"]
+      stream:
+        description: Also stream one request (evaluator only; one small paid provider call)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  public-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run: { shell: pwsh }
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with: { persist-credentials: false }
+      - uses: astral-sh/setup-uv@v10.4.2
+        with: { version: "0.14.0" }
+      - run: uv sync --locked
+        working-directory: python-tomato
+      # Inputs go through the environment, never into the script text.
+      - name: Public smoke
+        env:
+          BASE_URL: ${{ inputs.base_url }}
+          HOOKS: ${{ inputs.hooks }}
+          STREAM: ${{ inputs.stream }}
+        run: |
+          if ($env:BASE_URL -notmatch '^https://[A-Za-z0-9.-]+(:\d+)?/?$') { throw 'base_url must be https://host' }
+          $stream = @{ Stream = ($env:STREAM -eq 'true') }
+          ./scripts/public-smoke.ps1 -BaseUrl $env:BASE_URL -Hooks $env:HOOKS @stream

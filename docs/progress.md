@@ -11,9 +11,65 @@
 - [x] Phase 08: Prompt registry and asynchronous evals (offline checks and CI passed; live comparison pending)
 - [x] Phase 09: Refund-resolution agent (offline checks and CI passed; live provider checks pending)
 - [x] Phase 10: Next.js operations console (native checks passed; CI web and Compose jobs passed)
-- [x] Phase 11: Contract audit and performance (native checks passed; CI, live and Compose checks pending)
-- [ ] Phase 12: Deployment and evaluator walkthrough
+- [x] Phase 11: Contract audit and performance (native checks and CI passed; live checks pending)
+- [x] Phase 12: Deployment and evaluator walkthrough (built and checked locally; deployment, public checks and live checks pending)
 - [ ] Phase 13: Optional extensions
+
+## Phase 12 evidence, 22 December 2026
+
+Same machine. PostgreSQL is real and Redis is the labelled fake. Provider replies came from fixtures or the **synthetic** load provider. **No live provider call has been made, and nothing has been deployed.**
+
+### CI for Phase 11
+
+[Run 50983086765](https://github.com/eshakar/Tomato/actions/runs/50983086765) on commit `25f032a`: all three jobs passed. On Linux with real Redis: 774 tests passed and all four drills passed. The load test on the shared runner (AMD EPYC, 4 logical CPUs, CPU check 43.1 ms) measured one gateway's first event overhead at p95 136.3, 260.1 and 115.6 ms rolling, and 367.8, 143.9 and 161.0 ms in bursts, with 0 errors, 1,842 calls in the ledger, 0 unsettled and 1,842 traces, all redacted. CI only reports these numbers; a shared runner is too noisy to judge speed.
+
+### What was built
+
+- **Deployment.** `infra/compose.deploy.yaml` and `infra/Caddyfile.deploy` add TLS with automatic certificates, the HTTP redirect and HSTS. The routes moved to `infra/routes.caddy`, shared by the local and TLS proxies. `infra/deploy/production.env.example` and `evaluator.env.example`: hooks off and on. `scripts/deploy.ps1`: secrets, check, up, status, logs, cleanup, backup, rollback, downgrade, down.
+- **Database roles.** `shared/db_roles.py` and the release step `shared/migrate.py`. Services connect as `tomato_app`, without rights to change the schema, truncate, or update or delete append-only tables. A newer schema is left alone, so rollback works.
+- **Secrets as files.** `NAME_FILE` settings (`shared/config.py`), Compose secrets for every credential, mounted only where needed.
+- **Spending and cleanup.** The evaluator pool in `/api/admin/metrics/budgets` and on the console's overview. `python -m apps.control.cleanup` retires expired evaluator teams.
+- **Public checks.** `devtools/public_check.py` (`scripts/public-smoke.ps1`) and the manual GitHub workflow `deploy-check.yml`, without secrets.
+- **Credential scan.** `devtools/secret_scan.py`, and a CI job over the full history.
+- **Measurements.** `devtools/hot_path_lab.py` with `devtools/hot_path_probe.py`, for the walkthrough.
+- **Documents.** README rewritten; [deployment](deployment.md), [demo](demo.md) with `scripts/demo.ps1`, [walkthrough](walkthrough.md) and the [requirement map](requirements.md).
+
+### Passed
+
+| Check | Result |
+|---|---|
+| `scripts\check.ps1` | Lockfile, format, lint, strict types (Windows and Linux, 138 files), **838 tests passed**, UI lint, API types current, UI types and build |
+| `scripts\smoke.ps1` | 19 of 19, hooks on and off |
+| `scripts\public-smoke.ps1` against the local stack | 24 of 24 with hooks on and one stream, 21 of 21 with hooks off. The TLS, certificate, HSTS and redirect checks need an `https` address, so they have **not** run |
+| `scripts\contract.ps1` | 107 of 107 with hooks on, 79 of 79 with hooks off |
+| `scripts\evaluate.ps1` | 73 of 73 with hooks on, 6 of 6 with hooks off |
+| `scripts\sdk.ps1`, `evals.ps1`, `refunds.ps1`, `e2e.ps1` | 22 of 22, all four cells in fixture mode, 8 of 8, 22 of 22. `evals.ps1 -Live` and `refunds.ps1 -Live` refused to run on a fixture stack, as they should |
+| `scripts\demo.ps1`, all six steps | Completed in fixture mode, twice: by hand and in the cycle above |
+| Native stack as `tomato_app` | Every check above ran with the services connected as the application role |
+| `python -m devtools.secret_scan` | 12 commits, the tracked files and unignored new files: 0 findings |
+| `deploy.ps1 -Action secrets` and `check`, on a scratch folder | Made ten secret files, kept them on a second run, refused an evaluator with hooks off and missing settings, accepted a complete one |
+| `init-env.ps1` on a scratch copy | Made a new `.env`; added only the missing role password to an older one; refused a complete one |
+| Service logs from both stack runs | No team key, admin token, refund key, customer token, hostile note or test personal detail; no error lines |
+
+New tests: `test_db_roles.py`, `test_migrate.py`, `test_cleanup.py`, `test_secret_scan.py`, `test_workflows.py`, and additions to `test_config.py`, `test_compose.py` and `test_proxy_routes.py`.
+
+### Where the time goes
+
+`python -m devtools.hot_path_lab`, synthetic, one gateway, 50 clients, 10 s per configuration. CPU check 100.5 ms before and 90.9 ms after, about twice the Phase 11 runs, so these compare only with each other. Results and conclusions are in the [walkthrough](walkthrough.md#4-what-breaks-first-at-10). In short: with the cache on, one gateway served 92.6 requests a second, waits for a database connection reached 219 ms at p95, and 136 of 1,079 cache lookups (12.6%) gave up waiting for the encoder. With all load on one team, its lane wait reached 119 ms at p95 while pool waits stayed near zero. Trace lag stayed at 26 to 60 ms at p95.
+
+### Found on the way and fixed
+
+- The native proxy stand-in did not send Caddy's security headers and passed on `server: uvicorn`. It now sends the same headers, and a test reads them from `routes.caddy`.
+- The public check crashed when a host could not be reached. It now fails that check and stops.
+- The first cache measurement measured nothing: the load question contains an email address, so every request bypassed the cache as personal data. The lab now asks plain questions, and reports each bypass reason.
+
+### Pending
+
+- **Eligibility.** The brief's unlock time is not recorded. The repository was created on 2026-12-21 at 05:31:38 UTC (GitHub API). Compare it with the actual unlock time.
+- **Deployment.** Two servers, two domain names, an ACME email, provider keys with provider-side spending limits, and your authorization. Steps in [deployment](deployment.md).
+- After deploying: `public-smoke.ps1`, `contract.ps1` and `evaluate.ps1` against each public URL.
+- CI on this phase, including the new `secrets` job and the deployment configuration checks.
+- Every live check from earlier phases, including the eval matrix.
 
 ## Phase 11 evidence, 21 and 22 December 2026
 
@@ -97,7 +153,7 @@ Listing traces and spending stay fast, because they page or read the ledger's ru
 
 ### Pending
 
-- CI on this phase, including the first load test and drills on Linux with real Redis.
+- ~~CI on this phase, including the first load test and drills on Linux with real Redis.~~ Passed on commit `25f032a`: [run 50983086765](https://github.com/eshakar/Tomato/actions/runs/50983086765). Details under Phase 12.
 - The evaluator, load test and drills against real providers.
 - 500 streams, which needs more than one computer.
 

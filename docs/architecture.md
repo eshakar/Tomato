@@ -36,9 +36,9 @@ flowchart LR
 ## Startup order
 
 1. PostgreSQL and Redis become healthy.
-2. The one-shot `migrate` job applies Alembic migrations under an advisory lock and exits.
+2. The one-shot `migrate` job (`python -m shared.migrate`) runs as the database owner. It applies Alembic migrations under an advisory lock, unless the schema is newer than this release, then creates or updates the `tomato_app` role and its rights, and exits.
 3. `setup-refunds` gives the refund agent its team, key and prompt if they are missing, and exits.
-4. The five Python processes start. Each is ready only when both stores answer and the schema is current.
+4. The five Python processes start, connected as `tomato_app`. Each is ready only when both stores answer and the schema is current.
 5. The proxy opens once the gateway, control API, refund app and UI are healthy.
 
 ## Health
@@ -94,7 +94,7 @@ All under `/api/admin`, with `Authorization: Bearer <TOMATO_ADMIN_TOKEN>` or a [
 | `GET /audit?team_id=&before_id=&limit=` | Read the audit trail |
 | `POST /session`, `GET /session`, `DELETE /session` | Sign in to the console, see who is signed in, sign out |
 | `GET /catalog` | The models a team can use, with today's prices in rupees |
-| `GET /metrics/budgets` | This month's budget of each active team, closest to its limit first |
+| `GET /metrics/budgets` | This month's budget of each active team, closest to its limit first, and the evaluator pool: budget, spent, held, left, active and expired evaluator teams, teams made in the last hour |
 | `GET /traces`, `GET /traces/{request_id}` | List requests, or see one with its attempts and ledger lines |
 | `GET /traces/health` | How well traces are travelling: buffers, waiting entries, drops, retries |
 | `GET /metrics/summary`, `/series`, `/providers`, `/spend` | Figures for a date range. See [Traces](#traces-and-figures). |
@@ -105,7 +105,7 @@ All under `/api/admin`, with `Authorization: Bearer <TOMATO_ADMIN_TOKEN>` or a [
 
 ### Evaluator hooks
 
-`POST /api/eval/team` and `GET /api/eval/providers` exist only when `TOMATO_EVAL_ENABLED=true`. They need no credentials, so three things bound abuse: teams expire after 24 hours (`TOMATO_EVAL_TEAM_TTL_HOURS`), one deployment creates at most 1,000 an hour (`TOMATO_EVAL_MAX_TEAMS_PER_HOUR`), and production refuses to start with the flag on. A caller may still request any budget, so all evaluator teams together also share one: INR 1,000 a month (`TOMATO_EVAL_MONTHLY_BUDGET_INR`).
+`POST /api/eval/team` and `GET /api/eval/providers` exist only when `TOMATO_EVAL_ENABLED=true`. They need no credentials, so three things bound abuse: teams expire after 24 hours (`TOMATO_EVAL_TEAM_TTL_HOURS`), one deployment creates at most 1,000 an hour (`TOMATO_EVAL_MAX_TEAMS_PER_HOUR`), and production refuses to start with the flag on. A caller may still request any budget, so all evaluator teams together also share one: INR 1,000 a month by default (`TOMATO_EVAL_MONTHLY_BUDGET_INR`). `python -m apps.control.cleanup` retires expired evaluator teams: it deactivates them, revokes their keys and deletes their cached answers, and keeps their rows, ledger and traces ([deployment](deployment.md#cleanup)).
 
 ### Defaults for a new team
 
@@ -560,7 +560,8 @@ Ten times 50 is 500 open streams. **This is a hypothesis, not a measurement:** t
 
 - CPU: four gateways handled 200 streams with 2.55 cores. That suggests about 20 gateway processes, on 6 to 8 cores, for 500 streams at a p95 under 50 ms.
 - PostgreSQL: each request makes two short function calls. At 500 streams of 1.3 seconds that is about 770 calls a second, which a single PostgreSQL usually handles. 20 gateways with 15 connections each need 300 connections, more than the default 100, so a pooler such as PgBouncer in transaction mode would be needed. Configuration notifications need a session connection, so the listener would bypass the pooler.
-- One team's row: every reservation for one team updates the same row. Here 50 streams across 10 teams waited on each other, and one team alone was not measured. At 500 streams for one team this row is the most likely next limit.
+- One team's row: every reservation for one team updates the same row. Measured on 22 December with 50 streams on one team: the team's lane wait reached 119 ms at p95 while pool waits stayed near zero, so the lane confines the queue to that team. At 500 streams for one team this row is the most likely next limit for that team.
+- Database pool and encoder: with the cache on and mostly hits, one gateway served 93 requests a second, pool waits reached 219 ms at p95, and 12.6% of cache lookups gave up waiting for the encoder threads. Figures and method: [walkthrough](walkthrough.md#4-what-breaks-first-at-10).
 - The evaluator pool row is shared by all evaluator teams, so it has the same limit.
 
 ### Drills
@@ -626,6 +627,11 @@ The waits in drills are shortened: idle timeout 1 s, breaker open 3 s, trace tak
 | One route policy per team, stored on the team | The contract says "the team's current route policy" | A second named route would need a new table |
 | Readiness accepts a schema newer than the build | Old instances stay up during a rolling deploy | Migrations must be backward compatible |
 | Native mode uses embedded PostgreSQL and fakeredis | The build machine has no Docker | Real Redis is only exercised in CI and Compose |
+| Services connect as `tomato_app`, migrations as the owner | A service bug or leaked connection string cannot change the schema or rewrite the ledger | Rights must be granted again when tables are added: `shared.migrate` does it on every release |
+| Secrets as files, read through `NAME_FILE` | Nothing secret in environment variables, Compose files or `docker inspect` | A local `.env` is turned into files on each `compose.ps1` run |
+| Production and evaluator as separate deployments on separate servers | The hooks must never exist in production, and both need ports 80 and 443 | Two servers, two sets of keys |
+| One routes file for the local and TLS proxies | The routes cannot drift apart | Caddy `import` in both files |
+| Images tagged with the commit, rollback without building | A rollback cannot pick up other code | Old images must stay on the server |
 
 ## Limitations today
 
@@ -638,9 +644,10 @@ The waits in drills are shortened: idle timeout 1 s, breaker open 3 s, trace tak
 
 - A call with unknown usage is charged its full reservation, which is usually too much. There is no way yet to correct one by hand.
 - The exchange rate and prices are edited by hand in the catalogue. Nothing checks them against a provider's invoice.
-- Expired evaluator teams stop working but their rows stay. Phase 12 should document cleanup.
+- Expired evaluator teams are retired only when `apps.control.cleanup` runs, daily from cron in a deployment. Their rows stay, on purpose.
 - `X-Tomato-Service` response headers reveal which process answered. Smoke tests use this to prove routing.
-- Compose uses one PostgreSQL superuser for everything. Phase 12 should split migration and application roles.
+- The database owner is also PostgreSQL's superuser in the official image. Only `migrate` and `backup` use it.
+- Nothing has been deployed, and no public URL has been checked.
 - Image tags are pinned by version, not by digest.
 - A wrong cache hit is still possible when two questions differ in a way the rules do not know. Shorten the lifetime, raise the threshold, or clear the team's cache.
 - The summary, series and provider figures read every trace in the range. With a million traces in a day they take 1 to 4 seconds; up to 100,000 they stay under a quarter of a second. Summary tables would be needed above that.

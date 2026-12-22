@@ -21,7 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.control import teams
 from apps.control.teams import NotFoundError
-from shared.billing import Period, State
+from shared.billing import EVALUATOR_POOL, Period, State
 from shared.catalog import Catalog
 from shared.config import ControlSettings
 from shared.dependencies import Dependencies
@@ -239,12 +239,27 @@ class TeamBudget(BaseModel):
     used: float = Field(description="Spent and reserved, out of the budget. 1 if the budget is 0")
 
 
+class EvaluatorPool(BaseModel):
+    """The one budget all evaluator teams share, whatever each was given, and those teams."""
+
+    budget_inr: Decimal
+    spent_inr: Decimal
+    reserved_inr: Decimal
+    remaining_inr: Decimal
+    used: float = Field(description="Spent and reserved, out of the budget. 1 if the budget is 0")
+    active_teams: int = Field(description="Not yet expired")
+    expired_teams: int = Field(description="Expired but not yet retired by the cleanup command")
+    teams_last_hour: int
+
+
 class BudgetsView(BaseModel):
-    """This month's budgets of active standard teams, closest to their limit first."""
+    """This month's budgets of active standard teams, closest to their limit first, and the
+    evaluator pool."""
 
     period: date
     resets_at: datetime
     teams: list[TeamBudget]
+    evaluators: EvaluatorPool
 
 
 class PipelineHealth(BaseModel):
@@ -598,11 +613,38 @@ def create_reports_router(settings: ControlSettings, catalog: Catalog) -> APIRou
             .order_by(used.desc(), Team.name, Team.id)
             .limit(limit)
         )
+        now = datetime.now(UTC)
+        evaluator = Team.kind == TeamKind.EVALUATOR.value
+        counts = select(
+            func.count().filter(evaluator, Team.active.is_(True), Team.expires_at > now),
+            func.count().filter(evaluator, Team.active.is_(True), Team.expires_at <= now),
+            func.count().filter(evaluator, Team.created_at > now - timedelta(hours=1)),
+        )
+        pool_spend = select(SpendAccount.spent_inr, SpendAccount.reserved_inr).where(
+            SpendAccount.account_id == EVALUATOR_POOL,
+            SpendAccount.provider_mode == mode,
+            SpendAccount.period == period.start,
+        )
         async with deps.sessions() as session:
             rows = (await session.execute(query)).all()
+            active, expired, recent = (await session.execute(counts)).one()
+            pool_row = (await session.execute(pool_spend)).one_or_none()
+        pool_spent, pool_held = pool_row or (Decimal(0), Decimal(0))
+        pool_budget = settings.eval_monthly_budget_inr
+        pool = EvaluatorPool(
+            budget_inr=pool_budget,
+            spent_inr=pool_spent,
+            reserved_inr=pool_held,
+            remaining_inr=max(pool_budget - pool_spent - pool_held, Decimal(0)),
+            used=float((pool_spent + pool_held) / pool_budget) if pool_budget else 1.0,
+            active_teams=active,
+            expired_teams=expired,
+            teams_last_hour=recent,
+        )
         return BudgetsView(
             period=period.start,
             resets_at=period.resets_at,
+            evaluators=pool,
             teams=[
                 TeamBudget(
                     team_id=team_id,

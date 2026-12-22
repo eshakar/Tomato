@@ -4,12 +4,17 @@ import os
 from decimal import Decimal
 from enum import StrEnum
 from pathlib import Path
-from typing import Annotated, Self
+from typing import Annotated, Any, Self
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
 from pydantic import AfterValidator, Field, SecretStr, model_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic.fields import FieldInfo
+from pydantic_settings import (
+    BaseSettings,
+    PydanticBaseSettingsSource,
+    SettingsConfigDict,
+)
 
 from shared.keys import looks_like_key
 
@@ -39,6 +44,43 @@ class ProviderMode(StrEnum):
 DEPLOYED = {Environment.EVALUATOR, Environment.PRODUCTION}
 
 
+def setting_names(settings: type[BaseSettings], name: str, field: FieldInfo) -> tuple[str, str]:
+    """The key pydantic validates under, and the environment variable it is read from."""
+    if isinstance(field.validation_alias, str):
+        return field.validation_alias, field.validation_alias.upper()
+    prefix = settings.model_config.get("env_prefix", "")
+    return name, f"{prefix}{name}".upper()
+
+
+def read_secret_file(variable: str) -> str | None:
+    """The value of `variable`, from the file `variable_FILE` names. An empty file means unset."""
+    path = os.environ.get(f"{variable}_FILE")
+    if not path:
+        return None
+    if os.environ.get(variable):
+        raise ValueError(f"set {variable} or {variable}_FILE, not both")
+    try:
+        return Path(path).read_text(encoding="utf-8").strip() or None
+    except OSError:
+        raise ValueError(f"{variable}_FILE names a file that cannot be read") from None
+
+
+class SecretFiles(PydanticBaseSettingsSource):
+    """Reads any setting NAME from the file that NAME_FILE names. Docker secrets are files, so a
+    secret given this way never appears in a container's environment."""
+
+    def get_field_value(self, field: FieldInfo, field_name: str) -> tuple[Any, str, bool]:
+        return None, field_name, False  # unused: __call__ reads every field at once
+
+    def __call__(self) -> dict[str, Any]:
+        values: dict[str, Any] = {}
+        for name, field in self.settings_cls.model_fields.items():
+            key, variable = setting_names(self.settings_cls, name, field)
+            if (value := read_secret_file(variable)) is not None:
+                values[key] = value
+        return values
+
+
 class DatabaseSettings(BaseSettings):
     # hide_input_in_errors: a validation error must never echo a connection string.
     model_config = SettingsConfigDict(
@@ -46,6 +88,17 @@ class DatabaseSettings(BaseSettings):
     )
 
     database_url: SecretStr
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        return init_settings, env_settings, SecretFiles(settings_cls), dotenv_settings
 
     @model_validator(mode="after")
     def _check_database_url(self) -> Self:

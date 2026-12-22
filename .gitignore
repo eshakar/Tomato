@@ -26,3 +26,6 @@ python-tomato/encoder/
 
 # Browser test results and screenshots
 web-tomato/test-results/
+
+# Filled-in deployment env files belong on the server, not here
+infra/deploy/*.env
