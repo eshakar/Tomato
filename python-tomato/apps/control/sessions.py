@@ -11,7 +11,7 @@ import uuid
 from collections.abc import Awaitable, Callable
 from contextvars import ContextVar
 from datetime import UTC, datetime, timedelta
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -29,14 +29,28 @@ LIFETIME = timedelta(hours=8)
 # Other sites cannot add this header without a CORS permission that this API never gives.
 CONSOLE_HEADER = "X-Tomato-Console"
 SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
+# All the metrics reader may do: read aggregate metrics, and ask which role it has.
+READER_PATHS = (f"{PATH}/metrics/", f"{PATH}/role")
 
 _actor: ContextVar[str] = ContextVar("actor", default="admin")
+Role = Literal["admin", "console", "read-only console", "metrics reader"]
+_role: ContextVar[Role] = ContextVar("role", default="admin")
 Deps = Annotated[Dependencies, Depends(get_dependencies)]
 
 
 def actor() -> str:
     """For the audit trail. The name is what the person typed at sign-in, and is not verified."""
     return _actor.get()
+
+
+def role() -> Role:
+    """Which kind of credential this request came with."""
+    return _role.get()
+
+
+def _reader_may(request: Request) -> bool:
+    path = request.url.path
+    return request.method == "GET" and (path == READER_PATHS[1] or path.startswith(READER_PATHS[0]))
 
 
 class SignIn(BaseModel):
@@ -96,6 +110,8 @@ def _refused() -> HTTPException:
 
 def create_admin_check(settings: ControlSettings) -> Callable[..., Awaitable[None]]:
     expected = _digest(settings.admin_token.get_secret_value())
+    token = settings.metrics_reader_token
+    reader = _digest(token.get_secret_value()) if token else None
     bearer = HTTPBearer(auto_error=False)
 
     async def require_admin(
@@ -105,11 +121,17 @@ def create_admin_check(settings: ControlSettings) -> Callable[..., Awaitable[Non
     ) -> None:
         # A wrong token is refused even if the browser also sent a good cookie.
         if credentials is not None or "authorization" in request.headers:
-            if credentials is None or not hmac.compare_digest(
-                _digest(credentials.credentials), expected
-            ):
+            given = _digest(credentials.credentials) if credentials else b""
+            if reader is not None and hmac.compare_digest(given, reader):
+                if not _reader_may(request):
+                    raise HTTPException(403, "The metrics reader can only read metrics")
+                _actor.set("metrics reader")
+                _role.set("metrics reader")
+                return
+            if credentials is None or not hmac.compare_digest(given, expected):
                 raise _refused()
             _actor.set("admin")
+            _role.set("admin")
             return
         session = await _find(request, deps, expected)
         if session is None:
@@ -119,6 +141,7 @@ def create_admin_check(settings: ControlSettings) -> Callable[..., Awaitable[Non
             if session.read_only:
                 raise HTTPException(403, "This session is read-only")
         _actor.set(f"{session.name} (console)")
+        _role.set("read-only console" if session.read_only else "console")
 
     return require_admin
 

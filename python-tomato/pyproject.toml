@@ -11,6 +11,7 @@ dependencies = [
   "httpx==0.29.0",
   "httpx2==2.18.1",
   "jsonschema==4.26.0",
+  "mcp==2.4.0",
   "numpy==2.5.5",
   "onnxruntime==1.32.0",
   "openai==3.74.1",

@@ -2049,6 +2049,31 @@
     "title": "ResultView",
     "type": "object"
    },
+   "RoleView": {
+    "properties": {
+     "can_change": {
+      "description": "Whether this credential may change anything",
+      "title": "Can Change",
+      "type": "boolean"
+     },
+     "role": {
+      "enum": [
+       "admin",
+       "console",
+       "read-only console",
+       "metrics reader"
+      ],
+      "title": "Role",
+      "type": "string"
+     }
+    },
+    "required": [
+     "role",
+     "can_change"
+    ],
+    "title": "RoleView",
+    "type": "object"
+   },
    "RollbackRequest": {
     "additionalProperties": false,
     "properties": {
@@ -4901,6 +4926,30 @@
      }
     ],
     "summary": "Create Customer"
+   }
+  },
+  "/api/admin/role": {
+   "get": {
+    "description": "Which role the credential has. The MCP server refuses to run with more than it needs.",
+    "operationId": "get_role_api_admin_role_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RoleView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Get Role"
    }
   },
   "/api/admin/session": {

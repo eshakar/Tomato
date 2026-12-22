@@ -77,6 +77,7 @@ To deploy with TLS, see [docs/deployment.md](docs/deployment.md).
 | `TOMATO_EVAL_ENABLED` | `true` turns on `/api/eval/*` and `X-Tomato-Chaos`. Evaluator deployment only |
 | `TOMATO_EVAL_MONTHLY_BUDGET_INR` | One monthly budget shared by all evaluator teams |
 | `TOMATO_ADMIN_TOKEN` | Admin bearer token, 32+ characters. Control API only |
+| `TOMATO_METRICS_READER_TOKEN` | Optional. A token that can only read aggregate metrics, for the [MCP server](docs/mcp.md) |
 | `GROQ_API_KEY`, `GEMINI_API_KEY` | Provider keys. Gateway only |
 | `TOMATO_DATABASE_URL`, `TOMATO_REDIS_URL` | Data stores. Services connect as `tomato_app` |
 | `TOMATO_DATABASE_CONNECTIONS` | Connections per process. One team may use a third |
@@ -157,6 +158,8 @@ Lockfile, format, lint, strict types and tests for Python; lint, types and build
 | `scripts\e2e.ps1` | The console in a browser |
 | `scripts\public-smoke.ps1 -BaseUrl … -Hooks on` | A deployment: TLS, certificate, HSTS, redirect, routes, hooks, one stream |
 | `scripts\drills.ps1` | A slow provider, a 429 provider, no trace worker, a locked budget row |
+
+`scripts\mcp-demo.ps1` asks the read-only [MCP server](docs/mcp.md) "Which team spent the most yesterday?" against a running platform.
 
 `scripts\redaction.ps1` measures personal-detail redaction on made-up Hindi and mixed-script examples, offline; CI runs its tests.
 
@@ -251,6 +254,7 @@ More in [architecture](docs/architecture.md#limitations-today).
 ## Documents
 
 - [Architecture and decisions](docs/architecture.md)
+- [Metrics over MCP](docs/mcp.md)
 - [Deployment](docs/deployment.md)
 - [Five-minute demo](docs/demo.md)
 - [Walkthrough answers](docs/walkthrough.md)

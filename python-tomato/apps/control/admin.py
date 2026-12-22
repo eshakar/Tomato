@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy import delete, func, select
 
 from apps.control import teams
-from apps.control.sessions import actor
+from apps.control.sessions import Role, actor, role
 from shared.billing import Ledger
 from shared.catalog import Catalog
 from shared.dependencies import Dependencies
@@ -166,6 +166,11 @@ class CacheCleared(BaseModel):
     removed: int
 
 
+class RoleView(BaseModel):
+    role: Role
+    can_change: bool = Field(description="Whether this credential may change anything")
+
+
 def _canonical_models(catalog: Catalog, names: list[str]) -> list[str]:
     """Stores catalogue ids, and refuses names that would silently match nothing."""
     models = [catalog.find(name) for name in names]
@@ -190,6 +195,12 @@ def create_admin_router(
 
     for part in parts:  # behind the same token
         router.include_router(part)
+
+    @router.get("/role")
+    async def get_role() -> RoleView:
+        """Which role the credential has. The MCP server refuses to run with more than it needs."""
+        current = role()
+        return RoleView(role=current, can_change=current in ("admin", "console"))
 
     @router.post("/teams", status_code=201)
     async def create_team(body: TeamCreate, deps: Deps) -> TeamView:

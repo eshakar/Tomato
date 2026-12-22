@@ -13,7 +13,50 @@
 - [x] Phase 10: Next.js operations console (native checks passed; CI web and Compose jobs passed)
 - [x] Phase 11: Contract audit and performance (native checks and CI passed; live checks pending)
 - [x] Phase 12: Deployment and evaluator walkthrough (built and checked locally; deployment, public checks and live checks pending)
-- [ ] Phase 13: Optional extensions (A, Hindi redaction, built and measured; B, C and D not started)
+- [ ] Phase 13: Optional extensions (A, Hindi redaction, and B, read-only MCP metrics, built and measured; C and D not started)
+
+## Phase 13 evidence: MCP metrics, 22 December 2026
+
+Extension B. A read-only MCP server answers "Which team spent the most yesterday?" in Asia/Kolkata calendar days, with a role that can only read metrics, and no prompts or SQL. Details are in [mcp.md](mcp.md).
+
+### What changed
+
+- `apps/metrics_mcp/`: `periods.py` (calendar days to UTC instants), `server.py` (three read-only tools and the startup role check), `__main__.py` (stdio). It imports `shared` only, and calls the control API over HTTP.
+- Control API: an optional `TOMATO_METRICS_READER_TOKEN` (`shared/config.py`, which refuses one equal to the admin token), the "metrics reader" role in `apps/control/sessions.py` (GET on `/api/admin/metrics/*` and `/api/admin/role` only), and `GET /api/admin/role` in `apps/control/admin.py`. The web types are regenerated.
+- Dependency: `mcp==2.4.0`, the official Python SDK, chosen by the user. No existing pinned version changed. It adds cffi, cryptography, mcp-types, pycparser, pyjwt, python-multipart, pywin32 and sse-starlette to the lockfile.
+- `devtools/native_stack.py` makes `.local/metrics-reader-token` and gives it to control only. The secret scan refuses to commit that file, and a reviewed false alarm (the variable's name) is in `devtools/secret_scan_allow.txt`.
+- `devtools/mcp_demo.py`, `scripts\mcp-demo.ps1`, `tests/test_metrics_mcp.py` (24 tests), and docs: mcp.md, README, architecture, CLAUDE.md, `.env.example`.
+
+### Demonstration
+
+`scripts\mcp-demo.ps1 -BaseUrl http://127.0.0.1:8090` on the local stack, fixture providers, which started the server over stdio as an MCP client does:
+
+- The tools listed were `spend_by_team`, `latency_summary` and `provider_latency`, each read-only.
+- "Which team spent the most yesterday?" gave: "No team was charged anything in 2026-12-21, Asia/Kolkata calendar days." The window was `2026-12-20T18:30:00Z` to `2026-12-21T18:30:00Z`, fixture. That is correct: this local database had no charges on 21 December.
+- With `-Period today`, three eval run teams tied at INR 0.6268 (2026-12-22, last day not over, fixture; total INR 3.5637), and 643 requests had p50 29 ms and p95 83 ms. These are fixture replies from earlier local contract runs, not real provider figures.
+- Started with the admin token, the server exited with the message that it only runs with the metrics reader token.
+
+The question with a real top spender is covered by the tests on the real control API and a migrated database: charges at 23:59 and 00:01 IST on either side of each midnight, where only the two inside 10 June count, and "north spent the most" is the answer, in both protocol modes.
+
+### Measured
+
+Local, Windows, 30 calls of `spend_by_team("yesterday")` over stdio against the 8090 stack, after one start: p50 19.5 ms, p95 28.8 ms, max 104.1 ms. Starting the server, including its role check, took 1.7 s. One run, on a desktop that was also running the stack; not a load measurement.
+
+### Checks
+
+| Check | Result |
+|---|---|
+| Format, lint, strict types | Clean, 154 files |
+| `pytest -n 8` | 873 passed, 0 failed. One case was added to the secret scan tests afterwards; that file then passed, 23 tests |
+| `tests/test_metrics_mcp.py` | 24 passed: Kolkata boundaries, refused periods (including one that looks like SQL), settings, the reader's 403s on other admin routes and methods, the role check refusing the admin token, the tools in auto and legacy protocol modes, ties, errors, no token in any answer |
+| `scripts\api-types.ps1`, web typecheck and lint | Passed; the API description test passed |
+| Lockfile, secret scan | `uv lock --check` passed; 0 findings over 20 commits and the working tree |
+
+### Pending
+
+- CI on this change.
+- A desktop MCP client such as Claude Desktop has not been tried; the demo uses the SDK's client.
+- Compose and the deployment set no reader token, so the role is off there.
 
 ## Phase 13 evidence: Hindi redaction, 22 December 2026
 

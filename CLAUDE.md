@@ -37,6 +37,7 @@ Work on one phase at a time. Read those three files and `git status` first, run 
 - The console never stores a credential in the browser. Its session is an HttpOnly cookie, and changes need the `X-Tomato-Console` header.
 - One animation library per element: Framer Motion for drawers and figures, GSAP for the route replay, React Three Fiber for the provider picture.
 - After changing `shared/redaction.py`, run `scripts\redaction.ps1`. Tune patterns on `devtools/redaction_cases/dev.jsonl` only; the held-out set measures them.
+- `apps/metrics_mcp` reads aggregates only, with the metrics reader token, and refuses to start with any credential that can change things. Never give it a tool that takes SQL or returns a prompt, reply or request ID.
 - `python-tomato/shared/catalog.json` is the only place model names and abilities live. Check official docs before changing it.
 
 ## Commands (PowerShell, repo root)
@@ -56,6 +57,7 @@ powershell -ExecutionPolicy Bypass -File scripts\evaluate.ps1 -Hooks on
 powershell -ExecutionPolicy Bypass -File scripts\load.ps1
 powershell -ExecutionPolicy Bypass -File scripts\drills.ps1
 powershell -ExecutionPolicy Bypass -File scripts\redaction.ps1
+powershell -ExecutionPolicy Bypass -File scripts\mcp-demo.ps1
 ```
 
 ## Version constraints

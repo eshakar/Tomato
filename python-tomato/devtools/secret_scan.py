@@ -43,7 +43,7 @@ PLACEHOLDER = re.compile(
 )
 NEVER_COMMIT = re.compile(
     r"(^|/)(\.env(\.(?!example$)[^/]+)?|id_(rsa|ed25519|ecdsa)|[^/]+\.(pem|p12|pfx|key)|"
-    r"credentials\.json|\.npmrc|\.pypirc|admin-token|refund-key)$"
+    r"credentials\.json|\.npmrc|\.pypirc|admin-token|refund-key|metrics-reader-token)$"
 )
 MIN_ENTROPY = 3.3
 

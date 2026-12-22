@@ -146,6 +146,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/role": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Role
+         * @description Which role the credential has. The MCP server refuses to run with more than it needs.
+         */
+        get: operations["get_role_api_admin_role_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/session": {
         parameters: {
             query?: never;
@@ -1629,6 +1649,19 @@ export interface components {
             /** Tries */
             tries: number;
         };
+        /** RoleView */
+        RoleView: {
+            /**
+             * Can Change
+             * @description Whether this credential may change anything
+             */
+            can_change: boolean;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "admin" | "console" | "read-only console" | "metrics reader";
+        };
         /** RollbackRequest */
         RollbackRequest: {
             /**
@@ -2714,6 +2747,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DemoCustomer"];
+                };
+            };
+        };
+    };
+    get_role_api_admin_role_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleView"];
                 };
             };
         };

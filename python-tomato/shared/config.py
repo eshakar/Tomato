@@ -151,8 +151,17 @@ class ControlSettings(ServiceSettings):
     """Only the control API receives the admin token."""
 
     admin_token: SecretStr = Field(min_length=32)
+    # Optional. Reads aggregate metrics and nothing else, for the MCP server (apps/metrics_mcp).
+    metrics_reader_token: SecretStr | None = Field(default=None, min_length=32)
     eval_team_ttl_hours: int = Field(default=24, ge=1, le=24 * 30)
     eval_max_teams_per_hour: int = Field(default=1000, ge=1)
+
+    @model_validator(mode="after")
+    def _check_reader_token(self) -> Self:
+        reader = self.metrics_reader_token
+        if reader and reader.get_secret_value() == self.admin_token.get_secret_value():
+            raise ValueError("the metrics reader token must differ from the admin token")
+        return self
 
 
 class TraceWorkerSettings(ServiceSettings):
@@ -261,4 +270,41 @@ class GatewaySettings(ServiceSettings):
             missing = [n for n, v in keys.items() if v is None or not v.get_secret_value().strip()]
             if missing:
                 raise ValueError(f"TOMATO_PROVIDER_MODE=real requires {', '.join(missing)}")
+        return self
+
+
+class MetricsMcpSettings(BaseSettings):
+    """For apps/metrics_mcp, which an MCP client starts on the operator's own machine."""
+
+    model_config = SettingsConfigDict(
+        env_prefix="TOMATO_", extra="ignore", hide_input_in_errors=True
+    )
+
+    control_url: str = Field(default="http://127.0.0.1:8080", min_length=1, max_length=500)
+    metrics_reader_token: SecretStr = Field(min_length=32)
+    billing_timezone: str = "Asia/Kolkata"
+    mcp_timeout_seconds: float = Field(default=15, gt=0, le=120)
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        return init_settings, env_settings, SecretFiles(settings_cls), dotenv_settings
+
+    @model_validator(mode="after")
+    def _check(self) -> Self:
+        url = urlsplit(self.control_url)
+        if url.scheme not in ("http", "https") or not url.hostname:
+            raise ValueError("TOMATO_CONTROL_URL must be an http:// or https:// address")
+        if url.scheme != "https" and url.hostname not in {"127.0.0.1", "localhost", "::1"}:
+            raise ValueError("TOMATO_CONTROL_URL must use https://, because it receives a token")
+        try:
+            ZoneInfo(self.billing_timezone)
+        except (OSError, ValueError, LookupError):
+            raise ValueError("TOMATO_BILLING_TIMEZONE is not a known time zone") from None
         return self

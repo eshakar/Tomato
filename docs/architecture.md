@@ -583,6 +583,7 @@ The waits in drills are shortened: idle timeout 1 s, breaker open 3 s, trace tak
 
 | Decision | Reason | Cost |
 |---|---|---|
+| A read-only MCP server for metrics (Phase 13 B, 22 December 2026) | Operators can ask an assistant about spend and latency without being given the admin token. It runs as a stdio process that only calls the control API's metric routes with a separate reader token, so no new database role, SQL path or content path exists | A second token to manage. Day boundaries are decided in `apps/metrics_mcp/periods.py`, so the console and the MCP answers agree only when the console asks for the same instants. The SDK (mcp 2.4.0) is days old |
 | Groq instead of OpenAI as the second provider (22 December 2026) | The user's choice. Groq hosts OpenAI's open-weight gpt-oss models behind an OpenAI-compatible API | `/api/eval/providers` lists `["groq","gemini"]` and chaos takes `fail-provider=groq`. The spec's example lists `openai`, so an evaluator expecting that name will see a difference. Teams limited to the old model names must be given new ones |
 | One Python project and one image, five entrypoints | One lockfile and no version skew between services | Every image carries all dependencies |
 | `/api/health` sits outside `/api/admin/*` | The status page and smoke tests need it without a session | One extra public route |

@@ -36,10 +36,11 @@ REDIS_PORT = 8106
 WEB_PORT = 8107
 ADMIN_TOKEN = "TOMATO_ADMIN_TOKEN"  # noqa: S105 - a variable name, not a token
 REFUND_KEY = "TOMATO_REFUND_API_KEY"
+READER_TOKEN = "TOMATO_METRICS_READER_TOKEN"  # noqa: S105 - a variable name, not a token
 # Which process may see which secret. Nothing else inherits them.
 SECRETS = {
     "gateway": ("GROQ_API_KEY", "GEMINI_API_KEY"),
-    "control": (ADMIN_TOKEN,),
+    "control": (ADMIN_TOKEN, READER_TOKEN),
     "refund-agent": (REFUND_KEY,),
 }
 GATEWAY_URLS = {
@@ -47,7 +48,11 @@ GATEWAY_URLS = {
     "refund-agent": "TOMATO_REFUND_GATEWAY_URL",
 }
 # Made once if the environment has none, and kept in git-ignored files.
-GENERATED = {ADMIN_TOKEN: ("admin-token", ""), REFUND_KEY: ("refund-key", "tmt_")}
+GENERATED = {
+    ADMIN_TOKEN: ("admin-token", ""),
+    REFUND_KEY: ("refund-key", "tmt_"),
+    READER_TOKEN: ("metrics-reader-token", ""),
+}
 
 Process = subprocess.Popen[bytes]
 

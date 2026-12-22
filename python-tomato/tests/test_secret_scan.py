@@ -59,6 +59,7 @@ def test_placeholders_and_code_are_not_findings(line: str) -> None:
         ("infra/.env.production", True),
         ("server.pem", True),
         (".local/admin-token", True),
+        (".local/metrics-reader-token", True),
         (".env.example", False),
         ("infra/deploy/evaluator.env.example", False),
         ("python-tomato/shared/keys.py", False),
