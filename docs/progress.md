@@ -50,8 +50,23 @@ The demo output in [demo](demo.md) is from this run. The eval comparison now cos
 
 - Every live check against Groq: `scripts\sdk.ps1 -Live -Provider groq`, the refund agent and the eval matrix. Not confirmed in Groq's documentation: usage at the end of a stream and `max_completion_tokens`. Without usage a call is charged its full hold.
 - Groq's rate limits for the account used. Its pages disagree (1,000 requests a minute on the models page; 10 a minute and 100 a day on the rate-limits page).
-- CI on this change. The drills, load test and hot-path figures were measured before the switch, with a synthetic provider; CI reruns the drills.
-- From before this change: CI run 50993264339 failed one timing-sensitive health test (`test_status_is_ok_only_when_every_process_reports`); a fix was proposed and deferred.
+- The load test and hot-path figures were measured before the switch, with a synthetic provider.
+- The health test that failed in CI run 50993264339 (`test_status_is_ok_only_when_every_process_reports`) passed in the next run, so it is intermittent, not fixed. A fix was proposed and deferred.
+
+### CI
+
+[Run 51016039957](https://github.com/eshakar/Tomato/actions/runs/51016039957) on commit `aea052f`: all four jobs passed, the first fully green run since Phase 12. On Linux with real Redis, 838 tests passed. Compose passed with secret files, both deployment configurations, smoke, contract, evaluator and public smoke.
+
+Outage drills, first run with the provider named Groq (a synthetic stand-in, as before):
+
+| Drill | Result |
+|---|---|
+| Groq slow for 30 s | All 50 answered by Gemini, first event p95 1,118 ms while the breakers opened. 20 of 50 still tried Groq first. Afterwards Groq answered 26 of 30 |
+| Groq answers 429 | All 50 answered by Gemini, p95 113 ms. 10 of 50 tried Groq first. Afterwards Groq answered 26 of 30 |
+| Trace worker stopped | All 100 answered, p95 148 ms. The 100 traces waited in Redis and caught up 0.6 s after the restart |
+| One team's budget row locked | That team waited, p50 1,117 ms, and was answered. Other teams p95 149 ms |
+
+In the slow drill 20 of 50 requests tried Groq before switching, against 10 of 50 with OpenAI. Breakers are per model, and both Groq models now rank ahead of Gemini, so each breaker has to open on its own. Callers were all answered, but more slowly while that happened.
 
 ## Phase 12 evidence, 22 December 2026
 
