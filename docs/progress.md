@@ -65,9 +65,12 @@ The first run used account questions such as "How do I reset my password?". The 
 | On the 8090 stack | `contract.ps1 -Hooks off` 79 of 79, `smoke.ps1` passed, `sdk.ps1` 22 of 22 |
 | Lockfile, secret scan | `uv lock --check` passed; 0 findings over 22 commits and the working tree |
 
+### CI
+
+[Run 51050513653](https://github.com/eshakar/Tomato/actions/runs/51050513653) on commit `3304aec`: all four jobs passed. On Linux, 898 tests passed, the same count as locally. Compose applied migration 0010 to a fresh database; the evaluator walkthrough passed 6 of 6 with the hooks off and 73 of 73 with them on, and the console's browser tests 22 of 22.
+
 ### Pending
 
-- CI on this change.
 - No console screen for experiments; the admin API and the CLI demo are the interface.
 - No automatic rollback on a rising error rate.
 - Not measured with real providers.
