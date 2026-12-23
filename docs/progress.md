@@ -46,7 +46,7 @@ The key is checked once and never stored. The browser keeps only a 12-hour HttpO
 
 ### Link from the console
 
-Asked for afterwards. The Teams page now has **Open the client page** beside a team's API keys, and the box that shows a new key links to the client page too. A browser test makes a key on the Teams page, follows the link and signs in with that key. Locally, `scripts\e2e.ps1 -BaseUrl http://127.0.0.1:8090` passed 26 of 27; the one failure is the traces fallback test, which needs `TOMATO_EVAL_ENABLED=true`. CI for this change: pending.
+Asked for afterwards. The Teams page now has **Open the client page** beside a team's API keys, and the box that shows a new key links to the client page too. A browser test makes a key on the Teams page, follows the link and signs in with that key. Locally, `scripts\e2e.ps1 -BaseUrl http://127.0.0.1:8090` passed 26 of 27; the one failure is the traces fallback test, which needs `TOMATO_EVAL_ENABLED=true`. CI: [run 51289892424](https://github.com/eshakar/Tomato/actions/runs/51289892424) on commit `cd7d9e1` passed all four jobs: 933 tests, the evaluator walkthrough 6 of 6 with the hooks off and 73 of 73 with them on, and the browser tests 27 of 27, including this one.
 
 ### Risks
 
