@@ -44,6 +44,10 @@ The key is checked once and never stored. The browser keeps only a 12-hour HttpO
 
 [Run 51277403890](https://github.com/eshakar/Tomato/actions/runs/51277403890) on commit `ecdf447`: all four jobs passed. On Linux, 933 tests passed, including the 7 dashboard tests and migration 0012. The evaluator walkthrough passed 6 of 6 with the hooks off and 73 of 73 with them on. The browser tests passed 26 of 26, including the 2 dashboard tests and the traces fallback test that needs evals switched on locally. CI uses fixtures only.
 
+### Link from the console
+
+Asked for afterwards. The Teams page now has **Open the client page** beside a team's API keys, and the box that shows a new key links to the client page too. A browser test makes a key on the Teams page, follows the link and signs in with that key. Locally, `scripts\e2e.ps1 -BaseUrl http://127.0.0.1:8090` passed 26 of 27; the one failure is the traces fallback test, which needs `TOMATO_EVAL_ENABLED=true`. CI for this change: pending.
+
 ### Risks
 
 - A leaked key also opens its team's dashboard for 12 hours, or until the key is revoked. The dashboard shows figures only, no text, and can change nothing.

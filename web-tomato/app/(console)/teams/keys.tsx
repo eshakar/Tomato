@@ -59,6 +59,15 @@ export function Keys({ team }: { team: string }) {
   return (
     <section>
       <SectionHead title="API keys">
+        <a
+          href="/client"
+          target="_blank"
+          rel="noopener"
+          className={ui.small}
+          title="The team signs in there with one of these keys and sees only its own usage"
+        >
+          Open the client page
+        </a>
         <ChangeButton disabled={action.busy} onClick={create}>
           Create a key
         </ChangeButton>
@@ -170,6 +179,13 @@ function NewKey({ secret, onClose }: { secret: string; onClose: () => void }) {
   return (
     <Drawer as="box" title="Copy this key now" closeLabel="I have saved it" onClose={onClose}>
       <p>This is the only time it is shown. Tomato keeps a fingerprint of it, not the key itself.</p>
+      <p>
+        The team also signs in to the{" "}
+        <a href="/client" target="_blank" rel="noopener">
+          client page
+        </a>{" "}
+        with this key, to see its own spending and requests.
+      </p>
       <code className={styles.secret} data-testid="new-key">
         {secret}
       </code>

@@ -527,6 +527,7 @@ The proposal's id is the idempotency key. `refunds` has a unique constraint on i
 - **Ending.** A session stops working at once when its key is revoked (or its rotation overlap ends), when the team is deactivated, at signing out, or after 12 hours. Each request checks all of these in the database.
 - **Figures.** Request figures are the console's own report queries, run with the session's team as the filter, so both pages always agree. Spending comes from the ledger, in the billing time zone. Traces hold no message text, so neither does the dashboard.
 - **Keys** are listed by prefix only. Issuing and revoking keys stays with administrators.
+- **Getting there.** The console's Teams page has **Open the client page** beside a team's keys, and the box that shows a new key says the team can sign in there with it. The console never signs a browser in as a team: someone has to paste the key.
 
 ## Operations console
 

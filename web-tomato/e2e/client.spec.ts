@@ -1,4 +1,4 @@
-import { expect, expectAccessible, expectNoOverflow, test } from "./platform";
+import { expect, expectAccessible, expectNoOverflow, signIn, test } from "./platform";
 
 test("a team signs in with its key and sees only its own usage", async ({ page, context, platform }) => {
   const team = await platform.team({ monthly_budget_inr: "50" });
@@ -47,4 +47,23 @@ test("the client dashboard refuses a key that is not valid", async ({ page }) =>
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "not valid" })).toBeVisible();
   await expect(page.getByLabel("One of your team's API keys")).toHaveValue("");
+});
+
+test("the Teams page links to the client page, where a new key signs in", async ({ page, context, platform }) => {
+  const team = await platform.team();
+  await signIn(page, `/teams?team=${team.id}`);
+  await page.getByRole("button", { name: "Create a key" }).click();
+  const box = page.getByRole("dialog", { name: "Copy this key now" });
+  const key = (await box.getByTestId("new-key").textContent()) ?? "";
+  await expect(box.getByRole("link", { name: "client page" })).toHaveAttribute("href", "/client");
+  await box.getByRole("button", { name: "I have saved it" }).click();
+
+  const opening = context.waitForEvent("page");
+  await page.getByRole("link", { name: "Open the client page" }).click();
+  const client = await opening;
+  await client.waitForLoadState();
+  await expect(client).toHaveURL(/\/client$/);
+  await client.getByLabel("One of your team's API keys").fill(key);
+  await client.getByRole("button", { name: "Sign in" }).click();
+  await expect(client.getByText(`${team.name}, signed in with`)).toBeVisible();
 });
