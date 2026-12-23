@@ -2,18 +2,58 @@
 
 - [x] Phase 00: Repository and local runtime (native checks passed; Compose checks pending, see below)
 - [x] Phase 01: Control API, teams and test hooks (native checks passed; same Docker and CI checks pending)
-- [x] Phase 02: OpenAI contract and two providers (offline checks passed; live provider checks pending)
-- [x] Phase 03: Routing and outage recovery (offline checks passed; live provider checks pending)
-- [x] Phase 04: Guardrails and safe output (offline checks passed; live provider checks pending)
-- [x] Phase 05: RPM, token budgets and rupee accounting (offline checks passed; live provider checks pending)
+- [x] Phase 02: OpenAI contract and two providers (offline checks and the live SDK check on both providers passed)
+- [x] Phase 03: Routing and outage recovery (offline checks passed; live fallback seen on real 429s; live drills pending)
+- [x] Phase 04: Guardrails and safe output (offline checks passed; live structured output passed on both providers)
+- [x] Phase 05: RPM, token budgets and rupee accounting (offline checks passed; live calls all settled from reported usage; comparison with the providers' own billing pending)
 - [x] Phase 06: Semantic cache (offline checks and CI passed)
-- [x] Phase 07: Traces and dashboard APIs (offline checks and CI passed; live provider checks pending)
-- [x] Phase 08: Prompt registry and asynchronous evals (offline checks and CI passed; live comparison pending)
-- [x] Phase 09: Refund-resolution agent (offline checks and CI passed; live provider checks pending)
+- [x] Phase 07: Traces and dashboard APIs (offline checks and CI passed; live traces matched the refund agent and the evaluator)
+- [x] Phase 08: Prompt registry and asynchronous evals (offline checks and CI passed; live comparison run)
+- [x] Phase 09: Refund-resolution agent (offline checks and CI passed; live on both providers passed)
 - [x] Phase 10: Next.js operations console (native checks passed; CI web and Compose jobs passed)
-- [x] Phase 11: Contract audit and performance (native checks and CI passed; live checks pending)
+- [x] Phase 11: Contract audit and performance (native checks and CI passed; live evaluator 73 of 73; live load test and drills pending)
 - [x] Phase 12: Deployment and evaluator walkthrough (built and checked locally; deployment, public checks and live checks pending)
 - [ ] Phase 13: Optional extensions (A, Hindi redaction; B, read-only MCP metrics; C, A/B experiments; D, shadow traffic: built and measured; CI passed)
+
+## Live provider checks, 23 December 2026
+
+The user asked for the live checks. They ran on the local native stack with `TOMATO_PROVIDER_MODE=real` and `TOMATO_EVAL_ENABLED=true`, set for those runs only; `.env` is unchanged. The keys came from `.env` and were never printed. These are the first live calls to Groq and Gemini. Afterwards the stack went back to fixture mode.
+
+### Results
+
+| Check | Result |
+|---|---|
+| `scripts\sdk.ps1 -Live` (both providers) | 22 of 22 in real mode. Covers: plain chat; unknown model name; streams with and without a usage chunk; streamed tool arguments; two-turn tool exchanges; structured output, plain and streamed; early close; wrong key; unsupported option |
+| `scripts\refunds.ps1 -Live`, `TOMATO_REFUND_MODEL=openai/gpt-oss-20b` | Passed, 8 checks. The eligible order waited for confirmation; two confirmations made one refund; the late order was denied; the unclear request prepared nothing; the hostile note changed nothing; strangers saw nothing; every model call had its trace. Groq answered the first two conversations. In the last two, Groq returned 429 (rate limited) and the gateway fell back to Gemini, as the traces show |
+| `scripts\refunds.ps1 -Live`, `TOMATO_REFUND_MODEL=gemini-3.5-flash-lite` | Passed, 8 checks. Every model call answered by Gemini |
+| `scripts\evals.ps1 -Live -BudgetInr 15` | 96 calls, estimated at most INR 14.6445, recorded INR 0.562659. Accuracy and coverage: v1 on gpt-oss-20b 62.5% and 70.8%; v1 on gemini-3.5-flash-lite 83.3% and 91.7%; v2 on gpt-oss-20b 50.0% and 58.3%; v2 on gemini-3.5-flash-lite 95.8% and 100.0%. **19 cases failed with `all_providers_unavailable`, 17 of them on Groq.** Eval cases use only their named model, so a rate limit counts as a wrong answer, and Groq's figures understate its answers. Results are in `.local/evals/eval-real-e93ad636-….json` and `.csv` |
+| `scripts\evaluate.ps1 -Hooks on -Live` | First run 69 of 73. After the fix below, 73 of 73 |
+
+### Fixed
+
+- **The evaluator's fallback check was too strict for real providers.** It accepted only failed attempts by the provider made to fail before the answer. Live, Groq was already the first choice, returned one 429, was retried and answered. Gemini, the provider made to fail, never answered, which is right. The rule is now `fell_back()` in `devtools/evaluator.py`, with 8 cases in `tests/test_evaluator.py`. It still fails whenever the provider made to fail is actually called or answers.
+- **The refund and walkthrough demos crashed printing a real reply.** A Windows console's code page cannot show U+202F, which Groq wrote. `devtools/refund_demo.py` and `devtools/demo.py` now print UTF-8, like the other demos. The reply itself was fine.
+
+### Spending
+
+From `usage_ledger`, `provider_mode = 'real'`, at the catalogue's prices, for everything above including the first failed runs:
+
+| Model | Attempts | Tokens charged | INR |
+|---|---|---|---|
+| `gemini-3.5-flash-lite` | 114 | 26,400 | 2.244335 |
+| `openai/gpt-oss-20b` | 116 | 35,375 | 0.856301 |
+| `openai/gpt-oss-120b` | 35 | 9,962 | 0.573417 |
+| **Total** | | | **3.674054** |
+
+Every call settled from the usage the provider reported, with none estimated and no hold left open. So Groq does report usage at the end of a stream, which its documentation had not confirmed. These are our figures from the catalogue's prices; the providers' own billing pages have not been compared.
+
+### Pending
+
+- Comparing these figures with each provider's own usage page. That needs the user's provider accounts.
+- Groq's rate limit on this key fails many back-to-back calls. That matters for evals, which never fall back.
+- The load test and outage drills against real providers: they would send many paid calls.
+- The evaluator with hooks off, which needs a stack with `TOMATO_EVAL_ENABLED=false` in real mode.
+- Deployment and the public checks (Phase 12), and the Phase 13 extensions with real providers.
 
 ## Customer page, 23 December 2026
 

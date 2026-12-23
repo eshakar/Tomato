@@ -298,6 +298,8 @@ def main() -> int:
     parser.add_argument("step", choices=list(STEPS))
     parser.add_argument("--version", type=int, help="prompts: promote this version, not the best")
     args = parser.parse_args()
+    # Real models write characters such as U+202F that a Windows console's code page cannot show.
+    sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[union-attr]
     token = os.environ.get("TOMATO_ADMIN_TOKEN")
     if not token:
         print("Set TOMATO_ADMIN_TOKEN first", file=sys.stderr)

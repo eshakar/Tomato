@@ -107,6 +107,8 @@ def main() -> int:
     parser.add_argument("--base-url", required=True)
     parser.add_argument("--live", action="store_true", help="Allow calls that cost money")
     args = parser.parse_args()
+    # Real models write characters such as U+202F that a Windows console's code page cannot show.
+    sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[union-attr]
     token = os.environ.get("TOMATO_ADMIN_TOKEN")
     if not token:
         print("Set TOMATO_ADMIN_TOKEN first", file=sys.stderr)

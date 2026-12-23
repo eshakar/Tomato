@@ -36,6 +36,19 @@ TOOL = {
 }
 
 
+def fell_back(attempts: list[tuple[str, str]], down: str, used: str) -> bool:
+    """Whether `used` answered while `down` was made to fail. The first choice may already be
+    `used`, and then nothing had to fail. A real provider may also refuse a call for a moment,
+    for example with a 429, and answer when it is retried: that is still `used` answering. What
+    must never happen is `down` taking part other than by being made to fail."""
+    if attempts[-1:] != [(used, "ok")]:
+        return False
+    return all(
+        attempt == (down, "chaos") or (attempt[0] == used and attempt[1] != "ok")
+        for attempt in attempts[:-1]
+    )
+
+
 @dataclass
 class Report:
     failed: int = 0
@@ -269,10 +282,8 @@ class Evaluator:
         for request_id, down, used in self.fallbacks:
             trace = found(request_id)
             attempts = [(a["provider"], a["outcome"]) for a in trace.get("attempts", [])]
-            right = trace.get("provider") == used and attempts[-1:] == [(used, "ok")]
-            # The first choice may already be another provider. Then nothing had to fail.
-            others = all(a == (down, "chaos") for a in attempts[:-1])
-            self.check(f"trace: {down} failed, {used} answered", right and others, attempts)
+            right = trace.get("provider") == used and fell_back(attempts, down, used)
+            self.check(f"trace: {down} failed, {used} answered", right, attempts)
         planned = {down for _, down, _ in self.fallbacks}
         failed = {
             a["provider"]
