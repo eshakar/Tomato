@@ -17,6 +17,13 @@ export const control = createClient<ControlPaths>({
 
 export const refunds = createClient<RefundPaths>({ credentials: "omit", cache: "no-store" });
 
+/** The customer page. Its sign-in is an HttpOnly cookie on /api/refunds, never seen by script. */
+export const shop = createClient<RefundPaths>({
+  credentials: "same-origin",
+  cache: "no-store",
+  headers: { "X-Tomato-Shop": "1" },
+});
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,

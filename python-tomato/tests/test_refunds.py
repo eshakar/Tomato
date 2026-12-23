@@ -640,3 +640,55 @@ def test_setup_can_be_repeated_and_never_revives_a_key(gateway: Gateway) -> None
     gateway._query(revoke)
     asyncio.run(_set_up(gateway.database, secret))
     assert all(row.revoked_at for row in gateway.rows(ApiKey))
+
+
+# The customer page
+
+
+def test_the_customer_page_signs_in_with_an_httponly_cookie(shop: Shop) -> None:
+    made = shop.control.post("/api/admin/refund-demo/customers").json()
+    page = httpx.Client(base_url=shop.url + API, timeout=30, trust_env=False)
+    shop.clients.append(page)
+    mine = {"X-Tomato-Shop": "1"}
+    assert page.get("/session").json() is None
+    assert page.post("/session", json={"token": made["token"]}).status_code == 403
+    refused = page.post("/session", json={"token": "cus_wrong"}, headers=mine)
+    assert refused.status_code == 401 and "set-cookie" not in refused.headers
+    signed = page.post("/session", json={"token": made["token"]}, headers=mine)
+    assert signed.status_code == 200, signed.text
+    assert signed.json()["name"] == made["name"] and made["token"] not in signed.text
+    cookie = signed.headers["set-cookie"].lower()
+    for part in ("httponly", "samesite=strict", "path=/api/refunds", "max-age="):
+        assert part in cookie, cookie
+    assert signed.headers["cache-control"] == "no-store"
+
+    # Reading needs only the cookie. A change also needs the page's header, which another site
+    # cannot add.
+    assert page.get("/session").json()["name"] == made["name"]
+    assert len(page.get("/orders").json()) == len(made["orders"])
+    assert page.post("/conversations").status_code == 403
+    customer = Customer(page, {order["shows"]: order for order in made["orders"]})
+    page.headers.update(mine)
+    conversation, proposal = shop.propose(customer)
+    confirmed = customer.answer(conversation, proposal["id"], proposal["amount_inr"])
+    assert confirmed.status_code == 200, confirmed.text
+    assert any(order["refunded"] for order in page.get("/orders").json())
+
+    del page.headers["X-Tomato-Shop"]
+    assert page.delete("/session").status_code == 403
+    assert page.delete("/session", headers=mine).status_code == 204
+    assert page.get("/session").json() is None
+    assert page.get("/orders").status_code == 401
+
+
+def test_an_expired_customer_is_signed_out_of_the_page(shop: Shop) -> None:
+    made = shop.control.post("/api/admin/refund-demo/customers").json()
+    page = httpx.Client(base_url=shop.url + API, timeout=30, trust_env=False)
+    shop.clients.append(page)
+    mine = {"X-Tomato-Shop": "1"}
+    assert page.post("/session", json={"token": made["token"]}, headers=mine).status_code == 200
+    shop.sql("UPDATE refund_customers SET expires_at = now()")
+    assert page.get("/session").json() is None
+    assert page.get("/orders").status_code == 401
+    again = page.post("/session", json={"token": made["token"]}, headers=mine)
+    assert again.status_code == 401

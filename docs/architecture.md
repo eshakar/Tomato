@@ -498,6 +498,16 @@ The proposal's id is the idempotency key. `refunds` has a unique constraint on i
 | `POST /conversations`, `GET /conversations/{id}` | Start one, or read its messages, open proposal and timeline |
 | `POST /conversations/{id}/messages` | Send `{"text": ...}`. Answers when the turn is done |
 | `POST .../proposals/{id}/confirm`, `/decline` | The customer's decision |
+| `POST /session`, `GET /session`, `DELETE /session` | Sign the customer page in, ask who is signed in, sign out. See below |
+
+### The customer page
+
+`/shop` in the web app is the customer's side: their orders, the conversation, and the confirm and decline buttons. It never shows the timeline, request IDs or spending, which stay in the console.
+
+- **Sign-in.** `POST /api/refunds/session` with the customer's token puts it in an HttpOnly, `SameSite=Strict` cookie on `/api/refunds`, so no script can read it. The cookie ends when the customer does, and it is `Secure` behind HTTPS.
+- **Changes.** With the cookie, any change also needs the `X-Tomato-Shop` header. Another site cannot add that header, because the API never grants CORS. A bearer token still works without the header, as before.
+- **Signing out** forgets the cookie in that browser. The token stays valid until it expires.
+- **Getting there.** A real shop would have its own sign-in. Here, the console's Refunds page signs the same browser in when it makes a demo customer, then links to `/shop`, so the token is never shown or copied. Anyone else can paste a token as the sign-in code.
 
 - A turn has at most 6 model calls, 4 tool calls per reply and 120 seconds. At the call limit a person is asked. A conversation has at most 20 turns.
 - Only one turn runs at a time. It is saved as a whole, so the history never holds half a tool exchange. After a failure the customer can send the same message again.

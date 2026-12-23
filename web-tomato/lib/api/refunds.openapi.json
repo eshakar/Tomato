@@ -102,6 +102,26 @@
     "title": "ConversationView",
     "type": "object"
    },
+   "CustomerView": {
+    "properties": {
+     "expires_at": {
+      "description": "When this customer's sign-in ends",
+      "format": "date-time",
+      "title": "Expires At",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "expires_at"
+    ],
+    "title": "CustomerView",
+    "type": "object"
+   },
    "HTTPValidationError": {
     "properties": {
      "detail": {
@@ -335,6 +355,23 @@
     ],
     "title": "ServiceName",
     "type": "string"
+   },
+   "SignIn": {
+    "additionalProperties": false,
+    "properties": {
+     "token": {
+      "description": "The customer's token",
+      "maxLength": 100,
+      "minLength": 1,
+      "title": "Token",
+      "type": "string"
+     }
+    },
+    "required": [
+     "token"
+    ],
+    "title": "SignIn",
+    "type": "object"
    },
    "StepView": {
     "description": "`request_id` finds the matching trace. Order text and tool arguments are left out.",
@@ -746,6 +783,80 @@
      }
     ],
     "summary": "List Orders"
+   }
+  },
+  "/api/refunds/session": {
+   "delete": {
+    "description": "Forgets the sign-in on this browser. The token itself stays valid until it expires.",
+    "operationId": "sign_out_api_refunds_session_delete",
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Sign Out"
+   },
+   "get": {
+    "description": "null when no customer is signed in on this browser.",
+    "operationId": "who_api_refunds_session_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "anyOf": [
+          {
+           "$ref": "#/components/schemas/CustomerView"
+          },
+          {
+           "type": "null"
+          }
+         ],
+         "title": "Response Who Api Refunds Session Get"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Who"
+   },
+   "post": {
+    "description": "Signs the customer page in. The token goes into an HttpOnly cookie, never to script.",
+    "operationId": "sign_in_api_refunds_session_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SignIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CustomerView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sign In"
    }
   },
   "/healthz": {

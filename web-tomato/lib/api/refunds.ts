@@ -112,6 +112,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/refunds/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who
+         * @description null when no customer is signed in on this browser.
+         */
+        get: operations["who_api_refunds_session_get"];
+        put?: never;
+        /**
+         * Sign In
+         * @description Signs the customer page in. The token goes into an HttpOnly cookie, never to script.
+         */
+        post: operations["sign_in_api_refunds_session_post"];
+        /**
+         * Sign Out
+         * @description Forgets the sign-in on this browser. The token itself stays valid until it expires.
+         */
+        delete: operations["sign_out_api_refunds_session_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/healthz": {
         parameters: {
             query?: never;
@@ -193,6 +221,17 @@ export interface components {
             proposal: components["schemas"]["ProposalView"] | null;
             /** Timeline */
             timeline: components["schemas"]["StepView"][];
+        };
+        /** CustomerView */
+        CustomerView: {
+            /**
+             * Expires At
+             * Format: date-time
+             * @description When this customer's sign-in ends
+             */
+            expires_at: string;
+            /** Name */
+            name: string;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -301,6 +340,14 @@ export interface components {
          * @enum {string}
          */
         ServiceName: "gateway" | "control" | "refund-agent" | "trace-worker" | "eval-worker";
+        /** SignIn */
+        SignIn: {
+            /**
+             * Token
+             * @description The customer's token
+             */
+            token: string;
+        };
         /**
          * StepView
          * @description `request_id` finds the matching trace. Order text and tool arguments are left out.
@@ -526,6 +573,77 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["OrderView"][];
                 };
+            };
+        };
+    };
+    who_api_refunds_session_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerView"] | null;
+                };
+            };
+        };
+    };
+    sign_in_api_refunds_session_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sign_out_api_refunds_session_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

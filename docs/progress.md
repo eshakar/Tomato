@@ -15,6 +15,42 @@
 - [x] Phase 12: Deployment and evaluator walkthrough (built and checked locally; deployment, public checks and live checks pending)
 - [ ] Phase 13: Optional extensions (A, Hindi redaction; B, read-only MCP metrics; C, A/B experiments; D, shadow traffic: built and measured; CI passed)
 
+## Customer page, 23 December 2026
+
+Added at the user's request, beyond the specification: `/shop`, the customer's own page for the refund agent. It shows the customer's orders, the conversation, and the confirm and decline buttons, without the console's timeline, request IDs or spending.
+
+### What changed
+
+- `apps/refund_agent/app.py`:
+  - `POST`, `GET` and `DELETE /api/refunds/session` sign the page in and out.
+  - The token goes into the `tomato_customer` cookie: HttpOnly, `SameSite=Strict`, on `/api/refunds`, ending when the customer does.
+  - With the cookie, changes need the `X-Tomato-Shop` header. Bearer tokens work as before.
+- `web-tomato`:
+  - `app/shop/` is the page.
+  - `lib/api/client.ts` adds the `shop` client.
+  - The console's Refunds page now signs the same browser in when it makes a demo customer, and links to **Open the customer page**, so the token is never shown or copied.
+  - The refund API types are regenerated.
+- Tests: two in `tests/test_refunds.py` (sign-in, the cookie's flags, the header rule, confirming through the cookie, sign-out, expiry), and two in `web-tomato/e2e/refunds.spec.ts`. The browser tests cover opening the page from the console, the HttpOnly cookie unreadable by script, accessibility, a refund needing the customer's click, the order turning to Refunded, signing out, and a wrong code refused.
+- Docs: architecture, README, demo, CLAUDE.md.
+
+### Checks
+
+| Check | Result |
+|---|---|
+| Format, lint, strict types | Clean, 166 files |
+| `tests/test_refunds.py` | 29 passed |
+| Full `pytest -n 6` | 916 passed, 0 failed |
+| Web typecheck, lint, build | Passed |
+| `scripts\e2e.ps1 -Only refunds` on the 8090 stack | 4 of 4 passed. The full suite had 23 of 24: `traces.spec.ts`'s fallback test needs `TOMATO_EVAL_ENABLED=true`, and this machine's `.env` has it off, so its `X-Tomato-Chaos` requests are not rerouted. It failed the same way when run alone, and nothing in this change touches it |
+| On the 8090 stack | `contract.ps1 -Hooks off` 79 of 79, `smoke.ps1` passed, `refunds.ps1` passed (fixture replies) |
+
+The browser test found that the order buttons' spoken names did not contain their visible text. They now read "Get help", with the item added for screen readers only.
+
+### Pending
+
+- CI.
+- A real shop's own customer sign-in. The demo uses the admin-issued token.
+
 ## Phase 13 evidence: shadow traffic, 22 December 2026
 
 Extension D. A team can opt in to copying a sample of its answered requests to a candidate model from the catalog, within a separate monthly budget. The copy goes through a bounded queue after the production answer is finished. The comparison stores only numbers: paired latency, INR from the ledger, similarity and automatic checks. The user chose another model as the candidate, and similarity plus checks as the quality measure (no extra calls). Details are in [shadow.md](shadow.md).

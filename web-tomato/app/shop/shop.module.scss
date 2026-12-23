@@ -1,0 +1,357 @@
+// The customer page. It shares the console's colours, but not its shell: a customer sees one
+// shop, their orders and a conversation, never traces or spending.
+
+.page {
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 20px clamp(16px, 4vw, 40px) 80px;
+}
+
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 24px;
+  padding-bottom: 14px;
+  border-bottom: 2px solid var(--ink);
+}
+
+// The one loud thing on the page: the shop's name, set wide.
+.mark {
+  margin: 0;
+  font-size: clamp(1.6rem, 4vw, 2.2rem);
+  font-weight: 800;
+  font-stretch: 125%;
+  letter-spacing: -0.01em;
+  line-height: 1.1;
+  color: var(--tomato);
+}
+
+.who {
+  display: flex;
+  gap: 16px;
+  align-items: baseline;
+  margin: 0;
+  color: var(--ink-soft);
+}
+
+.demo {
+  margin: 10px 0 0;
+  font-size: 0.875rem;
+  color: var(--ink-soft);
+}
+
+.title {
+  margin: 0 0 16px;
+  font-size: 1.5rem;
+  font-weight: 700;
+  font-stretch: 110%;
+  line-height: 1.2;
+}
+
+.quiet {
+  color: var(--ink-soft);
+}
+
+.small {
+  margin: 12px 0 0;
+  font-size: 0.8125rem;
+  color: var(--ink-soft);
+}
+
+.problem {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border-left: 3px solid var(--tomato);
+  background: var(--shade);
+}
+
+.note {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border-left: 3px solid var(--ink-soft);
+  background: var(--shade);
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+// Buttons
+
+%button {
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 6px;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+}
+
+.primary {
+  @extend %button;
+
+  border: 0;
+  background: var(--tomato);
+  color: #fff;
+
+  &:hover:not(:disabled) {
+    background: var(--tomato-deep);
+  }
+}
+
+.secondary {
+  @extend %button;
+
+  border: 1px solid var(--rule-strong);
+  background: var(--canvas);
+
+  &:hover:not(:disabled) {
+    border-color: var(--ink);
+  }
+}
+
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  text-decoration: underline;
+  text-decoration-color: var(--rule-strong);
+  text-underline-offset: 3px;
+  cursor: pointer;
+
+  &:hover {
+    text-decoration-color: currentcolor;
+  }
+}
+
+// Sign-in
+
+.signIn {
+  max-width: 440px;
+  margin: 48px auto 0;
+}
+
+.signInForm {
+  display: grid;
+  gap: 8px;
+  margin-top: 24px;
+
+  label {
+    font-weight: 600;
+  }
+
+  input {
+    min-height: 44px;
+    padding: 0 12px;
+    border: 1px solid var(--rule-strong);
+    border-radius: 6px;
+    background: #fff;
+  }
+
+  p {
+    margin: 0;
+    font-size: 0.875rem;
+  }
+
+  button {
+    justify-self: start;
+    margin-top: 8px;
+  }
+}
+
+// Orders and the conversation
+
+.desk {
+  display: grid;
+  gap: 40px;
+  margin-top: 32px;
+
+  @media (min-width: 880px) {
+    grid-template-columns: minmax(280px, 360px) 1fr;
+    align-items: start;
+  }
+}
+
+.orderList {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    padding: 14px 16px;
+    border: 1px solid var(--rule);
+    border-radius: 8px;
+    background: #fff;
+  }
+
+  li[data-refunded] {
+    background: var(--canvas);
+  }
+
+  button {
+    margin-top: 10px;
+    min-height: 36px;
+    font-size: 0.875rem;
+  }
+}
+
+.orderHead {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.orderMeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 6px 0 0;
+  font-size: 0.875rem;
+}
+
+.state {
+  color: var(--ink-soft);
+
+  &[data-state="refunded"] {
+    color: var(--leaf);
+    font-weight: 600;
+  }
+}
+
+.tag {
+  padding: 0 6px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 4px;
+  font-size: 0.75rem;
+  line-height: 1.6;
+}
+
+.orderId {
+  margin: 4px 0 0;
+  font-size: 0.75rem;
+  color: var(--ink-soft);
+}
+
+.chat {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.chatHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 16px;
+  margin-bottom: 16px;
+
+  h2 {
+    margin: 0;
+    font-size: 1.5rem;
+    font-weight: 700;
+    font-stretch: 110%;
+    line-height: 1.2;
+  }
+}
+
+.messages {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    max-width: 85%;
+    padding: 10px 14px;
+    border-radius: 14px 14px 14px 4px;
+    background: var(--shade);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  li[data-role="user"] {
+    align-self: flex-end;
+    border-radius: 14px 14px 4px;
+    background: var(--ink);
+    color: var(--canvas);
+  }
+}
+
+.pending {
+  color: var(--ink-soft);
+
+  &::after {
+    content: "…";
+  }
+}
+
+.offer,
+.receipt {
+  margin-top: 16px;
+  padding: 16px;
+  border-radius: 8px;
+
+  p {
+    margin: 0;
+  }
+}
+
+.offer {
+  border: 2px solid var(--ink);
+  background: #fff;
+}
+
+.receipt {
+  border: 2px solid var(--leaf);
+  background: #fff;
+
+  .offerAmount {
+    color: var(--leaf);
+  }
+}
+
+.offerAmount {
+  font-size: 1.125rem;
+  font-weight: 700;
+  margin-bottom: 4px !important;
+}
+
+.offerActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.write {
+  display: flex;
+  gap: 10px;
+  align-items: flex-end;
+  margin-top: 20px;
+
+  textarea {
+    flex: 1;
+    min-width: 0;
+    min-height: 44px;
+    padding: 10px 12px;
+    border: 1px solid var(--rule-strong);
+    border-radius: 6px;
+    background: #fff;
+    resize: vertical;
+  }
+}

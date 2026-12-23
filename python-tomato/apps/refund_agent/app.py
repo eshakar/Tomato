@@ -3,7 +3,7 @@
 import contextlib
 import uuid
 from collections.abc import AsyncIterator
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Annotated, Literal
 
@@ -16,7 +16,7 @@ from starlette.responses import JSONResponse
 
 from apps.refund_agent.agent import RefundAgent, turn_lease
 from apps.refund_agent.store import RefundError, RefundStore
-from shared.config import RefundSettings
+from shared.config import DEPLOYED, RefundSettings
 from shared.contracts import ServiceName
 from shared.dependencies import Dependencies
 from shared.models import Refund, RefundConversation, RefundCustomer, RefundProposal, RefundStep
@@ -35,6 +35,15 @@ class Strict(BaseModel):
 
 class NewMessage(Strict):
     text: Text
+
+
+class SignIn(Strict):
+    token: str = Field(min_length=1, max_length=100, description="The customer's token")
+
+
+class CustomerView(BaseModel):
+    name: str
+    expires_at: datetime = Field(description="When this customer's sign-in ends")
 
 
 class Confirmation(Strict):
@@ -136,15 +145,31 @@ def _store(request: Request) -> RefundStore:
 
 Store = Annotated[RefundStore, Depends(_store)]
 _bearer = HTTPBearer(auto_error=False)
+# The customer page's sign-in. HttpOnly, so no script on the page can read the token.
+COOKIE = "tomato_customer"
+COOKIE_PATH = "/api/refunds"
+# Other sites cannot add this header without a CORS permission that this API never gives, so a
+# change made with the cookie must come from the shop's own page.
+SHOP_HEADER = "X-Tomato-Shop"
+
+
+def _from_shop(request: Request) -> None:
+    if SHOP_HEADER not in request.headers:
+        raise HTTPException(403, f"Browser requests need the {SHOP_HEADER} header")
 
 
 async def _customer(
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
     store: Store,
+    request: Request,
     response: Response,
 ) -> RefundCustomer:
+    """A bearer token, or the customer page's cookie."""
     response.headers["Cache-Control"] = "no-store"
-    customer = await store.customer(credentials.credentials) if credentials else None
+    token = credentials.credentials if credentials else request.cookies.get(COOKIE)
+    if not credentials and token and request.method not in ("GET", "HEAD"):
+        _from_shop(request)
+    customer = await store.customer(token) if token else None
     if customer is None:
         raise HTTPException(
             401, "A valid customer token is required", headers={"WWW-Authenticate": "Bearer"}
@@ -157,6 +182,45 @@ Customer = Annotated[RefundCustomer, Depends(_customer)]
 
 def create_refunds_router(settings: RefundSettings) -> APIRouter:
     router = APIRouter(prefix="/api/refunds")
+    deployed = settings.env in DEPLOYED
+
+    @router.post("/session")
+    async def sign_in(
+        body: SignIn, request: Request, response: Response, store: Store
+    ) -> CustomerView:
+        """Signs the customer page in. The token goes into an HttpOnly cookie, never to script."""
+        _from_shop(request)
+        response.headers["Cache-Control"] = "no-store"
+        customer = await store.customer(body.token)
+        if customer is None:
+            raise HTTPException(401, "That sign-in code is not valid, or it has expired")
+        left = (customer.expires_at - datetime.now(UTC)).total_seconds()
+        response.set_cookie(
+            COOKIE,
+            body.token,
+            max_age=max(1, int(left)),
+            path=COOKIE_PATH,
+            httponly=True,
+            samesite="strict",
+            secure=deployed or request.headers.get("x-forwarded-proto") == "https",
+        )
+        return CustomerView(name=customer.name, expires_at=customer.expires_at)
+
+    @router.get("/session")
+    async def who(request: Request, response: Response, store: Store) -> CustomerView | None:
+        """null when no customer is signed in on this browser."""
+        response.headers["Cache-Control"] = "no-store"
+        token = request.cookies.get(COOKIE)
+        customer = await store.customer(token) if token else None
+        return (
+            CustomerView(name=customer.name, expires_at=customer.expires_at) if customer else None
+        )
+
+    @router.delete("/session", status_code=204)
+    async def sign_out(request: Request, response: Response) -> None:
+        """Forgets the sign-in on this browser. The token itself stays valid until it expires."""
+        _from_shop(request)
+        response.delete_cookie(COOKIE, path=COOKIE_PATH, httponly=True, samesite="strict")
 
     @router.get("/orders")
     async def list_orders(customer: Customer, store: Store) -> list[OrderView]:

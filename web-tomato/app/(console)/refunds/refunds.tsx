@@ -5,7 +5,7 @@ import { type FormEvent, useState } from "react";
 import { ActionResult } from "@/components/action-result";
 import { usePlatform } from "@/components/shell";
 import { Button, ChangeButton, Empty, Notice, PageHead, SectionHead, ui } from "@/components/ui";
-import { control, read, refunds, type RefundSchemas, type Schemas } from "@/lib/api/client";
+import { control, read, refunds, type RefundSchemas, type Schemas, shop } from "@/lib/api/client";
 import { clock, day, inr, ms, words } from "@/lib/format";
 import { useScope } from "@/lib/scope";
 import { useAction } from "@/lib/use-action";
@@ -38,7 +38,10 @@ export function Refunds() {
   const action = useAction();
   const start = () =>
     action.run(async () => {
-      setCustomer(await read(control.POST("/api/admin/refund-demo/customers")));
+      const made = await read(control.POST("/api/admin/refund-demo/customers"));
+      // Also signs this browser in on the customer page, so its token is never shown or copied.
+      await read(shop.POST("/api/refunds/session", { body: { token: made.token } }));
+      setCustomer(made);
     });
   return (
     <>
@@ -205,6 +208,9 @@ function Shop({ customer, again }: { customer: Schemas["DemoCustomer"]; again: (
 
         <section>
           <SectionHead title={`Orders of ${customer.name}`}>
+            <a href="/shop" target="_blank" rel="noopener" className={ui.small}>
+              Open the customer page
+            </a>
             <ChangeButton tone="quiet" onClick={again}>
               New customer
             </ChangeButton>

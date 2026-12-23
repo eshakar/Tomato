@@ -25,8 +25,8 @@ An OpenAI-compatible gateway with routing and fallback, guardrails, a semantic c
 | `control` | `/api/admin/*`, `/api/eval/*`, `/api/health`: teams, keys, prompts, datasets, evals, reports, console sessions | `python-tomato/apps/control` |
 | `trace-worker` | Stores traces from the Redis stream | `python-tomato/apps/trace_worker` |
 | `eval-worker` | Runs queued evals through the gateway, each on a temporary team | `python-tomato/apps/eval_worker` |
-| `refund-agent` | `/api/refunds/*`: conversations and confirmations. Reaches models only through the gateway | `python-tomato/apps/refund_agent` |
-| `web` | The operations console | `web-tomato` |
+| `refund-agent` | `/api/refunds/*`: conversations, confirmations and the customer page's sign-in. Reaches models only through the gateway | `python-tomato/apps/refund_agent` |
+| `web` | The operations console, and the customer page at `/shop` | `web-tomato` |
 
 Services never import each other (`tests/test_boundaries.py`); shared contracts are in `python-tomato/shared`. Details and decisions: [docs/architecture.md](docs/architecture.md).
 

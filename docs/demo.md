@@ -106,6 +106,8 @@ An invented customer with six mock orders talks to the refund agent. For the eli
   PASS  refund agent: every model call has its trace
 ```
 
+In the browser, the console's Refunds page has **Open the customer page**, which opens `/shop` signed in as the same customer. That page is the customer's own view: their orders, the chat, and the confirm button, without the console's timeline.
+
 It also shows a late order denied by policy, an unclear message that prepares nothing, and an order whose note tries to give instructions, which changes nothing. The model only suggests: the amount and the refund come from `shared/refunds.py` and the customer's confirm request.
 
 ## 4:20 to 5:00: spend, latency and the load test
