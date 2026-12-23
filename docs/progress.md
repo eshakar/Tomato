@@ -46,9 +46,12 @@ Added at the user's request, beyond the specification: `/shop`, the customer's o
 
 The browser test found that the order buttons' spoken names did not contain their visible text. They now read "Get help", with the item added for screen readers only.
 
+### CI
+
+[Run 51247450963](https://github.com/eshakar/Tomato/actions/runs/51247450963) on commit `452183a`: all four jobs passed. On Linux, 916 tests passed, the same count as locally, and both web builds include `/shop`. The evaluator walkthrough passed 6 of 6 with the hooks off and 73 of 73 with them on. The console's browser tests passed 24 of 24, including the two new customer page tests and the traces fallback test, which runs with the hooks on there.
+
 ### Pending
 
-- CI.
 - A real shop's own customer sign-in. The demo uses the admin-issued token.
 
 ## Phase 13 evidence: shadow traffic, 22 December 2026
