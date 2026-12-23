@@ -42,7 +42,9 @@ The user asked that clients can also change things on the dashboard. They chose:
 | `scripts\e2e.ps1 -BaseUrl http://127.0.0.1:8090` | 27 of 28. The new editing test passed: a client makes a key that works, lowers its budget, is refused a budget above the administrator's in words, and revokes the key; axe WCAG AA found nothing. The one failure is the traces fallback test, which needs `TOMATO_EVAL_ENABLED=true`, as before |
 | Browser, by hand | Checked the screenshot of the Keys and Settings sections. The refusal first showed `monthly_budget_inr can be at most 50.00000000`; it now names the limit in words and rounds the amount, with a test |
 
-CI: pending.
+### CI
+
+[Run 51309742059](https://github.com/eshakar/Tomato/actions/runs/51309742059) on commit `84dbbc1`: all four jobs passed. On Linux, 937 tests passed, including migration 0013 and the 11 dashboard tests; this is also the full Python run on the final code, after the wording fix. The evaluator walkthrough passed 6 of 6 with the hooks off and 73 of 73 with them on. The browser tests passed 28 of 28, including the editing test and the traces fallback test. CI uses fixtures only.
 
 ### Risks
 
