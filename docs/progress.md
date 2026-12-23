@@ -40,7 +40,9 @@ The key is checked once and never stored. The browser keeps only a 12-hour HttpO
 | `scripts\e2e.ps1 -BaseUrl http://127.0.0.1:8090` | 25 of 26. The 2 new tests passed, including axe WCAG AA and no sideways scrolling at 375 px. The one failure is the traces fallback test, which needs `TOMATO_EVAL_ENABLED=true`, as before; it passes in CI |
 | Browser, by hand | Signed in with a key of a local fixture-mode team after 8 requests: the figures, chart, spending, requests and keys matched; desktop and phone layouts checked |
 
-CI: pending.
+### CI
+
+[Run 51277403890](https://github.com/eshakar/Tomato/actions/runs/51277403890) on commit `ecdf447`: all four jobs passed. On Linux, 933 tests passed, including the 7 dashboard tests and migration 0012. The evaluator walkthrough passed 6 of 6 with the hooks off and 73 of 73 with them on. The browser tests passed 26 of 26, including the 2 dashboard tests and the traces fallback test that needs evals switched on locally. CI uses fixtures only.
 
 ### Risks
 
