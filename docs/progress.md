@@ -34,6 +34,10 @@ The user asked for the live checks. They ran on the local native stack with `TOM
 - **The evaluator's fallback check was too strict for real providers.** It accepted only failed attempts by the provider made to fail before the answer. Live, Groq was already the first choice, returned one 429, was retried and answered. Gemini, the provider made to fail, never answered, which is right. The rule is now `fell_back()` in `devtools/evaluator.py`, with 8 cases in `tests/test_evaluator.py`. It still fails whenever the provider made to fail is actually called or answers.
 - **The refund and walkthrough demos crashed printing a real reply.** A Windows console's code page cannot show U+202F, which Groq wrote. `devtools/refund_demo.py` and `devtools/demo.py` now print UTF-8, like the other demos. The reply itself was fine.
 
+### CI
+
+[Run 51255163355](https://github.com/eshakar/Tomato/actions/runs/51255163355) on commit `dea6f1e`: all four jobs passed. On Linux, 924 tests passed: the earlier 916 plus the 8 new evaluator cases. With the corrected fallback rule, the evaluator walkthrough passed 6 of 6 with the hooks off and 73 of 73 with them on, in fixture mode. The console's browser tests passed 24 of 24. CI uses fixtures only; the live results above come from the local runs.
+
 ### Spending
 
 From `usage_ledger`, `provider_mode = 'real'`, at the catalogue's prices, for everything above including the first failed runs:
