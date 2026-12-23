@@ -1,0 +1,529 @@
+// The client dashboard. It shares the console's colours, but not its shell: a team sees its own
+// month, requests and keys, never other teams or platform settings.
+
+.page {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 20px clamp(16px, 4vw, 40px) 80px;
+}
+
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 24px;
+  padding-bottom: 14px;
+  border-bottom: 2px solid var(--ink);
+}
+
+.mark {
+  margin: 0;
+  font-size: clamp(1.4rem, 3.4vw, 1.9rem);
+  font-weight: 800;
+  font-stretch: 125%;
+  line-height: 1.1;
+  color: var(--tomato);
+}
+
+.who {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  align-items: baseline;
+  margin: 0;
+  color: var(--ink-soft);
+}
+
+.main {
+  display: grid;
+  // minmax(0, 1fr): a wide table scrolls in its own region instead of widening the page.
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.title {
+  margin: 0 0 16px;
+  font-size: 1.5rem;
+  font-weight: 700;
+  font-stretch: 110%;
+  line-height: 1.2;
+}
+
+.section {
+  margin: 0 0 12px;
+  font-size: 1.125rem;
+  font-weight: 700;
+  font-stretch: 110%;
+}
+
+.block {
+  margin-top: 36px;
+}
+
+.quiet {
+  color: var(--ink-soft);
+}
+
+.small {
+  margin: 12px 0 0;
+  font-size: 0.8125rem;
+  color: var(--ink-soft);
+}
+
+.problem {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border-left: 3px solid var(--tomato);
+  background: var(--shade);
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.page code {
+  font-size: 0.875em;
+}
+
+// Buttons
+
+%button {
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 6px;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+}
+
+.primary {
+  @extend %button;
+
+  border: 0;
+  background: var(--tomato);
+  color: #fff;
+
+  &:hover:not(:disabled) {
+    background: var(--tomato-deep);
+  }
+}
+
+.secondary {
+  @extend %button;
+
+  justify-self: start;
+  margin-top: 12px;
+  border: 1px solid var(--rule-strong);
+  background: var(--canvas);
+
+  &:hover:not(:disabled) {
+    border-color: var(--ink);
+  }
+}
+
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--rule-strong);
+  text-underline-offset: 3px;
+  cursor: pointer;
+
+  &:hover {
+    text-decoration-color: currentcolor;
+  }
+}
+
+// Sign-in
+
+.signIn {
+  max-width: 460px;
+  margin: 48px auto 0;
+}
+
+.signInForm {
+  display: grid;
+  gap: 8px;
+  margin-top: 24px;
+
+  label {
+    font-weight: 600;
+  }
+
+  input {
+    min-height: 44px;
+    padding: 0 12px;
+    border: 1px solid var(--rule-strong);
+    border-radius: 6px;
+    background: #fff;
+  }
+
+  p {
+    margin: 0;
+    font-size: 0.875rem;
+  }
+
+  button {
+    justify-self: start;
+    margin-top: 8px;
+  }
+}
+
+// The month: the one large thing on the page, a strip the width of the page.
+
+.month {
+  margin-top: 28px;
+  --fill: var(--ink);
+  --left: var(--leaf);
+
+  &[data-level="high"] {
+    --left: #9a5a00;
+  }
+
+  &[data-level="full"] {
+    --fill: var(--tomato);
+    --left: var(--tomato);
+  }
+}
+
+.monthTitle {
+  margin: 0 0 14px;
+  font-size: clamp(1.15rem, 2.4vw, 1.4rem);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.left {
+  display: block;
+  font-size: clamp(2.4rem, 7vw, 3.6rem);
+  font-weight: 800;
+  font-stretch: 120%;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  color: var(--left);
+}
+
+.strip {
+  display: flex;
+  gap: 2px;
+  height: 28px;
+  padding: 3px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 6px;
+  background: #fff;
+
+  span {
+    min-width: 0;
+    border-radius: 3px;
+  }
+
+  span[style*="width: 0%"] {
+    display: none;
+  }
+}
+
+.spent {
+  background: var(--fill);
+}
+
+// Held money is not spent yet, so it is drawn as a texture rather than a second colour.
+.held {
+  background: repeating-linear-gradient(
+    45deg,
+    var(--fill) 0 2px,
+    transparent 2px 6px
+  );
+  box-shadow: inset 0 0 0 1px var(--fill);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.875rem;
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  i {
+    width: 14px;
+    height: 14px;
+    border-radius: 3px;
+  }
+}
+
+.keySpent {
+  background: var(--ink);
+}
+
+.keyHeld {
+  background: repeating-linear-gradient(45deg, var(--ink) 0 2px, transparent 2px 5px);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+
+.limits {
+  margin: 6px 0 0;
+  font-size: 0.875rem;
+  color: var(--ink-soft);
+}
+
+// The range and the figures
+
+.rangeRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 40px;
+  padding-top: 20px;
+  border-top: 1px solid var(--rule);
+
+  .section {
+    margin: 0;
+  }
+}
+
+.ranges {
+  display: inline-flex;
+  padding: 3px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 8px;
+  background: #fff;
+
+  button {
+    min-height: 38px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 5px;
+    background: none;
+    color: var(--ink-soft);
+    cursor: pointer;
+
+    &:hover {
+      color: var(--ink);
+    }
+
+    &[aria-pressed="true"] {
+      background: var(--ink);
+      color: var(--canvas);
+      font-weight: 600;
+    }
+  }
+}
+
+.figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 0;
+  margin: 16px 0 0;
+  overflow: hidden;
+  border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+}
+
+// Each figure draws its divider on its left and above it. The ones on the edges fall outside
+// the list and are cut off, so the lines stay right however the figures wrap.
+.figure {
+  margin: -1px 0 0 -1px;
+  padding: 14px 16px;
+  border-top: 1px solid var(--rule);
+  border-left: 1px solid var(--rule);
+
+  dt {
+    font-size: 0.875rem;
+    color: var(--ink-soft);
+  }
+
+  dd {
+    margin: 0;
+  }
+}
+
+.value {
+  font-size: 1.75rem;
+  font-weight: 700;
+  font-stretch: 110%;
+  line-height: 1.2;
+}
+
+.note {
+  font-size: 0.8125rem;
+  color: var(--ink-soft);
+}
+
+.codes {
+  margin: 10px 0 0;
+  font-size: 0.875rem;
+}
+
+// Spending by day
+
+.total {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  align-items: baseline;
+  margin: 0 0 10px;
+  font-weight: 600;
+}
+
+.readout {
+  font-weight: 400;
+  color: var(--ink-soft);
+}
+
+.bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 140px;
+  padding-bottom: 1px;
+  border-bottom: 1px solid var(--ink-soft);
+}
+
+.bar {
+  display: flex;
+  flex: 1 1 0;
+  align-items: flex-end;
+  height: 100%;
+  cursor: default;
+
+  span {
+    width: 100%;
+    max-width: 48px;
+    margin: 0 auto;
+    border-radius: 4px 4px 0 0;
+    background: var(--tomato);
+  }
+
+  &[data-active="true"] span,
+  &:hover span {
+    background: var(--tomato-deep);
+  }
+}
+
+.axis {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 4px;
+  font-size: 0.8125rem;
+  color: var(--ink-soft);
+}
+
+// Tables
+
+.table {
+  width: 100%;
+  margin-top: 16px;
+  border-collapse: collapse;
+  font-size: 0.9375rem;
+
+  th,
+  td {
+    padding: 9px 12px 9px 0;
+    border-bottom: 1px solid var(--rule);
+    text-align: left;
+    vertical-align: baseline;
+    white-space: nowrap;
+  }
+
+  thead th {
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--ink-soft);
+    border-bottom-color: var(--rule-strong);
+  }
+
+  tbody th {
+    font-weight: 400;
+  }
+}
+
+.number {
+  text-align: right !important;
+}
+
+.scroll {
+  overflow-x: auto;
+}
+
+.ok {
+  color: var(--leaf);
+}
+
+.bad {
+  color: var(--tomato-deep);
+}
+
+.tag {
+  margin-left: 8px;
+  padding: 1px 7px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 999px;
+  font-size: 0.75rem;
+  color: var(--ink-soft);
+}
+
+// Keys and the example
+
+.pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+  gap: 40px;
+  margin-top: 40px;
+  padding-top: 20px;
+  border-top: 1px solid var(--rule);
+
+  p {
+    margin: 0 0 10px;
+  }
+
+  @media (width < 820px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.keys {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    align-items: baseline;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--rule);
+  }
+}
+
+.code {
+  margin: 0 0 10px;
+  padding: 14px 16px;
+  overflow-x: auto;
+  border-radius: 6px;
+  background: var(--ink);
+  color: var(--canvas);
+  font-size: 0.8125rem;
+  line-height: 1.6;
+}

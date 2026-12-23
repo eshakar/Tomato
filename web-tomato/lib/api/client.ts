@@ -24,6 +24,14 @@ export const shop = createClient<RefundPaths>({
   headers: { "X-Tomato-Shop": "1" },
 });
 
+/** The client dashboard. A team signs in with one of its keys; the browser only keeps an HttpOnly
+ * cookie on /api/client, and the key itself is never stored. */
+export const client = createClient<ControlPaths>({
+  credentials: "same-origin",
+  cache: "no-store",
+  headers: { "X-Tomato-Client": "1" },
+});
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,

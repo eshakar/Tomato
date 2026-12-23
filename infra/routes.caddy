@@ -20,6 +20,9 @@
 	handle /api/admin/* {
 		reverse_proxy control:8000
 	}
+	handle /api/client/* {
+		reverse_proxy control:8000
+	}
 	handle /api/health {
 		reverse_proxy control:8000
 	}

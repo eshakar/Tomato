@@ -845,6 +845,142 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/client/keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Keys
+         * @description Prefixes only. A key's secret is shown once, when an administrator issues it.
+         */
+        get: operations["keys_api_client_keys_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/client/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Requests
+         * @description Newest first. Times, models, outcomes, tokens and cost: never any text.
+         */
+        get: operations["get_requests_api_client_requests_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/client/series": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Series */
+        get: operations["get_series_api_client_series_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/client/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who
+         * @description null when no team is signed in on this browser.
+         */
+        get: operations["who_api_client_session_get"];
+        put?: never;
+        /**
+         * Sign In
+         * @description Checks the key once, and keeps only a read-only session in an HttpOnly cookie.
+         */
+        post: operations["sign_in_api_client_session_post"];
+        /** Sign Out */
+        delete: operations["sign_out_api_client_session_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/client/spend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Spend
+         * @description From the ledger: each day in the billing time zone, and each model.
+         */
+        get: operations["get_spend_api_client_spend_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/client/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Summary */
+        get: operations["get_summary_api_client_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/client/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Usage */
+        get: operations["usage_api_client_usage_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -1103,6 +1239,94 @@ export interface components {
          * @enum {string}
          */
         CheckState: "ok" | "failed" | "unknown";
+        /** ClientKey */
+        ClientKey: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Prefix */
+            prefix: string;
+            /** Revoked At */
+            revoked_at: string | null;
+            /** This Session */
+            this_session: boolean;
+        };
+        /** ClientSignIn */
+        ClientSignIn: {
+            /** Api Key */
+            api_key: string;
+        };
+        /** ClientSpend */
+        ClientSpend: {
+            /**
+             * Days
+             * @description Every day in the range, in the billing time zone
+             */
+            days: components["schemas"]["DaySpend"][];
+            /**
+             * End
+             * Format: date-time
+             */
+            end: string;
+            /** Models */
+            models: components["schemas"]["ModelSpend"][];
+            /**
+             * Start
+             * Format: date-time
+             */
+            start: string;
+            /** Total Inr */
+            total_inr: string;
+        };
+        /**
+         * ClientUsage
+         * @description This month, from the ledger. `reserved` is held for calls still in progress.
+         */
+        ClientUsage: {
+            /** Budget Inr */
+            budget_inr: string;
+            /**
+             * Period
+             * Format: date
+             */
+            period: string;
+            /** Remaining Inr */
+            remaining_inr: string;
+            /** Reserved Inr */
+            reserved_inr: string;
+            /** Reserved Tokens */
+            reserved_tokens: number;
+            /**
+             * Resets At
+             * Format: date-time
+             */
+            resets_at: string;
+            /** Rpm */
+            rpm: number;
+            /** Spent Inr */
+            spent_inr: string;
+            /** Spent Tokens */
+            spent_tokens: number;
+            /** Token Cap */
+            token_cap: number | null;
+        };
+        /** ClientView */
+        ClientView: {
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /**
+             * Key Prefix
+             * @description The key this session signed in with
+             */
+            key_prefix: string;
+            /** Team Name */
+            team_name: string;
+        };
         /**
          * Compared
          * @description This variant minus the control. An interval that includes 0 shows no clear difference.
@@ -1181,6 +1405,18 @@ export interface components {
             team_id: string;
             /** Version */
             version: number;
+        };
+        /** DaySpend */
+        DaySpend: {
+            /** Calls */
+            calls: number;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Spend Inr */
+            spend_inr: string;
         };
         /** DemoCustomer */
         DemoCustomer: {
@@ -1574,6 +1810,17 @@ export interface components {
              */
             alive?: boolean;
             service: components["schemas"]["ServiceName"];
+        };
+        /** ModelSpend */
+        ModelSpend: {
+            /** Calls */
+            calls: number;
+            /** Model */
+            model: string;
+            /** Spend Inr */
+            spend_inr: string;
+            /** Tokens */
+            tokens: number;
         };
         /**
          * ModelView
@@ -4862,6 +5109,255 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    keys_api_client_keys_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientKey"][];
+                };
+            };
+        };
+    };
+    get_requests_api_client_requests_get: {
+        parameters: {
+            query?: {
+                cursor?: string | null;
+                limit?: number;
+                /** @description Default: 7 days before `to` */
+                from?: string | null;
+                /** @description Not included. Default: now */
+                to?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TracePage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_series_api_client_series_get: {
+        parameters: {
+            query?: {
+                /** @description Default: 7 days before `to` */
+                from?: string | null;
+                /** @description Not included. Default: now */
+                to?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeriesView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    who_api_client_session_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientView"] | null;
+                };
+            };
+        };
+    };
+    sign_in_api_client_session_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClientSignIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sign_out_api_client_session_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_spend_api_client_spend_get: {
+        parameters: {
+            query?: {
+                /** @description Default: 7 days before `to` */
+                from?: string | null;
+                /** @description Not included. Default: now */
+                to?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientSpend"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_summary_api_client_summary_get: {
+        parameters: {
+            query?: {
+                /** @description Default: 7 days before `to` */
+                from?: string | null;
+                /** @description Not included. Default: now */
+                to?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SummaryView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    usage_api_client_usage_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientUsage"];
                 };
             };
         };

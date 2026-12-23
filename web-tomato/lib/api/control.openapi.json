@@ -440,6 +440,194 @@
     "title": "CheckState",
     "type": "string"
    },
+   "ClientKey": {
+    "properties": {
+     "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+     },
+     "prefix": {
+      "title": "Prefix",
+      "type": "string"
+     },
+     "revoked_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Revoked At"
+     },
+     "this_session": {
+      "title": "This Session",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "prefix",
+     "created_at",
+     "revoked_at",
+     "this_session"
+    ],
+    "title": "ClientKey",
+    "type": "object"
+   },
+   "ClientSignIn": {
+    "additionalProperties": false,
+    "properties": {
+     "api_key": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Api Key",
+      "type": "string"
+     }
+    },
+    "required": [
+     "api_key"
+    ],
+    "title": "ClientSignIn",
+    "type": "object"
+   },
+   "ClientSpend": {
+    "properties": {
+     "days": {
+      "description": "Every day in the range, in the billing time zone",
+      "items": {
+       "$ref": "#/components/schemas/DaySpend"
+      },
+      "title": "Days",
+      "type": "array"
+     },
+     "end": {
+      "format": "date-time",
+      "title": "End",
+      "type": "string"
+     },
+     "models": {
+      "items": {
+       "$ref": "#/components/schemas/ModelSpend"
+      },
+      "title": "Models",
+      "type": "array"
+     },
+     "start": {
+      "format": "date-time",
+      "title": "Start",
+      "type": "string"
+     },
+     "total_inr": {
+      "title": "Total Inr",
+      "type": "string"
+     }
+    },
+    "required": [
+     "start",
+     "end",
+     "total_inr",
+     "days",
+     "models"
+    ],
+    "title": "ClientSpend",
+    "type": "object"
+   },
+   "ClientUsage": {
+    "description": "This month, from the ledger. `reserved` is held for calls still in progress.",
+    "properties": {
+     "budget_inr": {
+      "title": "Budget Inr",
+      "type": "string"
+     },
+     "period": {
+      "format": "date",
+      "title": "Period",
+      "type": "string"
+     },
+     "remaining_inr": {
+      "title": "Remaining Inr",
+      "type": "string"
+     },
+     "reserved_inr": {
+      "title": "Reserved Inr",
+      "type": "string"
+     },
+     "reserved_tokens": {
+      "title": "Reserved Tokens",
+      "type": "integer"
+     },
+     "resets_at": {
+      "format": "date-time",
+      "title": "Resets At",
+      "type": "string"
+     },
+     "rpm": {
+      "title": "Rpm",
+      "type": "integer"
+     },
+     "spent_inr": {
+      "title": "Spent Inr",
+      "type": "string"
+     },
+     "spent_tokens": {
+      "title": "Spent Tokens",
+      "type": "integer"
+     },
+     "token_cap": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Token Cap"
+     }
+    },
+    "required": [
+     "period",
+     "resets_at",
+     "budget_inr",
+     "spent_inr",
+     "reserved_inr",
+     "remaining_inr",
+     "token_cap",
+     "spent_tokens",
+     "reserved_tokens",
+     "rpm"
+    ],
+    "title": "ClientUsage",
+    "type": "object"
+   },
+   "ClientView": {
+    "properties": {
+     "expires_at": {
+      "format": "date-time",
+      "title": "Expires At",
+      "type": "string"
+     },
+     "key_prefix": {
+      "description": "The key this session signed in with",
+      "title": "Key Prefix",
+      "type": "string"
+     },
+     "team_name": {
+      "title": "Team Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "team_name",
+     "key_prefix",
+     "expires_at"
+    ],
+    "title": "ClientView",
+    "type": "object"
+   },
    "Compared": {
     "description": "This variant minus the control. An interval that includes 0 shows no clear difference.",
     "properties": {
@@ -618,6 +806,30 @@
      "created_at"
     ],
     "title": "DatasetView",
+    "type": "object"
+   },
+   "DaySpend": {
+    "properties": {
+     "calls": {
+      "title": "Calls",
+      "type": "integer"
+     },
+     "day": {
+      "format": "date",
+      "title": "Day",
+      "type": "string"
+     },
+     "spend_inr": {
+      "title": "Spend Inr",
+      "type": "string"
+     }
+    },
+    "required": [
+     "day",
+     "spend_inr",
+     "calls"
+    ],
+    "title": "DaySpend",
     "type": "object"
    },
    "DemoCustomer": {
@@ -1573,6 +1785,34 @@
      "service"
     ],
     "title": "Liveness",
+    "type": "object"
+   },
+   "ModelSpend": {
+    "properties": {
+     "calls": {
+      "title": "Calls",
+      "type": "integer"
+     },
+     "model": {
+      "title": "Model",
+      "type": "string"
+     },
+     "spend_inr": {
+      "title": "Spend Inr",
+      "type": "string"
+     },
+     "tokens": {
+      "title": "Tokens",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "model",
+     "spend_inr",
+     "tokens",
+     "calls"
+    ],
+    "title": "ModelSpend",
     "type": "object"
    },
    "ModelView": {
@@ -8819,6 +9059,423 @@
      }
     ],
     "summary": "Get Trace"
+   }
+  },
+  "/api/client/keys": {
+   "get": {
+    "description": "Prefixes only. A key's secret is shown once, when an administrator issues it.",
+    "operationId": "keys_api_client_keys_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/ClientKey"
+         },
+         "title": "Response Keys Api Client Keys Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Keys"
+   }
+  },
+  "/api/client/requests": {
+   "get": {
+    "description": "Newest first. Times, models, outcomes, tokens and cost: never any text.",
+    "operationId": "get_requests_api_client_requests_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "cursor",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 64,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Cursor"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 25,
+       "maximum": 100,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     },
+     {
+      "description": "Default: 7 days before `to`",
+      "in": "query",
+      "name": "from",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "date-time",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Default: 7 days before `to`",
+       "title": "From"
+      }
+     },
+     {
+      "description": "Not included. Default: now",
+      "in": "query",
+      "name": "to",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "date-time",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Not included. Default: now",
+       "title": "To"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TracePage"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Get Requests"
+   }
+  },
+  "/api/client/series": {
+   "get": {
+    "operationId": "get_series_api_client_series_get",
+    "parameters": [
+     {
+      "description": "Default: 7 days before `to`",
+      "in": "query",
+      "name": "from",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "date-time",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Default: 7 days before `to`",
+       "title": "From"
+      }
+     },
+     {
+      "description": "Not included. Default: now",
+      "in": "query",
+      "name": "to",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "date-time",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Not included. Default: now",
+       "title": "To"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SeriesView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Get Series"
+   }
+  },
+  "/api/client/session": {
+   "delete": {
+    "operationId": "sign_out_api_client_session_delete",
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Sign Out"
+   },
+   "get": {
+    "description": "null when no team is signed in on this browser.",
+    "operationId": "who_api_client_session_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "anyOf": [
+          {
+           "$ref": "#/components/schemas/ClientView"
+          },
+          {
+           "type": "null"
+          }
+         ],
+         "title": "Response Who Api Client Session Get"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Who"
+   },
+   "post": {
+    "description": "Checks the key once, and keeps only a read-only session in an HttpOnly cookie.",
+    "operationId": "sign_in_api_client_session_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ClientSignIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ClientView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sign In"
+   }
+  },
+  "/api/client/spend": {
+   "get": {
+    "description": "From the ledger: each day in the billing time zone, and each model.",
+    "operationId": "get_spend_api_client_spend_get",
+    "parameters": [
+     {
+      "description": "Default: 7 days before `to`",
+      "in": "query",
+      "name": "from",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "date-time",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Default: 7 days before `to`",
+       "title": "From"
+      }
+     },
+     {
+      "description": "Not included. Default: now",
+      "in": "query",
+      "name": "to",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "date-time",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Not included. Default: now",
+       "title": "To"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ClientSpend"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Get Spend"
+   }
+  },
+  "/api/client/summary": {
+   "get": {
+    "operationId": "get_summary_api_client_summary_get",
+    "parameters": [
+     {
+      "description": "Default: 7 days before `to`",
+      "in": "query",
+      "name": "from",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "date-time",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Default: 7 days before `to`",
+       "title": "From"
+      }
+     },
+     {
+      "description": "Not included. Default: now",
+      "in": "query",
+      "name": "to",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "date-time",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Not included. Default: now",
+       "title": "To"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SummaryView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Get Summary"
+   }
+  },
+  "/api/client/usage": {
+   "get": {
+    "operationId": "usage_api_client_usage_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ClientUsage"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Usage"
    }
   },
   "/api/health": {

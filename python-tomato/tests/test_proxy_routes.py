@@ -61,6 +61,7 @@ def test_local_and_deployed_proxies_serve_the_same_routes(name: str) -> None:
         ("/api/eval/team", "control"),
         ("/api/eval/providers", "control"),
         ("/api/admin/teams", "control"),
+        ("/api/client/usage", "control"),
         ("/api/health", "control"),
         ("/api/refunds/x", "refund-agent"),
         ("/api/other", None),

@@ -518,6 +518,16 @@ The proposal's id is the idempotency key. `refunds` has a unique constraint on i
 
 `TOMATO_REFUND_MODEL` chooses a model, and `auto` follows the team's route. With fixture providers the stand-in goes through the tools by matching text. That tests the rules and the plumbing, not a model's judgement.
 
+### The client dashboard
+
+`/client` in the web app is for a team that calls the gateway. It shows only that team's own figures: the month's budget, spent, held and left; requests, error rate, answer times and cache hits for the last 24 hours, 7 days or 30 days; spending by day and by model; recent requests; and the prefixes of the team's keys. It never shows other teams, prompts, traces' routing detail or any platform setting.
+
+- **Sign-in.** The team pastes one of its API keys into `POST /api/client/session`. The key is checked once and not kept. The browser gets a random token in an HttpOnly, `SameSite=Strict` cookie on `/api/client`, stored in `client_sessions` only as a SHA-256 hash, for 12 hours. Shadow, evaluator and eval-run teams cannot sign in.
+- **Read-only.** Every route under `/api/client` except signing in and out is a GET, scoped in the query to the session's team. Signing in and out need the `X-Tomato-Client` header, which another site cannot add.
+- **Ending.** A session stops working at once when its key is revoked (or its rotation overlap ends), when the team is deactivated, at signing out, or after 12 hours. Each request checks all of these in the database.
+- **Figures.** Request figures are the console's own report queries, run with the session's team as the filter, so both pages always agree. Spending comes from the ledger, in the billing time zone. Traces hold no message text, so neither does the dashboard.
+- **Keys** are listed by prefix only. Issuing and revoking keys stays with administrators.
+
 ## Operations console
 
 A Next.js app at `/`. The pages are static files without any data. Everything they show is read from the public API by the browser, through the same proxy as other callers. `/status` needs no sign-in.

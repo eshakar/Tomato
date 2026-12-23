@@ -7,6 +7,7 @@ from fastapi import FastAPI, Request, Response
 from starlette.responses import JSONResponse
 
 from apps.control.admin import create_admin_router
+from apps.control.client import create_client_router
 from apps.control.evals import create_evals_router
 from apps.control.evaluator import create_evaluator_router
 from apps.control.experiments import create_experiments_router
@@ -63,6 +64,7 @@ def create_app(settings: ControlSettings) -> FastAPI:
         )
     )
     app.include_router(create_session_router(settings))
+    app.include_router(create_client_router(settings, catalog))
     if settings.eval_enabled:
         app.include_router(create_evaluator_router(settings))
 

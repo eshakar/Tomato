@@ -515,6 +515,21 @@ class EvalResult(Base):
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class ClientSession(Base):
+    """A team signed in to the client dashboard with one of its keys. Read-only. The cookie's
+    value is stored only as a hash, and the session ends when its key is revoked."""
+
+    __tablename__ = "client_sessions"
+    __table_args__ = (Index("ix_client_sessions_expires_at", "expires_at"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    token_hash: Mapped[bytes] = mapped_column(LargeBinary(32), unique=True)
+    team_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("teams.id"))
+    key_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("api_keys.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class AdminSession(Base):
     """Someone signed in to the console. The cookie's value is stored only as a hash."""
 

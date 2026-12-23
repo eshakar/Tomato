@@ -19,6 +19,7 @@ ROUTES: tuple[tuple[str, str | None], ...] = (
     ("/v1/*", "gateway"),
     ("/api/eval/*", "control"),
     ("/api/admin/*", "control"),
+    ("/api/client/*", "control"),
     ("/api/health", "control"),
     ("/api/refunds/*", "refund-agent"),
     ("/api/*", None),

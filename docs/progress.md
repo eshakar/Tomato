@@ -15,6 +15,38 @@
 - [x] Phase 12: Deployment and evaluator walkthrough (built and checked locally; deployment, public checks and live checks pending)
 - [ ] Phase 13: Optional extensions (A, Hindi redaction; B, read-only MCP metrics; C, A/B experiments; D, shadow traffic: built and measured; CI passed)
 
+## Client dashboard, 23 December 2026
+
+The user asked for a client dashboard, for API client teams, signing in with a team API key.
+
+### What it is
+
+`/client` shows a team its own usage: this month's budget as a strip of spent, held and left; requests, failures, answer times, streaming and cache figures for 24 hours, 7 days or 30 days, with the console's latency chart; spending by day and by model from the ledger; recent requests (no text); its keys by prefix; and an example call. Details in [architecture](architecture.md#the-client-dashboard).
+
+The key is checked once and never stored. The browser keeps only a 12-hour HttpOnly cookie on `/api/client`, stored as a hash in the new `client_sessions` table (migration 0012, a new table only, so the previous release is unaffected). Revoking the key or deactivating the team ends the session on the next request.
+
+### Changed files
+
+- New: `python-tomato/apps/control/client.py`, `python-tomato/migrations/versions/0012_client_sessions.py`, `python-tomato/tests/test_client_dashboard.py`, `web-tomato/app/client/page.tsx`, `client.tsx`, `client.module.scss`, `web-tomato/e2e/client.spec.ts`.
+- Changed: `python-tomato/apps/control/app.py`, `python-tomato/shared/models.py`, `infra/routes.caddy` and `python-tomato/devtools/dev_proxy.py` (route `/api/client/*` to control), `python-tomato/tests/test_proxy_routes.py`, `web-tomato/lib/api/client.ts`, the generated `web-tomato/lib/api/control.ts` and `control.openapi.json` (additions only), README, `docs/architecture.md`, CLAUDE.md.
+
+### Checks
+
+| Check | Result |
+|---|---|
+| `tests/test_client_dashboard.py` | 7 passed: sign-in keeps only a hashed session; wrong, shadow-team and admin tokens refused; the header is required; one team sees only its own summary, series, requests, spending and keys; ranges are checked; revoking the key and deactivating the team end the session |
+| Full Python suite | 933 passed. Ruff, format and mypy strict clean |
+| Web | Type check and lint clean, production build passed |
+| `scripts\e2e.ps1 -BaseUrl http://127.0.0.1:8090` | 25 of 26. The 2 new tests passed, including axe WCAG AA and no sideways scrolling at 375 px. The one failure is the traces fallback test, which needs `TOMATO_EVAL_ENABLED=true`, as before; it passes in CI |
+| Browser, by hand | Signed in with a key of a local fixture-mode team after 8 requests: the figures, chart, spending, requests and keys matched; desktop and phone layouts checked |
+
+CI: pending.
+
+### Risks
+
+- A leaked key also opens its team's dashboard for 12 hours, or until the key is revoked. The dashboard shows figures only, no text, and can change nothing.
+- Expired sessions are deleted when someone signs in. Nothing else cleans them up, which is harmless at this size.
+
 ## Live provider checks, 23 December 2026
 
 The user asked for the live checks. They ran on the local native stack with `TOMATO_PROVIDER_MODE=real` and `TOMATO_EVAL_ENABLED=true`, set for those runs only; `.env` is unchanged. The keys came from `.env` and were never printed. These are the first live calls to Groq and Gemini. Afterwards the stack went back to fixture mode.
