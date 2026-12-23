@@ -67,3 +67,42 @@ test("the Teams page links to the client page, where a new key signs in", async 
   await client.getByRole("button", { name: "Sign in" }).click();
   await expect(client.getByText(`${team.name}, signed in with`)).toBeVisible();
 });
+
+test("a client makes a key, lowers its budget and cannot raise it past the administrator's", async ({
+  page,
+  platform,
+}) => {
+  const team = await platform.team({ monthly_budget_inr: "50" });
+  await page.goto("/client");
+  await page.getByLabel("One of your team's API keys").fill(team.key);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByText(`${team.name}, signed in with`)).toBeVisible();
+
+  await page.getByRole("button", { name: "Create a key" }).click();
+  const box = page.getByRole("group", { name: "Copy this key now" });
+  const key = (await box.getByTestId("new-key").textContent()) ?? "";
+  expect(key).toMatch(/^tmt_/);
+  expect((await platform.ask(key, "Hello from a key the client made")).status).toBe(200);
+  await expectAccessible(page);
+  await box.getByRole("button", { name: "I have saved it" }).click();
+  await expect(page.getByRole("button", { name: `Revoke ${key.slice(0, 12)}` })).toBeVisible();
+
+  const form = page.getByRole("form", { name: "Team settings" });
+  const budget = form.getByLabel("Monthly budget in rupees");
+  await expect(budget).toHaveValue("50");
+  await budget.fill("20");
+  await form.getByRole("button", { name: "Save settings" }).click();
+  await expect(page.getByRole("heading", { name: /left of ₹20\.00 this month/ })).toBeVisible();
+
+  await form.getByLabel("Monthly budget in rupees").fill("60");
+  await form.getByRole("button", { name: "Save settings" }).click();
+  await expect(form.getByRole("alert")).toContainText("The monthly budget can be at most 50 rupees");
+  await expect(page.getByRole("heading", { name: /left of ₹20\.00 this month/ })).toBeVisible();
+  await expectAccessible(page);
+  await page.screenshot({ path: "test-results/pages/client-settings.png", fullPage: true });
+
+  await page.getByRole("button", { name: `Revoke ${key.slice(0, 12)}` }).click();
+  await page.getByRole("button", { name: "Revoke key" }).click();
+  await expect(page.getByText(`${key.slice(0, 12)}… no longer works.`)).toBeVisible();
+  await expect.poll(async () => (await platform.ask(key, "Hello again")).status).toBe(401);
+});

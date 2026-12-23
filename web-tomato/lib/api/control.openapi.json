@@ -440,11 +440,60 @@
     "title": "CheckState",
     "type": "string"
    },
+   "ClientCacheCleared": {
+    "properties": {
+     "removed": {
+      "title": "Removed",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "removed"
+    ],
+    "title": "ClientCacheCleared",
+    "type": "object"
+   },
+   "ClientIssuedKey": {
+    "properties": {
+     "api_key": {
+      "description": "Shown this once. It cannot be retrieved again.",
+      "title": "Api Key",
+      "type": "string"
+     },
+     "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+     },
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "prefix": {
+      "title": "Prefix",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "prefix",
+     "created_at",
+     "api_key"
+    ],
+    "title": "ClientIssuedKey",
+    "type": "object"
+   },
    "ClientKey": {
     "properties": {
      "created_at": {
       "format": "date-time",
       "title": "Created At",
+      "type": "string"
+     },
+     "id": {
+      "format": "uuid",
+      "title": "Id",
       "type": "string"
      },
      "prefix": {
@@ -469,12 +518,104 @@
      }
     },
     "required": [
+     "id",
      "prefix",
      "created_at",
      "revoked_at",
      "this_session"
     ],
     "title": "ClientKey",
+    "type": "object"
+   },
+   "ClientLimits": {
+    "description": "The most this team's limits can be set to from the dashboard. null cap: no cap.",
+    "properties": {
+     "monthly_budget_inr": {
+      "title": "Monthly Budget Inr",
+      "type": "string"
+     },
+     "monthly_token_cap": {
+      "anyOf": [
+       {
+        "maximum": 1000000000000000.0,
+        "minimum": 0.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Monthly Token Cap"
+     },
+     "rpm": {
+      "maximum": 1000000.0,
+      "minimum": 0.0,
+      "title": "Rpm",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "rpm",
+     "monthly_token_cap",
+     "monthly_budget_inr"
+    ],
+    "title": "ClientLimits",
+    "type": "object"
+   },
+   "ClientSettings": {
+    "properties": {
+     "config": {
+      "$ref": "#/components/schemas/TeamConfig-Output"
+     },
+     "config_version": {
+      "title": "Config Version",
+      "type": "integer"
+     },
+     "limits": {
+      "$ref": "#/components/schemas/ClientLimits",
+      "description": "Set by an administrator: the most each limit can be"
+     },
+     "models": {
+      "description": "Every model that can go in allowed_models",
+      "items": {
+       "type": "string"
+      },
+      "title": "Models",
+      "type": "array"
+     }
+    },
+    "required": [
+     "config_version",
+     "config",
+     "limits",
+     "models"
+    ],
+    "title": "ClientSettings",
+    "type": "object"
+   },
+   "ClientSettingsUpdate": {
+    "additionalProperties": false,
+    "properties": {
+     "config": {
+      "$ref": "#/components/schemas/TeamConfigPatch"
+     },
+     "expected_version": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Refuse with 409 if the team has changed since this version",
+      "title": "Expected Version"
+     }
+    },
+    "required": [
+     "config"
+    ],
+    "title": "ClientSettingsUpdate",
     "type": "object"
    },
    "ClientSignIn": {
@@ -9061,9 +9202,28 @@
     "summary": "Get Trace"
    }
   },
+  "/api/client/cache": {
+   "delete": {
+    "description": "For when a cached answer turns out to be wrong.",
+    "operationId": "clear_cache_api_client_cache_delete",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ClientCacheCleared"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Clear Cache"
+   }
+  },
   "/api/client/keys": {
    "get": {
-    "description": "Prefixes only. A key's secret is shown once, when an administrator issues it.",
+    "description": "Prefixes only. A key's secret is shown once, when it is issued.",
     "operationId": "keys_api_client_keys_get",
     "responses": {
      "200": {
@@ -9082,6 +9242,121 @@
      }
     },
     "summary": "Keys"
+   },
+   "post": {
+    "operationId": "issue_key_api_client_keys_post",
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ClientIssuedKey"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Issue Key"
+   }
+  },
+  "/api/client/keys/{key_id}": {
+   "delete": {
+    "description": "Revoking the key this session signed in with also ends the session.",
+    "operationId": "revoke_key_api_client_keys__key_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "key_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Key Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ClientKey"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Revoke Key"
+   }
+  },
+  "/api/client/keys/{key_id}/rotate": {
+   "post": {
+    "description": "A new key now; the old one keeps working for the overlap, then stops.",
+    "operationId": "rotate_key_api_client_keys__key_id__rotate_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "key_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Key Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/RotateRequest"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Body"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ClientIssuedKey"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Rotate Key"
    }
   },
   "/api/client/requests": {
@@ -9321,6 +9596,61 @@
      }
     },
     "summary": "Sign In"
+   }
+  },
+  "/api/client/settings": {
+   "get": {
+    "operationId": "get_settings_api_client_settings_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ClientSettings"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Get Settings"
+   },
+   "patch": {
+    "description": "Limits may go up to what an administrator set, and no higher.",
+    "operationId": "update_settings_api_client_settings_patch",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ClientSettingsUpdate"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ClientSettings"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Update Settings"
    }
   },
   "/api/client/spend": {

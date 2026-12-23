@@ -15,6 +15,40 @@
 - [x] Phase 12: Deployment and evaluator walkthrough (built and checked locally; deployment, public checks and live checks pending)
 - [ ] Phase 13: Optional extensions (A, Hindi redaction; B, read-only MCP metrics; C, A/B experiments; D, shadow traffic: built and measured; CI passed)
 
+## Client dashboard editing, 23 December 2026
+
+The user asked that clients can also change things on the dashboard. They chose: keys, and routing and cache settings; limits may be lowered but never raised past the administrator's; any team key may edit.
+
+### What changed
+
+- `PATCH /api/client/settings`: route strategy, allowed models, blocked topics, cache on or off, cache time and similarity, and the three limits. `expected_version` refuses a stale edit with 409.
+- `POST /api/client/keys`, `POST /api/client/keys/{id}/rotate` with an overlap, `DELETE /api/client/keys/{id}`, and `DELETE /api/client/cache`.
+- Limits: a new `team_limits` table (migration 0013, a new table only) keeps the administrator's values. A client may set a limit up to that value, and a null token cap only when the administrator set none. An administrator's change to a limit moves it.
+- Every change needs `X-Tomato-Client`, uses the console's own team functions (so gateways are told through `tomato_config`), and is audited as `client <key prefix>`.
+- The dashboard has a Keys section with Create, Replace and Revoke, a one-time key box, and a Settings form. Details in [architecture](architecture.md#the-client-dashboard).
+
+### Changed files
+
+- New: `python-tomato/migrations/versions/0013_team_limits.py`, `web-tomato/app/client/manage.tsx`.
+- Changed: `python-tomato/apps/control/client.py`, `apps/control/teams.py`, `shared/models.py`, `tests/test_client_dashboard.py`, `web-tomato/app/client/client.tsx`, `client.module.scss`, `web-tomato/e2e/client.spec.ts`, the generated `web-tomato/lib/api/control.ts` and `control.openapi.json` (additions, and one changed description), `docs/architecture.md`, CLAUDE.md.
+
+### Checks
+
+| Check | Result |
+|---|---|
+| `tests/test_client_dashboard.py` | 11 passed, 4 of them new: limits go down and back up but not past the administrator's, which follow an administrator's change; routing and cache settings change and a stale version is refused; every change needs the header; a team makes, replaces and revokes its own keys, cannot touch another team's, and revoking its session's key signs it out |
+| Full Python suite | 937 passed. Ruff, format and mypy strict clean |
+| Web | Type check and lint clean |
+| `scripts\e2e.ps1 -BaseUrl http://127.0.0.1:8090` | 27 of 28. The new editing test passed: a client makes a key that works, lowers its budget, is refused a budget above the administrator's in words, and revokes the key; axe WCAG AA found nothing. The one failure is the traces fallback test, which needs `TOMATO_EVAL_ENABLED=true`, as before |
+| Browser, by hand | Checked the screenshot of the Keys and Settings sections. The refusal first showed `monthly_budget_inr can be at most 50.00000000`; it now names the limit in words and rounds the amount, with a test |
+
+CI: pending.
+
+### Risks
+
+- Anyone holding any of a team's keys can now revoke the team's other keys, change its routing and lower its limits. They still cannot raise spending past the administrator's limits or reach another team.
+- After a rollback to the previous release, see the note on `team_limits` in the architecture.
+
 ## Client dashboard, 23 December 2026
 
 The user asked for a client dashboard, for API client teams, signing in with a team API key.

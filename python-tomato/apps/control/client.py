@@ -1,9 +1,15 @@
-"""/api/client/*: the client dashboard, where a team sees its own usage and nothing else.
+"""/api/client/*: the client dashboard, where a team sees and manages its own team, and no other.
 
 A team signs in with one of its API keys. The key is checked once and never kept: the browser
 gets a random session token in an HttpOnly cookie, stored here only as a hash. Every route is
-read-only and scoped to the session's team. The session ends when it expires, when its key is
-revoked or when the team is deactivated.
+scoped to the session's team. The session ends when it expires, when its key is revoked or when
+the team is deactivated.
+
+A client may change its keys, its routing, safety and cache settings, and clear its cache. It
+may lower its limits, and raise them again up to what an administrator set, never above. Every
+change needs the X-Tomato-Client header, goes through the console's own team functions, which
+tell the gateways at once, and is in the audit trail as "client <key prefix>". Activating,
+renaming and anything another team could see stay with administrators.
 
 Spending comes from the ledger. Latency, errors and cache figures come from traces, which hold
 no message text. The figures are the console's own report queries, run for one team.
@@ -23,6 +29,8 @@ from fastapi.routing import APIRoute
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 from sqlalchemy import and_, delete, func, or_, select
 
+from apps.control import teams
+from apps.control.admin import RotateRequest, _canonical_models
 from apps.control.reports import (
     MAX_RANGE,
     SeriesView,
@@ -36,9 +44,9 @@ from shared.catalog import Catalog
 from shared.config import DEPLOYED, ControlSettings
 from shared.dependencies import Dependencies
 from shared.keys import KEY_MARKER, MAX_KEY_LENGTH, hash_key
-from shared.models import ApiKey, ClientSession, Team, UsageEntry
+from shared.models import ApiKey, CacheEntry, ClientSession, Team, TeamLimits, UsageEntry
 from shared.service import get_dependencies
-from shared.teams import TeamKind
+from shared.teams import BudgetInr, Rpm, TeamConfig, TeamConfigPatch, TeamKind, TokenCap
 
 Deps = Annotated[Dependencies, Depends(get_dependencies)]
 COOKIE = "tomato_client"
@@ -110,10 +118,61 @@ class ClientSpend(BaseModel):
 
 
 class ClientKey(BaseModel):
+    id: uuid.UUID
     prefix: str
     created_at: datetime
     revoked_at: datetime | None
     this_session: bool
+
+
+class ClientIssuedKey(BaseModel):
+    id: uuid.UUID
+    prefix: str
+    created_at: datetime
+    api_key: str = Field(description="Shown this once. It cannot be retrieved again.")
+
+
+class ClientLimits(BaseModel):
+    """The most this team's limits can be set to from the dashboard. null cap: no cap."""
+
+    rpm: Rpm
+    monthly_token_cap: TokenCap | None
+    monthly_budget_inr: BudgetInr
+
+
+class ClientSettings(BaseModel):
+    config_version: int
+    config: TeamConfig
+    limits: ClientLimits = Field(description="Set by an administrator: the most each limit can be")
+    models: list[str] = Field(description="Every model that can go in allowed_models")
+
+
+class ClientSettingsUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    config: TeamConfigPatch
+    expected_version: int | None = Field(
+        default=None, description="Refuse with 409 if the team has changed since this version"
+    )
+
+
+class ClientCacheCleared(BaseModel):
+    removed: int
+
+
+# How a refused limit is named to the person who asked for it.
+LIMIT_NAMES = {
+    "monthly_budget_inr": ("The monthly budget", " rupees"),
+    "monthly_token_cap": ("The monthly token cap", " tokens"),
+    "rpm": ("Requests a minute", ""),
+}
+
+
+def _amount(value: int | Decimal) -> str:
+    """50.00000000 as 50, and 12.5 as 12.50."""
+    if isinstance(value, int) or value == value.to_integral_value():
+        return f"{int(value):,}"
+    return f"{value:,.2f}"
 
 
 def _token_hash(token: str) -> bytes:
@@ -364,7 +423,7 @@ def create_client_router(settings: ControlSettings, catalog: Catalog) -> APIRout
 
     @router.get("/keys")
     async def keys(me: Client, deps: Deps) -> list[ClientKey]:
-        """Prefixes only. A key's secret is shown once, when an administrator issues it."""
+        """Prefixes only. A key's secret is shown once, when it is issued."""
         async with deps.sessions() as session:
             rows = await session.scalars(
                 select(ApiKey)
@@ -373,6 +432,7 @@ def create_client_router(settings: ControlSettings, catalog: Catalog) -> APIRout
             )
             return [
                 ClientKey(
+                    id=key.id,
                     prefix=key.prefix,
                     created_at=key.created_at,
                     revoked_at=key.revoked_at,
@@ -380,5 +440,113 @@ def create_client_router(settings: ControlSettings, catalog: Catalog) -> APIRout
                 )
                 for key in rows
             ]
+
+    async def changing(request: Request, me: Client) -> Signed:
+        _from_dashboard(request)
+        return me
+
+    Changer = Annotated[Signed, Depends(changing)]
+
+    def actor_of(me: Signed) -> str:
+        return f"client {me.key_prefix}"
+
+    async def settings_of(session: Any, team: Team) -> ClientSettings:
+        kept = await session.get(TeamLimits, team.id)
+        source = kept or team
+        return ClientSettings(
+            config_version=team.config_version,
+            config=TeamConfig.model_validate(team),
+            limits=ClientLimits(
+                rpm=source.rpm,
+                monthly_token_cap=source.monthly_token_cap,
+                monthly_budget_inr=source.monthly_budget_inr,
+            ),
+            models=[model.id for model in catalog.models],
+        )
+
+    @router.get("/settings")
+    async def get_settings(me: Client, deps: Deps) -> ClientSettings:
+        async with deps.sessions() as session:
+            return await settings_of(session, await teams.get_team(session, me.team_id))
+
+    @router.patch("/settings")
+    async def update_settings(
+        body: ClientSettingsUpdate, me: Changer, deps: Deps
+    ) -> ClientSettings:
+        """Limits may go up to what an administrator set, and no higher."""
+        patch = body.config
+        if patch.allowed_models is not None:
+            patch.allowed_models = _canonical_models(catalog, patch.allowed_models)
+        wanted = patch.model_fields_set & set(teams.LIMITS)
+        async with deps.sessions.begin() as session:
+            team = await teams.get_team(session, me.team_id, lock=True)
+            if wanted:
+                most = await teams.admin_limits(session, team)
+                for field in sorted(wanted):
+                    value, ceiling = getattr(patch, field), getattr(most, field)
+                    if ceiling is not None and (value is None or value > ceiling):
+                        name, unit = LIMIT_NAMES[field]
+                        raise HTTPException(
+                            422,
+                            f"{name} can be at most {_amount(ceiling)}{unit}, as set by your"
+                            " administrator. Ask them if you need more",
+                        )
+            team = await teams.update_team(
+                session,
+                me.team_id,
+                actor=actor_of(me),
+                expected_version=body.expected_version,
+                config=patch,
+                name=None,
+                active=None,
+                by_admin=False,
+            )
+            return await settings_of(session, team)
+
+    @router.post("/keys", status_code=201)
+    async def issue_key(me: Changer, deps: Deps) -> ClientIssuedKey:
+        async with deps.sessions.begin() as session:
+            key, new = await teams.issue_key(session, me.team_id, actor=actor_of(me))
+            return ClientIssuedKey(
+                id=key.id, prefix=key.prefix, created_at=key.created_at, api_key=new.secret
+            )
+
+    @router.post("/keys/{key_id}/rotate", status_code=201)
+    async def rotate_key(
+        key_id: uuid.UUID, me: Changer, deps: Deps, body: RotateRequest | None = None
+    ) -> ClientIssuedKey:
+        """A new key now; the old one keeps working for the overlap, then stops."""
+        overlap = timedelta(seconds=(body or RotateRequest()).overlap_seconds)
+        async with deps.sessions.begin() as session:
+            key, new = await teams.rotate_key(
+                session, me.team_id, key_id, actor=actor_of(me), overlap=overlap
+            )
+            return ClientIssuedKey(
+                id=key.id, prefix=key.prefix, created_at=key.created_at, api_key=new.secret
+            )
+
+    @router.delete("/keys/{key_id}")
+    async def revoke_key(key_id: uuid.UUID, me: Changer, deps: Deps) -> ClientKey:
+        """Revoking the key this session signed in with also ends the session."""
+        async with deps.sessions.begin() as session:
+            key = await teams.revoke_key(session, me.team_id, key_id, actor=actor_of(me))
+            return ClientKey(
+                id=key.id,
+                prefix=key.prefix,
+                created_at=key.created_at,
+                revoked_at=key.revoked_at,
+                this_session=key.id == me.key_id,
+            )
+
+    @router.delete("/cache")
+    async def clear_cache(me: Changer, deps: Deps) -> ClientCacheCleared:
+        """For when a cached answer turns out to be wrong."""
+        async with deps.sessions.begin() as session:
+            removed = await session.scalars(
+                delete(CacheEntry).where(CacheEntry.team_id == me.team_id).returning(CacheEntry.id)
+            )
+            count = len(removed.all())
+            teams.record(session, actor_of(me), "cache.cleared", me.team_id, removed=count)
+            return ClientCacheCleared(removed=count)
 
     return router

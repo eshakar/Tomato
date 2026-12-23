@@ -8,6 +8,7 @@ import { count, day, inr, moment, ms, percent, plural, words } from "@/lib/forma
 import { useData } from "@/lib/use-data";
 
 import styles from "./client.module.scss";
+import { Keys, type Load, TeamSettings } from "./manage";
 
 type Signed = Schemas["ClientView"];
 type Usage = Schemas["ClientUsage"];
@@ -112,7 +113,7 @@ function SignIn({ signedIn }: { signedIn: (team: Signed) => void }) {
           aria-describedby={error ? "key-error" : "key-help"}
         />
         <p id="key-help" className={styles.quiet}>
-          The key is checked once and not kept. This browser gets a read-only session for 12 hours.
+          The key is checked once and not kept. This browser stays signed in for 12 hours.
         </p>
         {error && (
           <p id="key-error" className={styles.problem} role="alert">
@@ -166,11 +167,10 @@ function Dashboard({ team, signedOut }: { team: Signed; signedOut: () => void })
   const summary = useData(key, () => load(client.GET("/api/client/summary", params)), { keep: true });
   const series = useData(key, () => load(client.GET("/api/client/series", params)), { keep: true });
   const spend = useData(key, () => load(client.GET("/api/client/spend", params)), { keep: true });
-  const keys = useData("keys", () => load(client.GET("/api/client/keys")));
 
   return (
     <main className={styles.main}>
-      <h1 className={styles.srOnly}>{team.team_name}: API usage</h1>
+      <h1 className={styles.srOnly}>{team.team_name}: API usage and settings</h1>
       {usage.data ? <Month usage={usage.data} /> : <Pending of={usage} label="This month" />}
 
       <div className={styles.rangeRow}>
@@ -246,36 +246,11 @@ function Dashboard({ team, signedOut }: { team: Signed; signedOut: () => void })
       <Requests query={query} rangeKey={key} load={load} />
 
       <div className={styles.pair}>
-        <section aria-labelledby="keys">
-          <h2 id="keys" className={styles.section}>
-            Keys
-          </h2>
-          {keys.data ? (
-            <ul className={styles.keys}>
-              {keys.data.map((k) => (
-                <li key={k.prefix + k.created_at}>
-                  <code>{k.prefix}…</code>
-                  <span className={styles.quiet}>
-                    {k.revoked_at
-                      ? new Date(k.revoked_at) > new Date()
-                        ? `stops working ${moment(k.revoked_at)}`
-                        : `revoked ${day(k.revoked_at)}`
-                      : `made ${day(k.created_at)}`}
-                  </span>
-                  {k.this_session && <span className={styles.tag}>this session</span>}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <Pending of={keys} label="Keys" />
-          )}
-          <p className={styles.small}>
-            Only the start of each key is shown. To get a new key or stop one, ask your platform
-            administrator.
-          </p>
-        </section>
+        <Keys load={load} changed={usage.refresh} />
         <Start />
       </div>
+
+      <TeamSettings load={load} changed={usage.refresh} />
     </main>
   );
 }
@@ -432,7 +407,6 @@ function Days({ spend, range }: { spend: Spend; range: Range }) {
   );
 }
 
-type Load = <T>(call: Promise<{ data?: T; error?: unknown; response: Response }>) => Promise<T>;
 
 function Requests({
   query,

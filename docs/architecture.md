@@ -520,14 +520,16 @@ The proposal's id is the idempotency key. `refunds` has a unique constraint on i
 
 ### The client dashboard
 
-`/client` in the web app is for a team that calls the gateway. It shows only that team's own figures: the month's budget, spent, held and left; requests, error rate, answer times and cache hits for the last 24 hours, 7 days or 30 days; spending by day and by model; recent requests; and the prefixes of the team's keys. It never shows other teams, prompts, traces' routing detail or any platform setting.
+`/client` in the web app is for a team that calls the gateway. It shows only that team's own figures, and lets the team manage its own keys and settings: the month's budget, spent, held and left; requests, error rate, answer times and cache hits for the last 24 hours, 7 days or 30 days; spending by day and by model; recent requests; and the prefixes of the team's keys. It never shows other teams, prompts, traces' routing detail or any platform setting.
 
 - **Sign-in.** The team pastes one of its API keys into `POST /api/client/session`. The key is checked once and not kept. The browser gets a random token in an HttpOnly, `SameSite=Strict` cookie on `/api/client`, stored in `client_sessions` only as a SHA-256 hash, for 12 hours. Shadow, evaluator and eval-run teams cannot sign in.
-- **Read-only.** Every route under `/api/client` except signing in and out is a GET, scoped in the query to the session's team. Signing in and out need the `X-Tomato-Client` header, which another site cannot add.
+- **Scoped.** Every route under `/api/client` acts on the session's team only. Every change, and signing in and out, needs the `X-Tomato-Client` header, which another site cannot add.
+- **What a client can change.** Its keys (create, replace with an overlap, revoke), its route strategy, allowed models and blocked topics, its cache settings, and clearing its cache. Activating, renaming, prompts, experiments, shadow traffic and evals stay with administrators. Changes go through the console's own functions in `apps/control/teams.py`, so the `tomato_config` trigger tells the gateways at once, and the audit trail names the actor `client <key prefix>`.
+- **Limits only go down.** Budget, token cap and requests a minute can be lowered from the dashboard, and raised again up to what an administrator set, never above. Those values are kept in `team_limits` (migration 0013) the first time a client changes a limit; an administrator's later change to a limit updates them. A team without a row has never had a limit changed by its client. If the previous release is rolled back to and an administrator lowers a limit there, the kept value is not updated, so a client could raise the limit back to the earlier administrator value until an administrator changes it again under this release.
 - **Ending.** A session stops working at once when its key is revoked (or its rotation overlap ends), when the team is deactivated, at signing out, or after 12 hours. Each request checks all of these in the database.
 - **Figures.** Request figures are the console's own report queries, run with the session's team as the filter, so both pages always agree. Spending comes from the ledger, in the billing time zone. Traces hold no message text, so neither does the dashboard.
-- **Keys** are listed by prefix only. Issuing and revoking keys stays with administrators.
-- **Getting there.** The console's Teams page has **Open the client page** beside a team's keys, and the box that shows a new key says the team can sign in there with it. The console never signs a browser in as a team: someone has to paste the key.
+- **Keys** are listed by prefix only. A new key is shown once. Revoking the key a session signed in with ends that session.
+- **Getting there.** The console's Teams page has **Open the client page** beside a team's keys, and the box that shows a new key says the team can sign in there with it. The console never signs a browser in as a team: someone has to paste the key. Any of a team's active keys signs in with the same rights.
 
 ## Operations console
 

@@ -845,6 +845,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/client/cache": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Clear Cache
+         * @description For when a cached answer turns out to be wrong.
+         */
+        delete: operations["clear_cache_api_client_cache_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/client/keys": {
         parameters: {
             query?: never;
@@ -854,11 +874,52 @@ export interface paths {
         };
         /**
          * Keys
-         * @description Prefixes only. A key's secret is shown once, when an administrator issues it.
+         * @description Prefixes only. A key's secret is shown once, when it is issued.
          */
         get: operations["keys_api_client_keys_get"];
         put?: never;
+        /** Issue Key */
+        post: operations["issue_key_api_client_keys_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/client/keys/{key_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
         post?: never;
+        /**
+         * Revoke Key
+         * @description Revoking the key this session signed in with also ends the session.
+         */
+        delete: operations["revoke_key_api_client_keys__key_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/client/keys/{key_id}/rotate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rotate Key
+         * @description A new key now; the old one keeps working for the overlap, then stops.
+         */
+        post: operations["rotate_key_api_client_keys__key_id__rotate_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -925,6 +986,27 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/client/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Settings */
+        get: operations["get_settings_api_client_settings_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Settings
+         * @description Limits may go up to what an administrator set, and no higher.
+         */
+        patch: operations["update_settings_api_client_settings_patch"];
         trace?: never;
     };
     "/api/client/spend": {
@@ -1239,6 +1321,31 @@ export interface components {
          * @enum {string}
          */
         CheckState: "ok" | "failed" | "unknown";
+        /** ClientCacheCleared */
+        ClientCacheCleared: {
+            /** Removed */
+            removed: number;
+        };
+        /** ClientIssuedKey */
+        ClientIssuedKey: {
+            /**
+             * Api Key
+             * @description Shown this once. It cannot be retrieved again.
+             */
+            api_key: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Prefix */
+            prefix: string;
+        };
         /** ClientKey */
         ClientKey: {
             /**
@@ -1246,12 +1353,51 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
             /** Prefix */
             prefix: string;
             /** Revoked At */
             revoked_at: string | null;
             /** This Session */
             this_session: boolean;
+        };
+        /**
+         * ClientLimits
+         * @description The most this team's limits can be set to from the dashboard. null cap: no cap.
+         */
+        ClientLimits: {
+            /** Monthly Budget Inr */
+            monthly_budget_inr: string;
+            /** Monthly Token Cap */
+            monthly_token_cap: number | null;
+            /** Rpm */
+            rpm: number;
+        };
+        /** ClientSettings */
+        ClientSettings: {
+            config: components["schemas"]["TeamConfig-Output"];
+            /** Config Version */
+            config_version: number;
+            /** @description Set by an administrator: the most each limit can be */
+            limits: components["schemas"]["ClientLimits"];
+            /**
+             * Models
+             * @description Every model that can go in allowed_models
+             */
+            models: string[];
+        };
+        /** ClientSettingsUpdate */
+        ClientSettingsUpdate: {
+            config: components["schemas"]["TeamConfigPatch"];
+            /**
+             * Expected Version
+             * @description Refuse with 409 if the team has changed since this version
+             */
+            expected_version?: number | null;
         };
         /** ClientSignIn */
         ClientSignIn: {
@@ -5113,6 +5259,26 @@ export interface operations {
             };
         };
     };
+    clear_cache_api_client_cache_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientCacheCleared"];
+                };
+            };
+        };
+    };
     keys_api_client_keys_get: {
         parameters: {
             query?: never;
@@ -5129,6 +5295,92 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ClientKey"][];
+                };
+            };
+        };
+    };
+    issue_key_api_client_keys_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientIssuedKey"];
+                };
+            };
+        };
+    };
+    revoke_key_api_client_keys__key_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientKey"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rotate_key_api_client_keys__key_id__rotate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RotateRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientIssuedKey"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -5271,6 +5523,59 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    get_settings_api_client_settings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientSettings"];
+                };
+            };
+        };
+    };
+    update_settings_api_client_settings_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClientSettingsUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientSettings"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };

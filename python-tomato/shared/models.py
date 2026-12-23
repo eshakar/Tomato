@@ -515,6 +515,21 @@ class EvalResult(Base):
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class TeamLimits(Base):
+    """The limits an administrator last set. A client may lower its own team's limits, and raise
+    them again, but never above these. No row: the team's current limits are these."""
+
+    __tablename__ = "team_limits"
+
+    team_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("teams.id"), primary_key=True)
+    rpm: Mapped[int]
+    monthly_token_cap: Mapped[int | None] = mapped_column(BigInteger)
+    monthly_budget_inr: Mapped[Decimal] = mapped_column(Numeric(20, 8))
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
 class ClientSession(Base):
     """A team signed in to the client dashboard with one of its keys. Read-only. The cookie's
     value is stored only as a hash, and the session ends when its key is revoked."""

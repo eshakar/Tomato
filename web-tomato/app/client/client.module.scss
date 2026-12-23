@@ -527,3 +527,161 @@
   font-size: 0.8125rem;
   line-height: 1.6;
 }
+
+// Managing the team
+
+.sectionRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 4px;
+
+  .section {
+    margin: 0;
+  }
+
+  .secondary {
+    margin-top: 0;
+  }
+}
+
+.keyActions {
+  display: inline-flex;
+  gap: 16px;
+  margin-left: auto;
+}
+
+.done {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border-left: 3px solid var(--leaf);
+  background: var(--shade);
+}
+
+.confirm,
+.newKey {
+  margin-top: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 6px;
+  background: #fff;
+
+  p {
+    margin: 0 0 10px;
+  }
+}
+
+.newKey {
+  border-color: var(--ink);
+}
+
+.secret {
+  display: block;
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  overflow-wrap: anywhere;
+  border-radius: 6px;
+  background: var(--shade);
+  font-size: 0.875rem;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+
+  .secondary {
+    margin-top: 0;
+  }
+}
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin-bottom: 12px;
+
+  label {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    min-height: 44px;
+  }
+}
+
+.settings {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 20px 32px;
+  align-items: start;
+
+  fieldset {
+    display: grid;
+    gap: 6px;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  legend {
+    margin-bottom: 6px;
+    padding: 0;
+    font-weight: 700;
+    font-stretch: 110%;
+  }
+
+  label,
+  .label {
+    margin: 8px 0 0;
+    font-weight: 600;
+    font-size: 0.9375rem;
+  }
+
+  input:not([type="checkbox"], [type="radio"]),
+  select,
+  textarea {
+    min-height: 44px;
+    padding: 0 12px;
+    border: 1px solid var(--rule-strong);
+    border-radius: 6px;
+    background: #fff;
+  }
+
+  textarea {
+    padding: 8px 12px;
+    resize: vertical;
+  }
+
+  .secondary {
+    margin-top: 14px;
+  }
+
+  > .problem,
+  > .done,
+  > .buttons,
+  > .small {
+    grid-column: 1 / -1;
+  }
+}
+
+.hint {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--ink-soft);
+}
+
+.check {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-height: 40px;
+  font-weight: 400 !important;
+}
+
+.models {
+  display: grid;
+}

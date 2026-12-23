@@ -13,8 +13,10 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared.keys import NewKey, generate_key
-from shared.models import ApiKey, AuditEntry, Team
+from shared.models import ApiKey, AuditEntry, Team, TeamLimits
 from shared.teams import TeamConfig, TeamConfigPatch, TeamKind
+
+LIMITS = ("rpm", "monthly_token_cap", "monthly_budget_inr")
 
 
 class NotFoundError(Exception):
@@ -71,7 +73,9 @@ async def update_team(
     config: TeamConfigPatch,
     name: str | None,
     active: bool | None,
+    by_admin: bool = True,
 ) -> Team:
+    """`by_admin`: a limit set here also becomes the most a client may set it to."""
     team = await get_team(session, team_id, lock=True)
     if expected_version is not None and expected_version != team.config_version:
         raise ConflictError(f"The team is at version {team.config_version}, reload and try again")
@@ -87,11 +91,24 @@ async def update_team(
         return team
     for field in changed:
         setattr(team, field, new[field])
+    if by_admin and (limits := await session.get(TeamLimits, team_id, with_for_update=True)):
+        for field in set(changed) & set(LIMITS):
+            setattr(limits, field, new[field])
     team.config_version += 1
     changes = {field: [to_jsonable_python(v[field]) for v in (old, new)] for field in changed}
     record(session, actor, "team.updated", team.id, version=team.config_version, changes=changes)
     await session.flush()
     return team
+
+
+async def admin_limits(session: AsyncSession, team: Team) -> TeamLimits:
+    """The administrator's limits, kept apart the first time a client changes its own."""
+    limits = await session.get(TeamLimits, team.id, with_for_update=True)
+    if limits is None:
+        limits = TeamLimits(team_id=team.id, **{field: getattr(team, field) for field in LIMITS})
+        session.add(limits)
+        await session.flush()
+    return limits
 
 
 async def issue_key(
