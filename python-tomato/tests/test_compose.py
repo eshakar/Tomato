@@ -94,7 +94,15 @@ class _Loader(yaml.SafeLoader):
     """Reads Compose's !override and !reset tags as plain values."""
 
 
-_Loader.add_multi_constructor("!", lambda loader, _, node: loader.construct_sequence(node))
+def _tagged(loader: yaml.SafeLoader, _: str, node: yaml.Node) -> Any:
+    if isinstance(node, yaml.MappingNode):
+        return loader.construct_mapping(node, deep=True)
+    if isinstance(node, yaml.SequenceNode):
+        return loader.construct_sequence(node, deep=True)
+    return loader.construct_scalar(node)  # type: ignore[arg-type]
+
+
+_Loader.add_multi_constructor("!", _tagged)
 
 
 def test_a_deployment_publishes_only_https_and_its_redirect() -> None:
@@ -105,6 +113,19 @@ def test_a_deployment_publishes_only_https_and_its_redirect() -> None:
     assert proxy["ports"] == ["80:80", "443:443", "443:443/udp"]
     assert "./Caddyfile.deploy:/etc/caddy/Caddyfile:ro" in proxy["volumes"]
     assert "caddy-data:/data" in proxy["volumes"], "certificates survive a restart"
+
+
+def test_an_api_only_deployment_leaves_the_web_app_to_vercel(compose: dict[str, Any]) -> None:
+    text = (COMPOSE.parent / "compose.api-only.yaml").read_text("utf-8")
+    override = yaml.load(text, _Loader)  # noqa: S506 - _Loader is a SafeLoader
+    assert sorted(override["services"]) == ["proxy", "web"]
+    assert override["services"]["web"] == {"profiles": ["bundled-web"]}, "web is not started"
+    proxy = override["services"]["proxy"]
+    assert "./Caddyfile.api:/etc/caddy/Caddyfile:ro" in proxy["volumes"]
+    assert "caddy-data:/data" in proxy["volumes"], "certificates survive a restart"
+    assert set(proxy["depends_on"]) == set(compose["services"]["proxy"]["depends_on"]) - {"web"}
+    assert "TOMATO_WEB_ORIGIN" in proxy["environment"]
+    assert "ports" not in proxy, "the published ports stay those of compose.deploy.yaml"
 
 
 def _env_file(name: str) -> dict[str, str]:
@@ -121,6 +142,7 @@ def test_only_the_evaluator_deployment_has_the_hooks() -> None:
     assert production["TOMATO_SECRETS_DIR"] != evaluator["TOMATO_SECRETS_DIR"]
     for settings in production, evaluator:
         assert settings["TOMATO_PROVIDER_MODE"] == "real"
+        assert settings["TOMATO_WEB_ORIGIN"] == "", "both serve the web app themselves by default"
         assert not any(re.search(r"PASSWORD|TOKEN|API_KEY", name) for name in settings)
     assert int(production["TOMATO_EVAL_MONTHLY_BUDGET_INR"]) == 0
     assert 0 < int(evaluator["TOMATO_EVAL_MONTHLY_BUDGET_INR"])

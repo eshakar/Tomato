@@ -85,6 +85,34 @@ powershell -ExecutionPolicy Bypass -File scripts\contract.ps1 -BaseUrl https://<
 powershell -ExecutionPolicy Bypass -File scripts\evaluate.ps1 -BaseUrl https://<evaluator domain> -Hooks on
 ```
 
+## Web app on Vercel
+
+Optional. Each deployment can run its web app (console, `/shop`, `/client`) on Vercel instead of its server. The server then runs everything else and serves only the API.
+
+| | Server | Vercel |
+|---|---|---|
+| Runs | gateway, control, refund agent, both workers, PostgreSQL, Redis, Caddy | the Next.js web app only |
+| Domain | `TOMATO_DOMAIN`, such as `api.example.com` | the Vercel domain, such as `tomato.example.com` |
+| Set | `TOMATO_WEB_ORIGIN=https://<the Vercel domain>` in the env file | `TOMATO_API_ORIGIN=https://<TOMATO_DOMAIN>` in the project |
+
+How it fits together:
+
+- **One origin for the browser.** The web app calls `/api` and `/v1` on its own domain, and Vercel forwards them to `TOMATO_API_ORIGIN` ([web-tomato/next.config.ts](../web-tomato/next.config.ts)). So the HttpOnly session cookies stay first-party and nothing changes in the browser code.
+- **No caching of API answers.** [web-tomato/vercel.json](../web-tomato/vercel.json) turns rewrite caching off for `/api` and `/v1`, and the server adds `Cache-Control: no-store` to any API answer without its own. Vercel caches forwarded answers by default for projects made after 6 April 2026 ([Vercel docs](https://vercel.com/docs/routing/rewrites)).
+- **The server.** With `TOMATO_WEB_ORIGIN` set, `scripts/deploy.ps1` adds [infra/compose.api-only.yaml](../infra/compose.api-only.yaml): the `web` container is not started, and Caddy uses [infra/Caddyfile.api](../infra/Caddyfile.api), the same API routes with TLS, and sends any other path to the Vercel domain with a 308.
+- **SDK clients and the evaluator** use `https://<TOMATO_DOMAIN>` directly. Vercel stops a forwarded request that sends nothing for 120 seconds ([Vercel limits](https://vercel.com/docs/limits)), and its docs do not say whether it passes server-sent events on at once. Going direct avoids both.
+- **Security headers.** The same `nosniff`, `no-referrer`, `DENY` and HSTS headers are set in `vercel.json` for the pages.
+
+### Setting it up
+
+1. Deploy the server as in [First deployment](#first-deployment), with `TOMATO_WEB_ORIGIN` filled in before `-Action up`. `-Action check` refuses an origin with a path or a trailing slash, or one equal to `TOMATO_DOMAIN`.
+2. In Vercel, import the GitHub repository and set **Root Directory** to `web-tomato`. Vercel reads the Node version from `engines.node` (24) and runs `pnpm install --frozen-lockfile` from `vercel.json`.
+3. Add these environment variables to the project, for Production and Preview: `TOMATO_API_ORIGIN=https://<TOMATO_DOMAIN>`, and `ENABLE_EXPERIMENTAL_COREPACK=1`, so Vercel uses the pnpm version pinned in `package.json`. The build stops if `TOMATO_API_ORIGIN` is missing. No secret goes to Vercel: the web app holds none.
+4. Add the web domain to the Vercel project, then deploy.
+5. Check, from your own machine: `/api/health` on the Vercel domain answers with `Cache-Control: no-store`, signing in on `/client` and `/shop` works, and the refund chat on `/shop` streams. These are the parts Vercel's forwarding must carry, and they were only tested locally through Next.js's own forwarding.
+
+The evaluator deployment needs its own Vercel project, pointing at its own server.
+
 ## Updates and rollback
 
 Every migration is compatible with the release before it, and readiness accepts a newer schema, so the previous image runs on the new schema.
@@ -127,7 +155,7 @@ These need you, and none can be done from this repository:
 
 1. **Eligibility.** The brief's unlock time is not recorded anywhere I can read. The repository `eshakar/Tomato` was created on 2026-12-21 at 05:31:38 UTC (GitHub API). Whether that is after the unlock must be checked against the actual unlock time, not a commit date.
 2. **Two servers**, one per deployment, with Docker, Compose 2.24+, Git and PowerShell 7.
-3. **Two domain names**, with DNS pointing at each server, and an email address for Let's Encrypt.
+3. **Two domain names**, with DNS pointing at each server, and an email address for Let's Encrypt. With the web app on Vercel, each deployment needs a second domain, or a Vercel one, and a Vercel project ([Web app on Vercel](#web-app-on-vercel)).
 4. **Provider keys** for Groq and Gemini for each deployment, with a monthly spending limit set at each provider. Check Groq's rate limits for your plan first. Its pages disagree: the models page shows 1,000 requests a minute for gpt-oss-120b on the Developer plan, while the rate-limits page shows 10 a minute and 100 a day. At the lower figures, one eval comparison (96 calls) or a contract run would not fit in a day.
 5. **Your authorization** to deploy and to spend money on provider calls.
 6. After deploying: the public smoke, contract suite and evaluator against each public URL, and the live checks still pending from earlier phases.

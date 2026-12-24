@@ -116,11 +116,47 @@ jobs:
               Set-Content $file
             docker compose --env-file $file -f infra/compose.yaml -f infra/compose.deploy.yaml config --quiet
             if ($LASTEXITCODE) { throw "$kind configuration is invalid" }
+            # The same deployment with its web app on Vercel.
+            (Get-Content $file) -replace '^TOMATO_WEB_ORIGIN=$', "TOMATO_WEB_ORIGIN=https://$kind-web.example.test" |
+              Set-Content "$file.api"
+            $services = docker compose --env-file "$file.api" -f infra/compose.yaml -f infra/compose.deploy.yaml `
+              -f infra/compose.api-only.yaml config --services
+            if ($LASTEXITCODE) { throw "$kind API-only configuration is invalid" }
+            if ($services -contains 'web') { throw "$kind API-only configuration still starts the web app" }
           }
           docker run --rm -v "${PWD}/infra:/etc/caddy:ro" -e TOMATO_DOMAIN=tomato.example.test `
             -e TOMATO_ACME_EMAIL=ops@example.test caddy:2.11.9-alpine `
             caddy validate --config /etc/caddy/Caddyfile.deploy
           if ($LASTEXITCODE) { throw 'Caddyfile.deploy is invalid' }
+      - name: Check the API-only proxy for a web app on Vercel
+        run: |
+          # Plain HTTP on a test port stands in for the TLS site; the routes are the same.
+          docker run -d --name api-proxy -p 127.0.0.1:9090:9090 -v "${PWD}/infra:/etc/caddy:ro" `
+            -e TOMATO_DOMAIN=http://:9090 -e TOMATO_ACME_EMAIL=ops@example.test `
+            -e TOMATO_WEB_ORIGIN=https://web.example.test caddy:2.11.9-alpine `
+            caddy run --config /etc/caddy/Caddyfile.api
+          if ($LASTEXITCODE) { throw 'The API-only proxy did not start' }
+          try {
+            $ready = $false
+            foreach ($try in 1..30) {
+              try { $null = Invoke-WebRequest http://127.0.0.1:9090/api/x -SkipHttpErrorCheck; $ready = $true; break }
+              catch { Start-Sleep 1 }
+            }
+            if (-not $ready) { throw 'The API-only proxy did not answer' }
+            $page = Invoke-WebRequest 'http://127.0.0.1:9090/client?x=1' -MaximumRedirection 0 -SkipHttpErrorCheck
+            if ($page.StatusCode -ne 308 -or "$($page.Headers.Location)" -ne 'https://web.example.test/client?x=1') {
+              throw "A page should redirect to the web app, got $($page.StatusCode) $($page.Headers.Location)"
+            }
+            $unknown = Invoke-WebRequest http://127.0.0.1:9090/api/other -SkipHttpErrorCheck
+            if ($unknown.StatusCode -ne 404) { throw "An unknown API path should be 404, got $($unknown.StatusCode)" }
+            if ("$($unknown.Headers.'Cache-Control')" -ne 'no-store') { throw 'API answers must carry Cache-Control: no-store' }
+            if ("$($unknown.Headers.'X-Frame-Options')" -ne 'DENY') { throw 'The shared security headers are missing' }
+            $api = Invoke-WebRequest http://127.0.0.1:9090/api/health -SkipHttpErrorCheck
+            if ($api.StatusCode -ne 502) { throw "/api/health should go to control, absent here, got $($api.StatusCode)" }
+          } finally {
+            docker logs api-proxy 2>&1 | Select-Object -Last 20
+            docker rm -f api-proxy | Out-Null
+          }
       - run: ./scripts/compose.ps1 up --build --wait --wait-timeout 300
       - run: ./scripts/smoke.ps1
       - run: ./scripts/public-smoke.ps1 -BaseUrl http://127.0.0.1:8080 -Hooks off

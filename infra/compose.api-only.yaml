@@ -1,0 +1,19 @@
+# Deployment whose web app runs on Vercel. scripts/deploy.ps1 adds this file after
+# compose.deploy.yaml when the env file sets TOMATO_WEB_ORIGIN (docs/deployment.md).
+services:
+  # Not started: only the bundled-web profile would run it.
+  web:
+    profiles: [bundled-web]
+
+  proxy:
+    environment:
+      TOMATO_WEB_ORIGIN: ${TOMATO_WEB_ORIGIN:?set TOMATO_WEB_ORIGIN in the deployment env file}
+    volumes: !override
+      - ./Caddyfile.api:/etc/caddy/Caddyfile:ro
+      - ./routes.caddy:/etc/caddy/routes.caddy:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on: !override
+      gateway: { condition: service_healthy }
+      control: { condition: service_healthy }
+      refund-agent: { condition: service_healthy }

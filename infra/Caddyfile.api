@@ -1,0 +1,34 @@
+# Deployment whose web app runs on Vercel: this server serves only the API, with automatic HTTPS
+# for TOMATO_DOMAIN. Vercel forwards /api and /v1 here from TOMATO_WEB_ORIGIN, so the browser
+# sees one origin and the HttpOnly session cookies keep working. SDK clients call /v1 on
+# TOMATO_DOMAIN directly. Any other path is sent on to the web app.
+{
+	admin off
+	email {$TOMATO_ACME_EMAIL}
+	# These would write request lines and headers when something fails.
+	log default {
+		exclude http.log.access http.log.error http.handlers.reverse_proxy
+	}
+}
+
+import routes.caddy
+
+{$TOMATO_DOMAIN} {
+	header Strict-Transport-Security "max-age=31536000"
+	# Vercel caches a forwarded response when its headers allow it. No API answer may be kept
+	# there, so one without its own Cache-Control gets no-store.
+	header ?Cache-Control no-store
+	import tomato_api
+	handle {
+		redir {$TOMATO_WEB_ORIGIN}{uri} 308
+	}
+}
+
+# Only for the container's health check. The port is not published.
+http://:8080 {
+	bind 127.0.0.1
+	import tomato_api
+	handle /healthz {
+		respond "ok" 200
+	}
+}

@@ -54,6 +54,39 @@ def test_local_and_deployed_proxies_serve_the_same_routes(name: str) -> None:
     assert "handle " not in text, "routes live in routes.caddy only"
 
 
+def test_the_api_only_proxy_serves_every_api_route_and_sends_the_rest_to_vercel() -> None:
+    text = (INFRA / "Caddyfile.api").read_text(encoding="utf-8")
+    assert "import routes.caddy" in text
+    sites = dict(re.findall(r"^(\S[^\n{]*)\{\n(.*?)^\}", text, re.MULTILINE | re.DOTALL))
+    assert [address.strip() for address in sites] == ["{$TOMATO_DOMAIN}", "http://:8080"]
+    for body in sites.values():
+        assert "import tomato_api" in body
+        assert "tomato_routes" not in body, "no route to a web container"
+        assert "reverse_proxy" not in body, "routes live in routes.caddy only"
+    public = sites["{$TOMATO_DOMAIN} "]
+    assert "redir {$TOMATO_WEB_ORIGIN}{uri} 308" in public
+    assert "header ?Cache-Control no-store" in public, "Vercel never keeps an API answer"
+    assert 'respond "ok" 200' in sites["http://:8080 "], "the container's health check"
+
+
+def test_the_api_routes_are_all_routes_but_the_web_app() -> None:
+    text = ROUTES_FILE.read_text(encoding="utf-8")
+    api = re.search(r"^\(tomato_api\) \{\n(.*?)^\}", text, re.MULTILINE | re.DOTALL)
+    full = re.search(r"^\(tomato_routes\) \{\n(.*?)^\}", text, re.MULTILINE | re.DOTALL)
+    assert api is not None and full is not None
+    assert "web:" not in api.group(1)
+    assert full.group(1).split() == [
+        "import",
+        "tomato_api",
+        "handle",
+        "/*",
+        "{",
+        "reverse_proxy",
+        "web:3000",
+        "}",
+    ]
+
+
 @pytest.mark.parametrize(
     ("path", "upstream"),
     [

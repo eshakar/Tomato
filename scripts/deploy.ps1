@@ -30,6 +30,8 @@ $project = $settings['COMPOSE_PROJECT_NAME']
 
 function Invoke-Compose([string[]]$Arguments) {
     $files = @('--env-file', $EnvFile, '-f', 'infra/compose.yaml', '-f', 'infra/compose.deploy.yaml')
+    # The web app runs on Vercel: this server serves only the API (infra/compose.api-only.yaml).
+    if ($settings['TOMATO_WEB_ORIGIN']) { $files += @('-f', 'infra/compose.api-only.yaml') }
     Invoke-Step "docker compose $($Arguments -join ' ')" $Repo 'docker' (@('compose') + $files + $Arguments)
 }
 
@@ -44,6 +46,13 @@ function Test-Deployment {
     foreach ($name in 'TOMATO_DOMAIN', 'TOMATO_ACME_EMAIL', 'COMPOSE_PROJECT_NAME') {
         if (-not $settings[$name]) { $problems += "$name is empty" }
     }
+    $web = $settings['TOMATO_WEB_ORIGIN']
+    if ($web -and $web -notmatch '^https://[a-z0-9.-]+$') {
+        $problems += 'TOMATO_WEB_ORIGIN must be https://<host> with no path or trailing slash'
+    }
+    if ($web -and $web -eq "https://$($settings['TOMATO_DOMAIN'])") {
+        $problems += 'TOMATO_WEB_ORIGIN must be the Vercel domain, not TOMATO_DOMAIN'
+    }
     foreach ($name in $SecretNames) {
         $path = Join-Path $secretDir $name
         if (-not (Test-Path $path)) { $problems += "secret file $name is missing; run -Action secrets" }
@@ -53,7 +62,8 @@ function Test-Deployment {
         if ($settings.ContainsKey($name)) { $problems += "$name must be a secret file, not in the env file" }
     }
     if ($problems) { throw ("Not ready:`n  " + ($problems -join "`n  ")) }
-    Write-Host "Ready: $kind deployment $project for $($settings['TOMATO_DOMAIN'])" -ForegroundColor Green
+    $where = if ($web) { "the API at $($settings['TOMATO_DOMAIN']), web app at $web" } else { $settings['TOMATO_DOMAIN'] }
+    Write-Host "Ready: $kind deployment $project for $where" -ForegroundColor Green
 }
 
 function Get-ImageTag {

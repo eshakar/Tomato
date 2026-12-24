@@ -1,7 +1,9 @@
 # The public routes, shared by Caddyfile (local) and Caddyfile.deploy (TLS).
 # tests/test_proxy_routes.py keeps devtools/dev_proxy.py in step with them.
 # flush_interval -1 sends every chunk at once, which server-sent events need.
-(tomato_routes) {
+# tomato_api is every API route; tomato_routes adds the web app. Caddyfile.api serves only the
+# API, for a deployment whose web app runs on Vercel (docs/deployment.md).
+(tomato_api) {
 	header {
 		X-Content-Type-Options nosniff
 		Referrer-Policy no-referrer
@@ -36,6 +38,10 @@
 		header Content-Type application/json
 		respond `{"detail":"Not Found"}` 404
 	}
+}
+
+(tomato_routes) {
+	import tomato_api
 	handle /* {
 		reverse_proxy web:3000
 	}

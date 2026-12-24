@@ -15,6 +15,43 @@
 - [x] Phase 12: Deployment and evaluator walkthrough (built and checked locally; deployment, public checks and live checks pending)
 - [ ] Phase 13: Optional extensions (A, Hindi redaction; B, read-only MCP metrics; C, A/B experiments; D, shadow traffic: built and measured; CI passed)
 
+## Web app on Vercel, 24 December 2026
+
+The user asked to deploy on Vercel, then chose the split: the web app on Vercel, everything else on a server. Vercel cannot run the long-lived services, the two workers or private PostgreSQL and Redis. Setup steps: [docs/deployment.md](deployment.md#web-app-on-vercel). **Nothing is deployed:** no Vercel project, server or domain has been used.
+
+### Changed files
+
+- `web-tomato/next.config.ts`: with `TOMATO_API_ORIGIN` set, `/api` and `/v1` are forwarded there. On Vercel the build stops without it, and a value with a path is refused.
+- `web-tomato/vercel.json` (new): install command, the proxy's security headers, and rewrite caching off for `/api` and `/v1`.
+- `infra/routes.caddy`: split into `tomato_api`, every API route, and `tomato_routes`, which adds the web app. The routes themselves are unchanged.
+- `infra/Caddyfile.api` (new): the API routes with TLS, `Cache-Control: no-store` on API answers without one, and a 308 to the Vercel domain for any other path.
+- `infra/compose.api-only.yaml` (new): leaves the `web` container out and points the proxy at `Caddyfile.api`.
+- `scripts/deploy.ps1`: uses that file when `TOMATO_WEB_ORIGIN` is set, and `-Action check` refuses a malformed origin or one equal to `TOMATO_DOMAIN`.
+- `infra/deploy/*.env.example`: `TOMATO_WEB_ORIGIN`, empty by default.
+- `python-tomato/tests/test_compose.py`, `tests/test_proxy_routes.py`: 3 new tests. The Compose test loader now reads tagged mappings too.
+- `.github/workflows/ci.yml`: checks both API-only Compose configurations leave out `web`, and runs the API-only Caddy in a container to check its redirect, 404, `no-store` and security headers.
+- `docs/deployment.md`: the section and the outstanding steps.
+
+### Checks
+
+| Check | Result |
+|---|---|
+| `pytest` | 940 passed |
+| ruff, ruff format, mypy | clean |
+| Web typecheck and lint | clean |
+| `scripts\e2e.ps1 -BaseUrl http://127.0.0.1:3100`, through a web build with `TOMATO_API_ORIGIN=http://127.0.0.1:8090` in front of the local stack | 27 of 28. Client and console sign-in, the customer page and its streamed refund chat all worked through the forwarding. The one failure is the traces fallback test, which needs `TOMATO_EVAL_ENABLED=true`, as before |
+| `/api/health` through that build | 200 with `Cache-Control: no-store` |
+| The API-only Caddy and Compose files | Pending: Docker is not installed here, so only CI runs them |
+| Vercel's own forwarding of cookies and server-sent events | Pending: needs a Vercel project. Its docs do not cover either. Next.js's local forwarding is not the same code |
+
+CI: pending.
+
+### Risks
+
+- Cookies and streaming through Vercel are untested until a real deployment; step 5 of the setup checks them.
+- A forwarded request that sends nothing for 120 seconds is cut off by Vercel. SDK clients and the evaluator should use the API domain directly.
+- The API domain stays public, because SDK clients need it. Pages there redirect to the web app.
+
 ## Client dashboard editing, 23 December 2026
 
 The user asked that clients can also change things on the dashboard. They chose: keys, and routing and cache settings; limits may be lowered but never raised past the administrator's; any team key may edit.
