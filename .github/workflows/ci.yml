@@ -143,9 +143,10 @@ jobs:
               catch { Start-Sleep 1 }
             }
             if (-not $ready) { throw 'The API-only proxy did not answer' }
-            $page = Invoke-WebRequest 'http://127.0.0.1:9090/client?x=1' -MaximumRedirection 0 -SkipHttpErrorCheck
-            if ($page.StatusCode -ne 308 -or "$($page.Headers.Location)" -ne 'https://web.example.test/client?x=1') {
-              throw "A page should redirect to the web app, got $($page.StatusCode) $($page.Headers.Location)"
+            # curl, because Invoke-WebRequest throws on a redirect it may not follow.
+            $page = curl -s -o /dev/null -w '%{http_code} %{redirect_url}' 'http://127.0.0.1:9090/client?x=1'
+            if ($page -ne '308 https://web.example.test/client?x=1') {
+              throw "A page should redirect to the web app, got $page"
             }
             $unknown = Invoke-WebRequest http://127.0.0.1:9090/api/other -SkipHttpErrorCheck
             if ($unknown.StatusCode -ne 404) { throw "An unknown API path should be 404, got $($unknown.StatusCode)" }
