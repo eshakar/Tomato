@@ -46,6 +46,8 @@ The user asked that clients can also change things on the dashboard. They chose:
 
 [Run 51309742059](https://github.com/eshakar/Tomato/actions/runs/51309742059) on commit `84dbbc1`: all four jobs passed. On Linux, 937 tests passed, including migration 0013 and the 11 dashboard tests; this is also the full Python run on the final code, after the wording fix. The evaluator walkthrough passed 6 of 6 with the hooks off and 73 of 73 with them on. The browser tests passed 28 of 28, including the editing test and the traces fallback test. CI uses fixtures only.
 
+The next run, [51314143106](https://github.com/eshakar/Tomato/actions/runs/51314143106) on `0e43eab`, which changed only this file, failed 1 of 937: `tests/test_health.py::test_status_is_ok_only_when_every_process_reports` saw the control service as failed just after it had reported ready. The test sent heartbeats every 0.1 s, and a heartbeat expires after three missed beats, so one beat late by 0.3 s on a busy runner made a ready service read as failed. No test waits for a beat to expire, so the health tests now beat every 1 s, and a failure shows each service's reason. Locally: the health tests passed 5 runs in a row, and 45 of 45 three times alongside the dashboard, report and session tests. CI for the fix: pending.
+
 ### Risks
 
 - Anyone holding any of a team's keys can now revoke the team's other keys, change its routing and lower its limits. They still cannot raise spending past the administrator's limits or reach another team.

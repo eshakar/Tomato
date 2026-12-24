@@ -22,7 +22,10 @@ def configure(monkeypatch: pytest.MonkeyPatch, database: str, redis: str) -> Con
     monkeypatch.setenv("TOMATO_DATABASE_URL", database)
     monkeypatch.setenv("TOMATO_REDIS_URL", redis)
     monkeypatch.setenv("TOMATO_PORT", "8000")
-    monkeypatch.setenv("TOMATO_HEARTBEAT_INTERVAL_SECONDS", "0.1")
+    # A beat expires after three missed ones. At 0.1 s, one beat late by 0.3 s on a busy CI
+    # runner made a ready process read as failed (CI run 51314143106). No test here waits for
+    # a beat to expire, so a slower beat costs nothing.
+    monkeypatch.setenv("TOMATO_HEARTBEAT_INTERVAL_SECONDS", "1")
     monkeypatch.setenv("TOMATO_ADMIN_TOKEN", "t" * 32)
     return ControlSettings()
 
@@ -74,7 +77,8 @@ async def test_status_is_ok_only_when_every_process_reports(
         assert alone.status_code == 503
         assert alone.headers["cache-control"] == "no-store"
         states = {s["name"]: s["state"] for s in alone.json()["services"]}
-        assert states == {n.value: "ok" if n == "control" else "failed" for n in ServiceName}
+        expected = {n.value: "ok" if n == "control" else "failed" for n in ServiceName}
+        assert states == expected, alone.json()["services"]
 
         others = [n for n in ServiceName if n is not ServiceName.CONTROL]
         for name in others:
