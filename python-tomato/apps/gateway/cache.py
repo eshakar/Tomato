@@ -35,7 +35,7 @@ from shared.redaction import redact_text
 
 log = logging.getLogger(__name__)
 # Raise this when questions.py changes, so answers matched by the old rules are left behind.
-RULES_VERSION = 1
+RULES_VERSION = 2
 CANDIDATES = 5
 MAX_ANSWER_CHARS = 20_000
 PAUSE_SECONDS = 1.0  # after a failure, do not wait on the cache again for this long

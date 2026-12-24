@@ -309,7 +309,7 @@ The hit rate is hits / (hits + misses). Bypasses are counted apart, by reason. C
 Only a single English question that starts like one ("what", "how", "why", "explain"), has at most 400 characters and one sentence. These always bypass it:
 
 - tools, JSON output, earlier turns, a temperature above 0, chaos tests, and `Cache-Control: no-cache` or `no-store`
-- anything redacted, and questions about "my", "this" or "it"
+- anything redacted, and questions about "my", "this", "that" or "it". A "that" which only joins a clause is allowed, in one shape: "What is the gas that plants absorb?"
 - refunds, orders, payments and accounts
 - live facts such as prices, weather, office holders and records
 - health treatment, law, money advice, safety, and opinions
@@ -336,7 +336,11 @@ Step 3 is needed because similar is not the same. "Convert kilometres to miles" 
 | **At 0.85, the default** | **21 of 25** | **16 of 20** |
 | At 0.95 | 6 of 25 | 6 of 20 |
 
-We then searched for pairs that fool the rules, such as "What is a hop?" and "What is a hoping?". The worst scored 0.74, so 0.85 leaves a margin. The set is small and written by the same author as the rules, so real traffic will differ.
+We then searched for pairs that fool the rules, such as "What is a hop?" and "What is a hoping?". The worst scored 0.74, so 0.85 leaves a margin.
+
+Rules version 2 (24 December 2026) allows the joining "that". The table was measured again and did not change; the labelled pairs hold no such question. A separate probe compared 133 generated questions, "What is the X that Y?", in all 8,778 pairs. The first draft matched 7 pairs that differ only in tense ("orbits", "orbited"), so words after "that" are now compared exactly as written, and none match. Paraphrases inside that clause are therefore misses.
+
+The set is small and written by the same author as the rules, so real traffic will differ.
 
 **Speed**, on this machine with embedded PostgreSQL: encoding takes 8 ms (median), and an exact search takes 1.6 ms with 100 answers in a scope, 2.5 ms with 1,000 and 10 ms with 10,000. That is fast enough without an approximate index, which would also miss some matches.
 

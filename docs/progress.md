@@ -15,6 +15,26 @@
 - [x] Phase 12: Deployment and evaluator walkthrough (built and checked locally; deployment, public checks and live checks pending)
 - [ ] Phase 13: Optional extensions (A, Hindi redaction; B, read-only MCP metrics; C, A/B experiments; D, shadow traffic: built and measured; CI passed. E, spend alerts: built and measured locally; CI pending)
 
+## Semantic cache fix: "that" in a question, 24 December 2026
+
+"What is the gas that plants absorb?" bypassed the cache as `personal_context`, because any "that" was refused. A "that" which joins a clause directly after "what/who is the X" is now allowed. Every other "that" is still refused.
+
+Changed files: `python-tomato/apps/gateway/questions.py`, `apps/gateway/cache.py` (`RULES_VERSION` 2, so earlier cached answers are not reused), `tests/test_questions.py`, `docs/architecture.md`, this file.
+
+| Check | Result |
+|---|---|
+| `pytest` | 1018 passed (998 before, plus 20 new cases) |
+| Lockfile, ruff, ruff format, mypy (win32 and linux) | clean |
+| `devtools.secret_scan` | 0 findings |
+| Labelled pairs measured again | unchanged: 0 false hits, 21 of 25 and 16 of 20 at 0.85 |
+| 8,778 generated "that" pairs that ask different things | 0 match |
+| Restarted native gateway, fixture providers | 9 of 9 as expected: the repeated question and "What's the gas..." hit, three different questions missed, three pointing "that" bypassed. "That is hunted" scored 0.914 against "that hunts" and was refused for wording |
+| `scripts\smoke.ps1` | passed |
+
+Not repeated: the encoder and vector search timings, because neither changed. Pending: CI on the latest commit.
+
+The first CI run failed in the load step, for an older reason: `devtools/load_test.py` stopped waiting for traces at the number of sampled requests (1,731), while the ledger held 1,882 calls, so it counted 1,847 traces too early. It now waits for every call in the ledger. The comparisons are unchanged. A local run found 1,858 of 1,858.
+
 ## Phase 13 evidence: spend alerts (extension E), 24 December 2026
 
 The spec lists extensions A to D. The user chose spend alerts as E and approved the design in [superpowers/specs/2026-12-24-spend-alerts-design.md](superpowers/specs/2026-12-24-spend-alerts-design.md); the plan is [superpowers/plans/2026-12-24-spend-alerts.md](superpowers/plans/2026-12-24-spend-alerts.md). How it works: [architecture.md](architecture.md#spend-alerts).

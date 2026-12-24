@@ -246,11 +246,12 @@ async def measure(lab: Lab, options: argparse.Namespace) -> tuple[list[dict[str,
                 if least < options.concurrency:
                     problems.append(f"{pattern} {number}: only {least} streams were open at once")
     # Nothing may have been skipped to be fast.
-    stored, waiting = await settle(lab, sent)
+    # The ledger also has calls outside the samples. Their traces must arrive before counting.
+    calls = await lab.sql("SELECT count(*) FROM usage_attempts")
+    stored, waiting = await settle(lab, max(sent, calls))
     engine = create_async_engine(lab.database)
     wrong = await find_mismatches(engine)
     await engine.dispose()
-    calls = await lab.sql("SELECT count(*) FROM usage_attempts")
     redacted = await lab.sql("SELECT count(*) FROM request_traces WHERE redactions <> '{}'")
     # A request refused before any provider was called has a trace but no ledger entry.
     attempted = await lab.sql(
