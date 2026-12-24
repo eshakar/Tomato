@@ -72,6 +72,11 @@ def test_similarity_alone_would_be_wrong(encoder: SentenceEncoder) -> None:
         ("What do cats have?", "What are cats?", "wording"),
         ("What was the population of Rome?", "What is the population of Rome?", "wording"),
         ("What is 2+3 in binary?", "What is 2-3 in binary?", "numbers"),
+        ("What are the fish that eat sharks?", "What are the fish that sharks eat?", "wording"),
+        ("What is the gas that plants absorb?", "What is the gas that plants emit?", "wording"),
+        ("What is the animal that hunts?", "What is the animal that is hunted?", "wording"),
+        ("What is the firm that owns Fiat?", "What is the firm that owned Fiat?", "wording"),
+        ("What is a bird that can fly?", "What is a bird that can not fly?", "negation"),
     ],
 )
 def test_near_misses_are_refused_with_a_reason(first: str, second: str, reason: str) -> None:
@@ -85,6 +90,13 @@ def test_near_misses_are_refused_with_a_reason(first: str, second: str, reason: 
         ("What is 1,000 divided by 5?", "What is 1000 divided by five?"),
         ("How is a frog different from a toad?", "What is the difference between toads and frogs?"),
         ("What causes rust?", "Why does rust happen?"),
+        # "that" joins a clause here, it does not point at something said earlier
+        ("What is the gas that plants absorb?", "What's the gas that plants absorb?"),
+        ("Who is the person that invented radio?", "Who's the person that invented radio?"),
+        (
+            "What is the biggest animal that lives on land?",
+            "What is the largest animal that lives on land?",
+        ),
     ],
 )
 def test_common_phrasings_of_one_question_match(first: str, second: str) -> None:
@@ -107,6 +119,18 @@ def test_common_phrasings_of_one_question_match(first: str, second: str) -> None
         ("Why does my computer overheat?", "personal_context"),
         ("What about France?", "personal_context"),
         ("What does this mean?", "personal_context"),
+        ("What does that mean?", "personal_context"),
+        ("What is that?", "personal_context"),
+        ("What is that gas?", "personal_context"),
+        ("What is the colour of that gas?", "personal_context"),
+        ("What is the reason for that?", "personal_context"),
+        ("What is the man holding that sign doing?", "personal_context"),
+        ("What is the west ignoring that treaty for?", "personal_context"),
+        ("Why is the sky that colour?", "personal_context"),
+        ("What is the one that plants absorb?", "personal_context"),
+        ("What is the gas that does that?", "personal_context"),
+        ("What is the gas that my plants absorb?", "personal_context"),
+        ("What is the gas that they absorb?", "personal_context"),
         ("Reply with OK", "not_a_simple_question"),
         ("Write a poem about rain", "not_a_simple_question"),
         ("Water boils. Why is that so?", "not_a_simple_question"),

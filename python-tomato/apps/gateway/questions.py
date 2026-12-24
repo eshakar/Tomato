@@ -79,6 +79,12 @@ _REFUSED = (
         re.compile(r"\bit\b(?! takes?\b)|^what about|\bmore about|\bone$|\banswer$"),
     ),
 )
+# In "what is the gas that plants absorb", "that" joins a clause and points at nothing said before.
+# Only this shape is sure: with more words in between, it can be "the man holding that sign".
+_JOINING_THAT = re.compile(
+    r"^((?:what|who) (?:is|are|was|were) (?:the|an?) (?:\w+est |most \w+ )?"
+    r"(?!(?:ones?|others?|same|\w+ing) )\w+) that (?=\w)"
+)
 _PLAIN_TEXT = re.compile(r"[A-Za-z0-9 ,.'\"()?!%&/+#$\u20b9\u20ac-]+")
 _SEVERAL_SENTENCES = re.compile(r"[.?!]+\s+\S")
 _OPENERS = set(
@@ -241,15 +247,19 @@ def read_question(text: str) -> Question | str:
     rewritten = _rewrite(plain)
     # Checked after rewriting too, because "how do I" is not about the person asking.
     us_the_country = "us" if re.search(r"\bUS\b", text) else None
+    checked = _JOINING_THAT.sub(r"\1 ", rewritten)
     for reason, pattern in _REFUSED:
-        found = pattern.search(rewritten)
+        found = pattern.search(checked)
         if found and found[0] != us_the_country:
             return reason
     words = _WORD.findall(rewritten)
     if len(words) < 2 or words[0] not in _OPENERS:
         return "not_a_simple_question"
     # The first word keeps its place even when ignored later: "Is X" differs from "What is X".
-    kept = [words[0], *(_canonical(word) for word in words[1:] if word not in _IGNORED)]
+    # After "that" nothing is shortened or ignored: "that hunts" differs from "that is hunted".
+    clause = words.index("that") if "that" in words else len(words)
+    kept = [words[0], *(_canonical(word) for word in words[1:clause] if word not in _IGNORED)]
+    kept += words[clause:]
     if len(kept) < 2:
         return "not_a_simple_question"
     cased = _CASED_WORD.findall(text)[1:]
