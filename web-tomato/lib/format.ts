@@ -60,3 +60,9 @@ export function words(code: string): string {
 export function plural(amount: number, one: string, many = `${one}s`): string {
   return `${count(amount)} ${amount === 1 ? one : many}`;
 }
+
+/** "50%", "50% and 90%", "50%, 80% and 100%". */
+export function percents(values: number[]): string {
+  const shown = values.map((value) => `${value}%`);
+  return shown.length > 1 ? `${shown.slice(0, -1).join(", ")} and ${shown[shown.length - 1]}` : (shown[0] ?? "");
+}

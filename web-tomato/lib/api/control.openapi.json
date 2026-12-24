@@ -1,6 +1,40 @@
 {
  "components": {
   "schemas": {
+   "AdminAlertSwitch": {
+    "additionalProperties": false,
+    "properties": {
+     "enabled": {
+      "title": "Enabled",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "enabled"
+    ],
+    "title": "AdminAlertSwitch",
+    "type": "object"
+   },
+   "AdminAlerts": {
+    "properties": {
+     "recent": {
+      "items": {
+       "$ref": "#/components/schemas/ClientAlertItem"
+      },
+      "title": "Recent",
+      "type": "array"
+     },
+     "setup": {
+      "$ref": "#/components/schemas/ClientAlertSetup"
+     }
+    },
+    "required": [
+     "setup",
+     "recent"
+    ],
+    "title": "AdminAlerts",
+    "type": "object"
+   },
    "AuditView": {
     "properties": {
      "action": {
@@ -79,6 +113,38 @@
      "first_token_ms"
     ],
     "title": "Bucket",
+    "type": "object"
+   },
+   "BudgetAlerts": {
+    "properties": {
+     "enabled": {
+      "title": "Enabled",
+      "type": "boolean"
+     },
+     "latest": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ClientAlertItem"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "thresholds": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "Thresholds",
+      "type": "array"
+     }
+    },
+    "required": [
+     "thresholds",
+     "enabled",
+     "latest"
+    ],
+    "title": "BudgetAlerts",
     "type": "object"
    },
    "BudgetsView": {
@@ -439,6 +505,208 @@
     ],
     "title": "CheckState",
     "type": "string"
+   },
+   "ClientAlertItem": {
+    "properties": {
+     "attempts": {
+      "title": "Attempts",
+      "type": "integer"
+     },
+     "budget_inr": {
+      "title": "Budget Inr",
+      "type": "string"
+     },
+     "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+     },
+     "delivered_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Delivered At"
+     },
+     "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+     },
+     "last_result": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "An HTTP status or the kind of failure",
+      "title": "Last Result"
+     },
+     "spent_inr": {
+      "title": "Spent Inr",
+      "type": "string"
+     },
+     "state": {
+      "description": "pending, delivered or failed",
+      "title": "State",
+      "type": "string"
+     },
+     "test": {
+      "title": "Test",
+      "type": "boolean"
+     },
+     "threshold": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "None for a test",
+      "title": "Threshold"
+     }
+    },
+    "required": [
+     "id",
+     "threshold",
+     "test",
+     "spent_inr",
+     "budget_inr",
+     "created_at",
+     "state",
+     "attempts",
+     "last_result",
+     "delivered_at"
+    ],
+    "title": "ClientAlertItem",
+    "type": "object"
+   },
+   "ClientAlertSecret": {
+    "properties": {
+     "secret": {
+      "title": "Secret",
+      "type": "string"
+     }
+    },
+    "required": [
+     "secret"
+    ],
+    "title": "ClientAlertSecret",
+    "type": "object"
+   },
+   "ClientAlertSetup": {
+    "properties": {
+     "enabled": {
+      "description": "False when an administrator has switched alerts off",
+      "title": "Enabled",
+      "type": "boolean"
+     },
+     "has_secret": {
+      "title": "Has Secret",
+      "type": "boolean"
+     },
+     "thresholds": {
+      "description": "Percent of the monthly budget, lowest first",
+      "items": {
+       "type": "integer"
+      },
+      "title": "Thresholds",
+      "type": "array"
+     },
+     "webhook_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Webhook Url"
+     }
+    },
+    "required": [
+     "thresholds",
+     "webhook_url",
+     "has_secret",
+     "enabled"
+    ],
+    "title": "ClientAlertSetup",
+    "type": "object"
+   },
+   "ClientAlertUpdate": {
+    "additionalProperties": false,
+    "properties": {
+     "thresholds": {
+      "items": {
+       "maximum": 100.0,
+       "minimum": 1.0,
+       "type": "integer"
+      },
+      "maxItems": 3,
+      "title": "Thresholds",
+      "type": "array"
+     },
+     "webhook_url": {
+      "anyOf": [
+       {
+        "maxLength": 2000,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Webhook Url"
+     }
+    },
+    "required": [
+     "thresholds"
+    ],
+    "title": "ClientAlertUpdate",
+    "type": "object"
+   },
+   "ClientAlerts": {
+    "properties": {
+     "recent": {
+      "items": {
+       "$ref": "#/components/schemas/ClientAlertItem"
+      },
+      "title": "Recent",
+      "type": "array"
+     },
+     "secret": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Only when one was just made: it is not shown again",
+      "title": "Secret"
+     },
+     "setup": {
+      "$ref": "#/components/schemas/ClientAlertSetup"
+     }
+    },
+    "required": [
+     "setup",
+     "recent"
+    ],
+    "title": "ClientAlerts",
+    "type": "object"
    },
    "ClientCacheCleared": {
     "properties": {
@@ -4017,6 +4285,17 @@
    },
    "TeamBudget": {
     "properties": {
+     "alerts": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/BudgetAlerts"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "None if the team has never set alerts"
+     },
      "budget_inr": {
       "title": "Budget Inr",
       "type": "string"
@@ -4055,7 +4334,8 @@
      "spent_inr",
      "reserved_inr",
      "remaining_inr",
-     "used"
+     "used",
+     "alerts"
     ],
     "title": "TeamBudget",
     "type": "object"
@@ -5804,6 +6084,25 @@
        "title": "Limit",
        "type": "integer"
       }
+     },
+     {
+      "description": "Only this team",
+      "in": "query",
+      "name": "team_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "uuid",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Only this team",
+       "title": "Team Id"
+      }
      }
     ],
     "responses": {
@@ -6554,6 +6853,105 @@
      }
     ],
     "summary": "Update Team"
+   }
+  },
+  "/api/admin/teams/{team_id}/alerts": {
+   "get": {
+    "operationId": "show_alerts_api_admin_teams__team_id__alerts_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "team_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Team Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AdminAlerts"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Show Alerts"
+   },
+   "patch": {
+    "description": "Switches a team's spend alerts off, or on again. Its own settings are kept.",
+    "operationId": "switch_alerts_api_admin_teams__team_id__alerts_patch",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "team_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Team Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AdminAlertSwitch"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AdminAlerts"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Switch Alerts"
    }
   },
   "/api/admin/teams/{team_id}/cache": {
@@ -9200,6 +9598,99 @@
      }
     ],
     "summary": "Get Trace"
+   }
+  },
+  "/api/client/alerts": {
+   "get": {
+    "operationId": "get_alerts_api_client_alerts_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ClientAlerts"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Get Alerts"
+   },
+   "put": {
+    "description": "Thresholds in percent of the monthly budget, and the webhook they go to. The signing\nsecret is in the answer only when this save made one.",
+    "operationId": "save_alerts_api_client_alerts_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ClientAlertUpdate"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ClientAlerts"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Save Alerts"
+   }
+  },
+  "/api/client/alerts/secret": {
+   "post": {
+    "description": "A new signing secret, shown only in this answer. The old one stops at once.",
+    "operationId": "replace_alert_secret_api_client_alerts_secret_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ClientAlertSecret"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Replace Alert Secret"
+   }
+  },
+  "/api/client/alerts/test": {
+   "post": {
+    "description": "Queues a test alert, sent within the next check.",
+    "operationId": "send_test_alert_api_client_alerts_test_post",
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ClientAlertItem"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Send Test Alert"
    }
   },
   "/api/client/cache": {

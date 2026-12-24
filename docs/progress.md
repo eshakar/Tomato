@@ -13,7 +13,65 @@
 - [x] Phase 10: Next.js operations console (native checks passed; CI web and Compose jobs passed)
 - [x] Phase 11: Contract audit and performance (native checks and CI passed; live evaluator 73 of 73; live load test and drills pending)
 - [x] Phase 12: Deployment and evaluator walkthrough (built and checked locally; deployment, public checks and live checks pending)
-- [ ] Phase 13: Optional extensions (A, Hindi redaction; B, read-only MCP metrics; C, A/B experiments; D, shadow traffic: built and measured; CI passed)
+- [ ] Phase 13: Optional extensions (A, Hindi redaction; B, read-only MCP metrics; C, A/B experiments; D, shadow traffic: built and measured; CI passed. E, spend alerts: built and measured locally; CI pending)
+
+## Phase 13 evidence: spend alerts (extension E), 24 December 2026
+
+The spec lists extensions A to D. The user chose spend alerts as E and approved the design in [superpowers/specs/2026-12-24-spend-alerts-design.md](superpowers/specs/2026-12-24-spend-alerts-design.md); the plan is [superpowers/plans/2026-12-24-spend-alerts.md](superpowers/plans/2026-12-24-spend-alerts.md). How it works: [architecture.md](architecture.md#spend-alerts).
+
+### Changed files
+
+- `python-tomato/shared/models.py`, `migrations/versions/0014_spend_alerts.py` (new): `spend_alert_settings` and `spend_alerts`, with the partial unique index that makes each threshold fire once a month per team.
+- `python-tomato/shared/webhooks.py` (new): address check (public addresses only), pinned connection, signing, a bounded post.
+- `python-tomato/shared/alert_marks.py` (new), `apps/gateway/metering.py`, `apps/gateway/app.py`: the gateway marks a team refused for its budget, in Redis.
+- `python-tomato/apps/trace_worker/alerts.py` (new), `apps/trace_worker/app.py`: the 15-second check and delivery with retries.
+- `python-tomato/shared/config.py`: `TOMATO_WEBHOOK_ALLOW_PRIVATE` (refused when deployed) and `TOMATO_ALERT_CHECK_SECONDS`.
+- `python-tomato/apps/control/alerts.py` (new), `client.py`, `app.py`, `reports.py`: the client routes (`GET`/`PUT /api/client/alerts`, `POST .../secret`, `POST .../test`), the admin switch (`GET`/`PATCH /api/admin/teams/{id}/alerts`), alerts on the budgets report, and `team_id` on `/api/admin/metrics/budgets`.
+- `web-tomato/app/client/alerts.tsx` (new), `client.tsx`, `client.module.scss`: the Alerts section on the client page.
+- `web-tomato/app/(console)/overview.tsx`, `overview.module.scss`, `lib/format.ts`: each team's alerts and the switch on the overview's budget list; the list asks for the picked team.
+- `web-tomato/lib/api/control.ts`, `control.openapi.json`: regenerated.
+- Tests: `tests/test_spend_alerts.py`, `test_webhooks.py`, `test_alert_routes.py` (new), `web-tomato/e2e/alerts.spec.ts` (new).
+- `python-tomato/devtools/alerts_demo.py`, `scripts/alerts-demo.ps1` (new): the demo below.
+- `CLAUDE.md`, `docs/architecture.md`, `docs/deployment.md`, this file.
+
+### Checks
+
+| Check | Result |
+|---|---|
+| `pytest` | 998 passed (996 before the review fix, plus its 2 tests) |
+| ruff, ruff format, mypy (180 files) | clean |
+| `scripts\api-types.ps1` | regenerated; only additions |
+| Web typecheck and lint | clean |
+| `scripts\e2e.ps1 -BaseUrl http://127.0.0.1:8090` | 28 of 29. The new alerts test passed: thresholds 50 and 90, the secret shown once, a test alert queued and listed, accessibility at desktop and no overflow at 375 px, then the administrator switched the team off and the client page showed it. The failure is the traces fallback test, which needs `TOMATO_EVAL_ENABLED=true`, as before |
+| `devtools.secret_scan` | 0 findings |
+
+The browser test checks that a test alert is queued, not that it arrives: in CI the trace worker runs in a container and cannot reach the test's machine. Delivery is covered by the Python tests and the demo.
+
+### Measured (synthetic: native stack, fixture providers, `scripts\alerts-demo.ps1`)
+
+A receiver on this machine checked every signature. The alert check runs every 15 seconds, so the delay is mostly waiting for the next check.
+
+| | Result |
+|---|---|
+| Crossing to alert, 5 teams, alert at 50% of a budget of about 10 requests | min 6.4 s, median 12.9 s, max 13.5 s; every signature correct |
+| 50 requests at once across a budget, alert at 100% | 16 answered, 34 refused for the budget, 1 alert received, correctly signed |
+
+An earlier run, before the fix below, gave min 7.4 s, median 12.5 s, max 12.6 s, and the same 16, 34 and 1.
+
+### Found in review and fixed
+
+A worker posted a batch of up to 20 alerts one after another, each allowed about 10 seconds, so a batch of slow receivers could outlast its 60-second lease and a second worker would post the same alerts again. A batch is now posted at once, and each attempt is cut off after 20 seconds. Tests: `test_a_batch_of_slow_receivers_is_posted_at_once`, `test_an_attempt_that_hangs_is_cut_off_inside_the_lease`, both seen failing first.
+
+### Pending
+
+- CI on the commit.
+- A real deployment: the trace worker posting to a public receiver over the internet.
+
+### Risks
+
+- An alert reports settled spending only. Money held for calls in progress does not count, so a crossing can show up one check late.
+- A receiver that takes longer than 5 seconds is retried, and may get the same alert twice. Receivers should use `X-Tomato-Alert-Id` to ignore repeats.
+- The check reads every team with alerts each 15 seconds. That is fine for hundreds of teams; many thousands would need a narrower query.
 
 ## Web app on Vercel, 24 December 2026
 

@@ -8,6 +8,7 @@ import { count, day, inr, moment, ms, percent, plural, words } from "@/lib/forma
 import { useData } from "@/lib/use-data";
 
 import styles from "./client.module.scss";
+import { SpendAlerts } from "./alerts";
 import { Keys, type Load, TeamSettings } from "./manage";
 
 type Signed = Schemas["ClientView"];
@@ -251,6 +252,8 @@ function Dashboard({ team, signedOut }: { team: Signed; signedOut: () => void })
       </div>
 
       <TeamSettings load={load} changed={usage.refresh} />
+
+      <SpendAlerts load={load} />
     </main>
   );
 }

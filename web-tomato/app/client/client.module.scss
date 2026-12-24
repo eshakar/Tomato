@@ -685,3 +685,24 @@
 .models {
   display: grid;
 }
+
+/* Spend alerts */
+.field {
+  display: grid;
+  gap: 4px;
+}
+
+.alerts {
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    align-items: baseline;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--rule);
+  }
+}

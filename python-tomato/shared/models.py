@@ -17,12 +17,14 @@ from sqlalchemy import (
     Integer,
     LargeBinary,
     Numeric,
+    SmallInteger,
     String,
     Text,
     UniqueConstraint,
     false,
     func,
     text,
+    true,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -528,6 +530,60 @@ class TeamLimits(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+
+class SpendAlertSettings(Base):
+    """A team's spend alerts: up to three thresholds, in percent of its monthly budget, and the
+    webhook they go to. `enabled` is the administrator's switch. The secret signs each alert and
+    is shown to the team once."""
+
+    __tablename__ = "spend_alert_settings"
+
+    team_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("teams.id"), primary_key=True)
+    thresholds: Mapped[list[int]] = mapped_column(
+        ARRAY(SmallInteger), server_default=text("'{}'::smallint[]")
+    )
+    webhook_url: Mapped[str | None] = mapped_column(Text)
+    signing_secret: Mapped[str | None] = mapped_column(Text)
+    enabled: Mapped[bool] = mapped_column(server_default=true())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class SpendAlert(Base):
+    """One crossing of a threshold in one month, or a test, and its delivery. The partial unique
+    index makes each threshold fire at most once a month per team."""
+
+    __tablename__ = "spend_alerts"
+    __table_args__ = (
+        Index(
+            "uq_spend_alerts_once",
+            "team_id",
+            "period",
+            "threshold",
+            unique=True,
+            postgresql_where=text("NOT test"),
+        ),
+        Index("ix_spend_alerts_due", "state", "next_attempt_at"),
+        Index("ix_spend_alerts_team_id_created_at", "team_id", "created_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    team_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("teams.id"))
+    period: Mapped[date]
+    threshold: Mapped[int | None] = mapped_column(SmallInteger)
+    test: Mapped[bool] = mapped_column(server_default=false())
+    spent_inr: Mapped[Decimal] = mapped_column(MONEY)
+    budget_inr: Mapped[Decimal] = mapped_column(MONEY)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    state: Mapped[str] = mapped_column(String(16), server_default="pending")  # delivered, failed
+    attempts: Mapped[int] = mapped_column(server_default="0")
+    next_attempt_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    last_result: Mapped[str | None] = mapped_column(String(64))  # a status or error kind only
+    delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class ClientSession(Base):

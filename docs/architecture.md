@@ -565,6 +565,18 @@ With reduced motion, nothing moves by itself. The counting figure is adapted fro
 
 Each block loads, fails and recovers alone. If a later read fails, the last figures stay, faded, with the time they are from. A hidden tab stops asking until it is seen again. The team, the period and the open request are in the address, so a view can be shared.
 
+## Spend alerts
+
+A team chooses up to three shares of its monthly budget (80% and 100% are suggested) and one https webhook on its client page. The design is in [superpowers/specs/2026-12-24-spend-alerts-design.md](superpowers/specs/2026-12-24-spend-alerts-design.md).
+
+- **Finding a crossing.** Every 15 seconds (`TOMATO_ALERT_CHECK_SECONDS`) the trace worker compares each team's settled spending in `spend_accounts` with its budget and inserts one row per threshold reached, with `ON CONFLICT DO NOTHING` on a partial unique index over team, month and threshold. That index, not a lock, is what makes an alert fire once a month however many workers or requests race. Held amounts do not count: an alert reports money spent.
+- **Refused before reaching 100%.** The ledger refuses a request whose worst-case hold does not fit, so settled spending can stop short of 100%. When the gateway refuses a team for its budget it sets `tomato:budget_refused:<team>:<month>` in Redis (40-day expiry), and the check treats that as reaching every threshold.
+- **Sending.** A worker takes due rows with `FOR UPDATE SKIP LOCKED` and a 60-second lease, and posts compact JSON: the type, alert ID, team ID and name, threshold, spent and budget in rupees, the month and the time. No message text, key, model output or request ID. Each post carries `X-Tomato-Alert-Id`, `X-Tomato-Timestamp` and `X-Tomato-Signature` (`sha256=` HMAC of the timestamp, a dot and the body, with the team's secret). Failures retry after 30 s, 2, 10 and 30 minutes, then hourly, and give up after 24 hours.
+- **Addresses.** `shared/webhooks.py` resolves the host and refuses it unless every address is public, then connects to that checked address, with the original name for TLS, so a second lookup cannot point elsewhere. No redirects, no proxy settings from the environment, a 5-second limit and at most 4 KB read back. Private addresses are allowed only with `TOMATO_ENV=local`, for the demo and browser test; `TOMATO_WEBHOOK_ALLOW_PRIVATE=true` is refused in a deployed environment.
+- **Who controls what.** The team's dashboard saves thresholds and the address, replaces the secret (shown once) and queues a test. An administrator sees each team's alerts on the overview's budget list and can switch them off; a switched-off team's queued alerts are marked failed, not sent. Every change is in the audit log, with the address's host only.
+
+Measured on the native stack with fixture providers (synthetic, `scripts\alerts-demo.ps1`): see docs/progress.md.
+
 ## Speed and outages
 
 [README](../README.md#speed) has the measured numbers and the commands. These are the findings.

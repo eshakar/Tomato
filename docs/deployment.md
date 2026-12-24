@@ -127,6 +127,7 @@ Every migration is compatible with the release before it, and readiness accepts 
 - **Per team.** Every team has a monthly budget in rupees, checked before each provider call. A call is held first and settled once (`apps/gateway/metering.py`).
 - **Evaluator teams.** Whatever budget a caller asks for, all evaluator teams also share one pool. When it is used up they get 429 `budget_exceeded`, with a message naming the shared budget, until the month turns. At most `TOMATO_EVAL_MAX_TEAMS_PER_HOUR` teams can be made an hour, and each expires after `TOMATO_EVAL_TEAM_TTL_HOURS`.
 - **Watching it.** `GET /api/admin/metrics/budgets` returns each team's budget and the evaluator pool: budget, spent, held, left, active and expired teams, and teams made in the last hour. The console's overview shows the same.
+- **Spend alerts.** The trace worker now makes outbound HTTPS calls to the webhook addresses teams save. It is already on the `edge` network, which reaches the internet. Leave `TOMATO_WEBHOOK_ALLOW_PRIVATE` unset: a deployed environment refuses `true`, so alerts go only to public addresses.
 - **At the provider.** Budgets depend on the prices in `shared/catalog.json`, which are edited by hand. Also set a monthly spending limit in the Groq and Google AI accounts whose keys you use. That is the only limit that does not depend on this code.
 
 ## Cleanup

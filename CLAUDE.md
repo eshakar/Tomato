@@ -40,6 +40,7 @@ Work on one phase at a time. Read those three files and `git status` first, run 
 - `apps/metrics_mcp` reads aggregates only, with the metrics reader token, and refuses to start with any credential that can change things. Never give it a tool that takes SQL or returns a prompt, reply or request ID.
 - An experiment's variants are prompt versions, fixed at its start. Assignment lives in `shared/experiments.py` only. Never store or log `tomato.session`, never return an experiment's salt, and keep the variant in the cache scope.
 - Shadow traffic is offered only after the production answer is complete, with `put_nowait` on the bounded queue in `apps/gateway/shadow.py`, and is billed to the team's `shadow` team. It never streams, never sends tools, never changes a breaker and never stores text.
+- Spend alerts are found and sent by the trace worker (`apps/trace_worker/alerts.py`), from ledger figures only. Each threshold fires once a month per team (a unique index, not a lock). Webhook addresses go through `shared/webhooks.py`: public addresses only, pinned after the check, no redirects, and a payload with no text, key or request ID. A signing secret is shown once and never logged.
 - `python-tomato/shared/catalog.json` is the only place model names and abilities live. Check official docs before changing it.
 
 ## Commands (PowerShell, repo root)

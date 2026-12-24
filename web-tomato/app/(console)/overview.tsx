@@ -1,15 +1,16 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 
 import { CountUp } from "@/components/count-up";
 import { LatencyChart } from "@/components/latency-chart";
 import { usePlatform } from "@/components/shell";
 import { TraceTable } from "@/components/trace-table";
 import { Data, Empty, Meter, PageHead, SectionHead, State, ui } from "@/components/ui";
-import { control, read, type Schemas } from "@/lib/api/client";
+import { control, messageOf, read, type Schemas } from "@/lib/api/client";
 import { PROVIDERS } from "@/lib/explain";
-import { count, day, inr, ms, percent, plural, short, words } from "@/lib/format";
+import { count, day, inr, ms, percent, percents, plural, short, words } from "@/lib/format";
 import { type Range, RANGES, useScope } from "@/lib/scope";
 import { useData } from "@/lib/use-data";
 
@@ -36,8 +37,12 @@ export function Overview() {
     read(control.GET("/api/admin/metrics/providers", { params: { query: scope.query() } })), often);
   const spend = useData(`spend ${key}`, () =>
     read(control.GET("/api/admin/metrics/spend", { params: { query: { ...scope.query(), limit: 8 } } })), often);
-  const budgets = useData("budgets", () =>
-    read(control.GET("/api/admin/metrics/budgets", { params: { query: { limit: 200 } } })), often);
+  const budgets = useData(`budgets ${team ?? ""}`, () =>
+    read(
+      control.GET("/api/admin/metrics/budgets", {
+        params: { query: team ? { team_id: team } : { limit: 200 } },
+      }),
+    ), often);
   const live = useData(`live ${key}`, () =>
     read(control.GET("/api/admin/traces", { params: { query: { ...scope.query(), limit: 12 } } })),
     { every: 4_000, keep: true });
@@ -80,10 +85,10 @@ export function Overview() {
               {(data) => <Health models={data.models} />}
             </Data>
           </section>
-          <section>
+          <section aria-label="Budget left this month">
             <SectionHead title="Budget left this month" />
             <Data of={budgets} label="Loading budgets">
-              {(data) => <Budgets budgets={data} team={team} />}
+              {(data) => <Budgets budgets={data} team={team} changed={budgets.refresh} />}
             </Data>
           </section>
         </div>
@@ -173,7 +178,15 @@ function Health({ models }: { models: Schemas["ProviderView"][] }) {
   );
 }
 
-function Budgets({ budgets, team }: { budgets: Schemas["BudgetsView"]; team: string | undefined }) {
+function Budgets({
+  budgets,
+  team,
+  changed,
+}: {
+  budgets: Schemas["BudgetsView"];
+  team: string | undefined;
+  changed: () => void;
+}) {
   const { href } = useScope();
   const shown = team ? budgets.teams.filter((item) => item.team_id === team) : budgets.teams.slice(0, 4);
   if (shown.length === 0) {
@@ -199,6 +212,7 @@ function Budgets({ budgets, team }: { budgets: Schemas["BudgetsView"]; team: str
               <span>{inr(item.remaining_inr)} left</span>
             </p>
             <Meter used={item.used} label={`Budget used by ${item.team_name}`} />
+            {item.alerts && <AlertLine item={item} alerts={item.alerts} changed={changed} />}
           </li>
         ))}
       </ul>
@@ -208,6 +222,63 @@ function Budgets({ budgets, team }: { budgets: Schemas["BudgetsView"]; team: str
       </p>
       {!team && <EvaluatorPool pool={budgets.evaluators} />}
     </>
+  );
+}
+
+/** A team's spend alerts, and the administrator's switch for them. */
+function AlertLine({
+  item,
+  alerts,
+  changed,
+}: {
+  item: Schemas["TeamBudget"];
+  alerts: Schemas["BudgetAlerts"];
+  changed: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const latest = alerts.latest;
+  const switchTo = async (enabled: boolean) => {
+    setBusy(true);
+    setProblem(null);
+    try {
+      await read(
+        control.PATCH("/api/admin/teams/{team_id}/alerts", {
+          params: { path: { team_id: item.team_id } },
+          body: { enabled },
+        }),
+      );
+      changed();
+    } catch (cause) {
+      setProblem(messageOf(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <p className={`${styles.alertLine} ${ui.small}`}>
+      <span>
+        {!alerts.enabled
+          ? "Alerts off"
+          : alerts.thresholds.length
+            ? `Alerts at ${percents(alerts.thresholds)}`
+            : "No alerts set"}
+        {latest &&
+          `. Last: ${latest.test ? "a test" : `${latest.threshold}%`}, ${
+            latest.state === "delivered" ? "delivered" : latest.state === "failed" ? "not delivered" : "being sent"
+          }`}
+      </span>
+      <button
+        type="button"
+        className={ui.button}
+        disabled={busy}
+        aria-label={`Switch alerts ${alerts.enabled ? "off" : "on"} for ${item.team_name}`}
+        onClick={() => void switchTo(!alerts.enabled)}
+      >
+        {alerts.enabled ? "Switch alerts off" : "Switch alerts on"}
+      </button>
+      {problem && <span role="alert">{problem}</span>}
+    </p>
   );
 }
 

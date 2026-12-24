@@ -20,6 +20,7 @@ from sqlalchemy import ColumnElement, and_, func, select, text, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.control import teams
+from apps.control.alerts import BudgetAlerts, budget_alerts
 from apps.control.teams import NotFoundError
 from shared.billing import EVALUATOR_POOL, Period, State
 from shared.catalog import Catalog
@@ -237,6 +238,7 @@ class TeamBudget(BaseModel):
     reserved_inr: Decimal
     remaining_inr: Decimal
     used: float = Field(description="Spent and reserved, out of the budget. 1 if the budget is 0")
+    alerts: BudgetAlerts | None = Field(description="None if the team has never set alerts")
 
 
 class EvaluatorPool(BaseModel):
@@ -593,7 +595,9 @@ def create_reports_router(settings: ControlSettings, catalog: Catalog) -> APIRou
 
     @router.get("/metrics/budgets")
     async def get_budgets(
-        deps: Deps, limit: Annotated[int, Query(ge=1, le=200)] = 50
+        deps: Deps,
+        limit: Annotated[int, Query(ge=1, le=200)] = 50,
+        team_id: Annotated[uuid.UUID | None, Query(description="Only this team")] = None,
     ) -> BudgetsView:
         period = Period.at(datetime.now(UTC), zone)
         spent = func.coalesce(SpendAccount.spent_inr, 0)
@@ -613,6 +617,8 @@ def create_reports_router(settings: ControlSettings, catalog: Catalog) -> APIRou
             .order_by(used.desc(), Team.name, Team.id)
             .limit(limit)
         )
+        if team_id is not None:
+            query = query.where(Team.id == team_id)
         now = datetime.now(UTC)
         evaluator = Team.kind == TeamKind.EVALUATOR.value
         counts = select(
@@ -627,6 +633,7 @@ def create_reports_router(settings: ControlSettings, catalog: Catalog) -> APIRou
         )
         async with deps.sessions() as session:
             rows = (await session.execute(query)).all()
+            alerting = await budget_alerts(session, [row[0] for row in rows])
             active, expired, recent = (await session.execute(counts)).one()
             pool_row = (await session.execute(pool_spend)).one_or_none()
         pool_spent, pool_held = pool_row or (Decimal(0), Decimal(0))
@@ -654,6 +661,7 @@ def create_reports_router(settings: ControlSettings, catalog: Catalog) -> APIRou
                     reserved_inr=held,
                     remaining_inr=max(budget - spent_inr - held, Decimal(0)),
                     used=float(share),
+                    alerts=alerting.get(team_id),
                 )
                 for team_id, name, budget, spent_inr, held, share in rows
             ],

@@ -92,7 +92,7 @@ def create_app(settings: GatewaySettings) -> FastAPI:
             evaluator_budget_inr=settings.eval_monthly_budget_inr,
             pending_seconds=settings.billing_pending_seconds,
         )
-        app.state.billing = billing = Billing(ledger, catalog, settings)
+        app.state.billing = billing = Billing(ledger, catalog, settings, deps.redis)
         encoder = EncoderPool(settings.encoder_folder, settings.cache_encoder_threads)
         app.state.cache = cache = SemanticCache(deps.engine, encoder, settings)
         app.state.shadow = shadow = Shadow(

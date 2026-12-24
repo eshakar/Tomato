@@ -13,12 +13,14 @@ from decimal import ROUND_CEILING, Decimal
 from typing import Any, Protocol
 from weakref import WeakValueDictionary
 
+from redis.asyncio import Redis
 from sqlalchemy.exc import SQLAlchemyError
 
 from apps.gateway.directory import TeamContext
 from apps.gateway.errors import GatewayError
 from apps.gateway.guardrails import SafeChatRequest
 from apps.gateway.providers.types import Delta, ProviderError, Usage
+from shared.alert_marks import mark_refused
 from shared.billing import (
     EVALUATOR_POOL,
     Limit,
@@ -55,8 +57,16 @@ class LedgerStore(Protocol):
 class Billing:
     """One per gateway process."""
 
-    def __init__(self, ledger: LedgerStore, catalog: Catalog, settings: GatewaySettings) -> None:
+    def __init__(
+        self,
+        ledger: LedgerStore,
+        catalog: Catalog,
+        settings: GatewaySettings,
+        marks: Redis | None = None,
+    ) -> None:
         self.ledger = ledger
+        # Where a budget refusal is marked for the spend alerts (shared/alert_marks.py).
+        self.marks = marks
         self.catalog = catalog
         self.lifetime = timedelta(seconds=settings.request_deadline_seconds + GRACE_SECONDS)
         self.timeout = settings.dependency_timeout_seconds
@@ -181,6 +191,9 @@ class Meter:
                 f"use up to {error.needed:,}. A lower max_tokens needs less."
             )
         elif error.limit is Limit.BUDGET:
+            if (marks := self._billing.marks) is not None:
+                mark = mark_refused(marks, self._team.team_id, period.start)
+                self._billing.start(asyncio.wait_for(mark, self._billing.timeout))
             code = "budget_exceeded"
             message = (
                 f"This team has INR {error.left:.4f} left this month, and this request could cost "

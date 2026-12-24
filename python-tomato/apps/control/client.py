@@ -29,7 +29,7 @@ from fastapi.routing import APIRoute
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 from sqlalchemy import and_, delete, func, or_, select
 
-from apps.control import teams
+from apps.control import alerts, teams
 from apps.control.admin import RotateRequest, _canonical_models
 from apps.control.reports import (
     MAX_RANGE,
@@ -536,6 +536,41 @@ def create_client_router(settings: ControlSettings, catalog: Catalog) -> APIRout
                 created_at=key.created_at,
                 revoked_at=key.revoked_at,
                 this_session=key.id == me.key_id,
+            )
+
+    @router.get("/alerts")
+    async def get_alerts(me: Client, deps: Deps) -> alerts.ClientAlerts:
+        async with deps.sessions() as session:
+            return await alerts.view(session, me.team_id)
+
+    @router.put("/alerts")
+    async def save_alerts(
+        body: alerts.ClientAlertUpdate, me: Changer, deps: Deps
+    ) -> alerts.ClientAlerts:
+        """Thresholds in percent of the monthly budget, and the webhook they go to. The signing
+        secret is in the answer only when this save made one."""
+        async with deps.sessions.begin() as session:
+            return await alerts.save(
+                session,
+                me.team_id,
+                body,
+                actor=actor_of(me),
+                allow_private=settings.private_webhooks_allowed,
+            )
+
+    @router.post("/alerts/secret")
+    async def replace_alert_secret(me: Changer, deps: Deps) -> alerts.ClientAlertSecret:
+        """A new signing secret, shown only in this answer. The old one stops at once."""
+        async with deps.sessions.begin() as session:
+            secret = await alerts.replace_secret(session, me.team_id, actor=actor_of(me))
+            return alerts.ClientAlertSecret(secret=secret)
+
+    @router.post("/alerts/test", status_code=201)
+    async def send_test_alert(me: Changer, deps: Deps) -> alerts.ClientAlertItem:
+        """Queues a test alert, sent within the next check."""
+        async with deps.sessions.begin() as session:
+            return await alerts.queue_test(
+                session, me.team_id, actor=actor_of(me), mode=mode, zone=zone
             )
 
     @router.delete("/cache")

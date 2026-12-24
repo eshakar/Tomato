@@ -7,6 +7,7 @@ from fastapi import FastAPI, Request, Response
 from starlette.responses import JSONResponse
 
 from apps.control.admin import create_admin_router
+from apps.control.alerts import create_admin_alerts_router
 from apps.control.client import create_client_router
 from apps.control.evals import create_evals_router
 from apps.control.evaluator import create_evaluator_router
@@ -61,6 +62,7 @@ def create_app(settings: ControlSettings) -> FastAPI:
             create_shadow_router(settings, catalog),
             create_evals_router(settings, catalog),
             create_refund_demo_router(settings),
+            create_admin_alerts_router(settings),
         )
     )
     app.include_router(create_session_router(settings))

@@ -224,6 +224,27 @@ export interface paths {
         patch: operations["update_team_api_admin_teams__team_id__patch"];
         trace?: never;
     };
+    "/api/admin/teams/{team_id}/alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Show Alerts */
+        get: operations["show_alerts_api_admin_teams__team_id__alerts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Switch Alerts
+         * @description Switches a team's spend alerts off, or on again. Its own settings are kept.
+         */
+        patch: operations["switch_alerts_api_admin_teams__team_id__alerts_patch"];
+        trace?: never;
+    };
     "/api/admin/teams/{team_id}/cache": {
         parameters: {
             query?: never;
@@ -845,6 +866,68 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/client/alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Alerts */
+        get: operations["get_alerts_api_client_alerts_get"];
+        /**
+         * Save Alerts
+         * @description Thresholds in percent of the monthly budget, and the webhook they go to. The signing
+         *     secret is in the answer only when this save made one.
+         */
+        put: operations["save_alerts_api_client_alerts_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/client/alerts/secret": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Replace Alert Secret
+         * @description A new signing secret, shown only in this answer. The old one stops at once.
+         */
+        post: operations["replace_alert_secret_api_client_alerts_secret_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/client/alerts/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send Test Alert
+         * @description Queues a test alert, sent within the next check.
+         */
+        post: operations["send_test_alert_api_client_alerts_test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/client/cache": {
         parameters: {
             query?: never;
@@ -1127,6 +1210,17 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AdminAlertSwitch */
+        AdminAlertSwitch: {
+            /** Enabled */
+            enabled: boolean;
+        };
+        /** AdminAlerts */
+        AdminAlerts: {
+            /** Recent */
+            recent: components["schemas"]["ClientAlertItem"][];
+            setup: components["schemas"]["ClientAlertSetup"];
+        };
         /** AuditView */
         AuditView: {
             /** Action */
@@ -1160,6 +1254,14 @@ export interface components {
             /** Requests */
             requests: number;
             total_ms: components["schemas"]["Percentiles"];
+        };
+        /** BudgetAlerts */
+        BudgetAlerts: {
+            /** Enabled */
+            enabled: boolean;
+            latest: components["schemas"]["ClientAlertItem"] | null;
+            /** Thresholds */
+            thresholds: number[];
         };
         /**
          * BudgetsView
@@ -1321,6 +1423,84 @@ export interface components {
          * @enum {string}
          */
         CheckState: "ok" | "failed" | "unknown";
+        /** ClientAlertItem */
+        ClientAlertItem: {
+            /** Attempts */
+            attempts: number;
+            /** Budget Inr */
+            budget_inr: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Delivered At */
+            delivered_at: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Last Result
+             * @description An HTTP status or the kind of failure
+             */
+            last_result: string | null;
+            /** Spent Inr */
+            spent_inr: string;
+            /**
+             * State
+             * @description pending, delivered or failed
+             */
+            state: string;
+            /** Test */
+            test: boolean;
+            /**
+             * Threshold
+             * @description None for a test
+             */
+            threshold: number | null;
+        };
+        /** ClientAlertSecret */
+        ClientAlertSecret: {
+            /** Secret */
+            secret: string;
+        };
+        /** ClientAlertSetup */
+        ClientAlertSetup: {
+            /**
+             * Enabled
+             * @description False when an administrator has switched alerts off
+             */
+            enabled: boolean;
+            /** Has Secret */
+            has_secret: boolean;
+            /**
+             * Thresholds
+             * @description Percent of the monthly budget, lowest first
+             */
+            thresholds: number[];
+            /** Webhook Url */
+            webhook_url: string | null;
+        };
+        /** ClientAlertUpdate */
+        ClientAlertUpdate: {
+            /** Thresholds */
+            thresholds: number[];
+            /** Webhook Url */
+            webhook_url?: string | null;
+        };
+        /** ClientAlerts */
+        ClientAlerts: {
+            /** Recent */
+            recent: components["schemas"]["ClientAlertItem"][];
+            /**
+             * Secret
+             * @description Only when one was just made: it is not shown again
+             */
+            secret?: string | null;
+            setup: components["schemas"]["ClientAlertSetup"];
+        };
         /** ClientCacheCleared */
         ClientCacheCleared: {
             /** Removed */
@@ -2811,6 +2991,8 @@ export interface components {
         };
         /** TeamBudget */
         TeamBudget: {
+            /** @description None if the team has never set alerts */
+            alerts: components["schemas"]["BudgetAlerts"] | null;
             /** Budget Inr */
             budget_inr: string;
             /** Remaining Inr */
@@ -3470,6 +3652,8 @@ export interface operations {
         parameters: {
             query?: {
                 limit?: number;
+                /** @description Only this team */
+                team_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -3869,6 +4053,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TeamView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    show_alerts_api_admin_teams__team_id__alerts_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminAlerts"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    switch_alerts_api_admin_teams__team_id__alerts_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminAlertSwitch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminAlerts"];
                 };
             };
             /** @description Validation Error */
@@ -5255,6 +5505,99 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_alerts_api_client_alerts_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientAlerts"];
+                };
+            };
+        };
+    };
+    save_alerts_api_client_alerts_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClientAlertUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientAlerts"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    replace_alert_secret_api_client_alerts_secret_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientAlertSecret"];
+                };
+            };
+        };
+    };
+    send_test_alert_api_client_alerts_test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientAlertItem"];
                 };
             };
         };

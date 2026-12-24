@@ -129,6 +129,15 @@ class ServiceSettings(DatabaseSettings):
     billing_timezone: str = "Asia/Kolkata"
     # Shared by all evaluator teams together each month, whatever each one was given.
     eval_monthly_budget_inr: Decimal = Field(default=Decimal(1000), ge=0)
+    # Spend alert webhooks may go to http and private addresses: a local receiver. Unset, only
+    # when TOMATO_ENV=local. Never in a deployed environment (shared/webhooks.py).
+    webhook_allow_private: bool | None = None
+
+    @property
+    def private_webhooks_allowed(self) -> bool:
+        if self.webhook_allow_private is None:
+            return self.env is Environment.LOCAL
+        return self.webhook_allow_private
 
     @model_validator(mode="after")
     def _check_environment(self) -> Self:
@@ -137,6 +146,10 @@ class ServiceSettings(DatabaseSettings):
         if self.env in DEPLOYED and self.provider_mode is ProviderMode.FIXTURE:
             raise ValueError(
                 "TOMATO_PROVIDER_MODE=fixture is not allowed in a deployed environment"
+            )
+        if self.env in DEPLOYED and self.webhook_allow_private:
+            raise ValueError(
+                "TOMATO_WEBHOOK_ALLOW_PRIVATE=true is not allowed in a deployed environment"
             )
         if self.env is Environment.PRODUCTION and self.eval_enabled:
             raise ValueError("TOMATO_EVAL_ENABLED=true is not allowed when TOMATO_ENV=production")
@@ -171,6 +184,8 @@ class TraceWorkerSettings(ServiceSettings):
     # A trace that was handed out this often without being stored is set aside.
     trace_max_deliveries: int = Field(default=5, ge=1)
     trace_retention_days: int = Field(default=30, ge=1)
+    # How often spending is compared with each team's alert thresholds.
+    alert_check_seconds: float = Field(default=15, ge=1, le=300)
 
 
 class EvalWorkerSettings(ServiceSettings):
