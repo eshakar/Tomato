@@ -41,10 +41,14 @@ The user asked to deploy on Vercel, then chose the split: the web app on Vercel,
 | Web typecheck and lint | clean |
 | `scripts\e2e.ps1 -BaseUrl http://127.0.0.1:3100`, through a web build with `TOMATO_API_ORIGIN=http://127.0.0.1:8090` in front of the local stack | 27 of 28. Client and console sign-in, the customer page and its streamed refund chat all worked through the forwarding. The one failure is the traces fallback test, which needs `TOMATO_EVAL_ENABLED=true`, as before |
 | `/api/health` through that build | 200 with `Cache-Control: no-store` |
-| The API-only Caddy and Compose files | Pending: Docker is not installed here, so only CI runs them |
+| The API-only Caddy and Compose files | Passed in CI (below). Not run here: Docker is not installed |
 | Vercel's own forwarding of cookies and server-sent events | Pending: needs a Vercel project. Its docs do not cover either. Next.js's local forwarding is not the same code |
 
-CI: pending.
+### CI
+
+[Run 51520403795](https://github.com/eshakar/Tomato/actions/runs/51520403795) on `3d21d89` failed at the new API-only proxy step. The proxy had started; the check itself was wrong: `Invoke-WebRequest -MaximumRedirection 0` throws on a redirect instead of returning it. Commit `b087a69` checks the redirect with `curl`, and its push cancelled that run before the Python job finished.
+
+[Run 51521034119](https://github.com/eshakar/Tomato/actions/runs/51521034119) on `b087a69`: all four jobs passed. On Linux, 940 tests passed. Both API-only Compose configurations left out `web`. The API-only Caddy, run in a container with plain HTTP standing in for TLS, redirected a page to the web origin with its query, answered an unknown API path with 404, `Cache-Control: no-store` and the security headers, and sent `/api/health` on to control. The evaluator walkthrough passed 6 of 6 with the hooks off and 73 of 73 with them on, and the browser tests 28 of 28. CI uses fixtures only, and nothing here used Vercel.
 
 ### Risks
 
