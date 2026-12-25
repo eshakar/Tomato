@@ -2,6 +2,7 @@
 
 import asyncio
 import contextlib
+import logging
 import uuid
 from collections.abc import AsyncIterator
 from datetime import datetime
@@ -34,8 +35,10 @@ from shared.catalog import load_catalog
 from shared.config import GatewaySettings
 from shared.contracts import ServiceName
 from shared.dependencies import Dependencies
-from shared.service import create_service
+from shared.service import FinishBeforeReply, create_service
 from shared.teams import TeamConfig
+
+log = logging.getLogger(__name__)
 
 _bearer = HTTPBearer(auto_error=False)
 
@@ -131,6 +134,16 @@ def create_app(settings: GatewaySettings) -> FastAPI:
     install_error_handlers(app)
     app.add_middleware(TraceRequests, publisher=traces, provider_mode=settings.provider_mode.value)
     app.state.traces = traces
+
+    async def finish() -> None:
+        state = app.state
+        work = (state.billing.drain(), state.cache.drain(), traces.sent())
+        for problem in await asyncio.gather(*work, return_exceptions=True):
+            if isinstance(problem, Exception):
+                log.warning("work_not_finished_before_reply", exc_info=problem)
+
+    if settings.finish_before_reply:  # added last, so it is outside the trace of the request
+        app.add_middleware(FinishBeforeReply, finish=finish)
 
     @app.post("/v1/chat/completions", response_model=None)
     async def chat_completions(request: Request, team: AuthenticatedTeam) -> Response:

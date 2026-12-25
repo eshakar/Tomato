@@ -166,6 +166,10 @@ class ControlSettings(ServiceSettings):
     admin_token: SecretStr = Field(min_length=32)
     # Optional. Reads aggregate metrics and nothing else, for the MCP server (apps/metrics_mcp).
     metrics_reader_token: SecretStr | None = Field(default=None, min_length=32)
+    # Only where these services are paused between requests (docs/deployment.md, Vercel). They
+    # cannot send heartbeats then, so the public health page asks them directly.
+    gateway_url: str | None = Field(default=None, pattern=r"^https?://")
+    refund_agent_url: str | None = Field(default=None, pattern=r"^https?://")
     eval_team_ttl_hours: int = Field(default=24, ge=1, le=24 * 30)
     eval_max_teams_per_hour: int = Field(default=1000, ge=1)
 
@@ -229,6 +233,9 @@ class RefundSettings(ServiceSettings):
 class GatewaySettings(ServiceSettings):
     """Only the gateway receives provider keys."""
 
+    # Finish the ledger, cache and trace work before a reply ends, because the host pauses this
+    # process between requests (shared/service.py).
+    finish_before_reply: bool = False
     config_cache_ttl_seconds: float = Field(default=10, ge=0, le=60)
     config_cache_max_entries: int = Field(default=10_000, ge=1)
 

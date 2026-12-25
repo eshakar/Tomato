@@ -7,7 +7,7 @@ import asyncio
 import contextlib
 import logging
 import uuid
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import AbstractAsyncContextManager
 
 import uvicorn
@@ -51,6 +51,38 @@ class IdentifyResponses:
             await send(message)
 
         await self._app(scope, receive, send_identified)
+
+
+class FinishBeforeReply:
+    """Holds back the end of each response until `finish` returns.
+
+    For a host that pauses the process between requests, such as a Vercel Function: work left
+    for after the reply could wait there for hours. A stream still arrives as it is made; only
+    its end waits. Plain ASGI, for the same reason as IdentifyResponses.
+    """
+
+    def __init__(self, app: ASGIApp, finish: Callable[[], Awaitable[None]]) -> None:
+        self._app = app
+        self._finish = finish
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self._app(scope, receive, send)
+            return
+        end: list[Message] = []
+
+        async def hold_end(message: Message) -> None:
+            if message["type"] == "http.response.body" and not message.get("more_body", False):
+                end.append(message)
+            else:
+                await send(message)
+
+        try:
+            await self._app(scope, receive, hold_end)
+        finally:  # also when the client has left: the money is still counted
+            await self._finish()
+        for message in end:
+            await send(message)
 
 
 def get_dependencies(request: Request) -> Dependencies:

@@ -33,13 +33,22 @@ async def grant(owner_url: str, password: str, role: str = APP_ROLE) -> list[str
                 )
             except asyncpg.DuplicateObjectError:
                 pass  # made meanwhile by another migration run
-        options = "LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS"
+        options = "LOGIN NOCREATEDB NOCREATEROLE NOINHERIT"
+        # A hosted database's owner is not a superuser. It may not even name these three, and
+        # cannot have given them away either, but a role that already has one is refused below.
+        if await conn.fetchval("SELECT rolsuper FROM pg_roles WHERE rolname = current_user"):
+            options += " NOSUPERUSER NOREPLICATION NOBYPASSRLS"
         statement = await conn.fetchval(
             f"SELECT format('ALTER ROLE %I {options} PASSWORD %L', $1::text, $2::text)",
             role,
             password,
         )
         await conn.execute(statement)
+        if await conn.fetchval(
+            "SELECT rolsuper OR rolreplication OR rolbypassrls FROM pg_roles WHERE rolname = $1",
+            role,
+        ):
+            raise RuntimeError(f"{role} has more rights than the services may have")
         database = await conn.fetchval("SELECT current_database()")
         quoted = await conn.fetchval("SELECT format('%I', $1::text)", role)
         protected = sorted(row[0] for row in await conn.fetch(APPEND_ONLY))

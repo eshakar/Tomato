@@ -15,6 +15,26 @@
 - [x] Phase 12: Deployment and evaluator walkthrough (built and checked locally; deployment, public checks and live checks pending)
 - [ ] Phase 13: Optional extensions (A, Hindi redaction; B, read-only MCP metrics; C, A/B experiments; D, shadow traffic: built and measured; CI passed. E, spend alerts: built and measured locally; CI pending)
 
+## The whole platform on Vercel, as a demo, 25 December 2026
+
+The user chose a free Vercel demo for the backend. Prepared, not deployed: no database, Redis or variables exist yet. Setup and limits: [deployment.md](deployment.md#everything-on-vercel-demo).
+
+- `vercel.json` (new): the web app, gateway, control API and refund agent as services, and both workers as one daemon, off by default.
+- `python-tomato/vercel.sh` (new): starts one part with only the secrets it may have.
+- `shared/service.py`, `apps/gateway/app.py`, `apps/gateway/traces.py`: with `TOMATO_FINISH_BEFORE_REPLY=true`, a reply ends only after its ledger, cache and trace work.
+- `apps/control/app.py`: `/api/health` can ask the gateway and refund agent directly.
+- `shared/db_roles.py`: works for a database owner who is not a superuser, and refuses a services' role that has such rights.
+- `devtools/vercel_setup.py`, `scripts/vercel-setup.ps1` (new), `web-tomato/next.config.ts`, `Dockerfile`, `tests/test_vercel.py` (new), `tests/test_health.py`, `docs/deployment.md`.
+
+| Check | Result |
+|---|---|
+| Python tests on Windows | 994 passed, 4 skipped (they need Linux). The other 46 lacked the downloaded encoder in that copy. With it, their six files passed: 203 tests |
+| ruff, mypy, web lint, types and build with `TOMATO_API_BESIDE=1`, secret scan | passed |
+| `vercel.sh` in Git Bash with a stand-in Python: secrets, a worker that dies, SIGTERM | passed |
+| The non-superuser and finish-before-reply tests, with their fixes removed | failed, as they should |
+
+Pending: the container image and `vercel.sh` on Linux (CI), and everything on Vercel itself: services, bindings, streaming, pausing and the daemon.
+
 ## First Vercel build: the install step, 25 December 2026
 
 The user asked for the web pages alone on Vercel, with no API server yet. The Vercel project `tomato` (free plan) has `TOMATO_API_ORIGIN=https://api.invalid`, a reserved name nobody can own, so the pages open and say that the API can't answer. Nobody can sign in there.
@@ -28,7 +48,7 @@ Changed files: `web-tomato/vercel.json`, `python-tomato/tests/test_proxy_routes.
 | The new install and build commands in a clean clone, on Windows, with the placeholder address | passed |
 | `tests/test_proxy_routes.py`, lint and format of the test file | passed |
 
-Pending: the build on Vercel itself, and CI.
+The build on Vercel passed, CI passed on the pull request, and the four public pages opened at https://tomato-alpha-indol.vercel.app.
 
 ## The overview's vine no longer touches the headline, 25 December 2026
 

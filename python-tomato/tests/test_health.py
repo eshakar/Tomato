@@ -12,6 +12,7 @@ from apps.control.app import create_app
 from shared.config import ControlSettings
 from shared.contracts import CheckState, Heartbeat, ServiceName
 from shared.heartbeat import heartbeat_key
+from tests.conftest import serve
 
 pytestmark = pytest.mark.integration
 DEAD_DATABASE = "postgresql+asyncpg://canary-user:canary-secret@127.0.0.1:1/db"
@@ -119,3 +120,24 @@ async def test_unreachable_dependencies_fail_quickly_without_leaking(
     assert {s["state"] for s in response.json()["services"]} == {"unknown"}
     assert "canary" not in response.text
     assert "canary" not in " ".join(r.getMessage() for r in caplog.records)
+
+
+async def test_a_paused_service_is_asked_instead_of_waiting_for_its_heartbeat(
+    monkeypatch: pytest.MonkeyPatch, migrated_database: str, redis_url: str, redis: Redis
+) -> None:
+    ready = FastAPI()
+
+    @ready.get("/readyz")
+    async def readyz() -> None: ...
+
+    server, url = serve(ready)
+    monkeypatch.setenv("TOMATO_GATEWAY_URL", f"{url}/")
+    monkeypatch.setenv("TOMATO_REFUND_AGENT_URL", "http://127.0.0.1:9")  # nothing listens
+    try:
+        app = create_app(configure(monkeypatch, migrated_database, redis_url))
+        async with running(app) as client:
+            services = (await client.get("/api/health")).json()["services"]
+        found = {service["name"]: service["state"] for service in services}
+        assert (found["gateway"], found["refund-agent"]) == ("ok", "failed"), services
+    finally:
+        server.should_exit = True

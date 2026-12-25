@@ -6,6 +6,7 @@ them to a Redis Stream in the background. If the buffer is full, new traces are 
 """
 
 import asyncio
+import contextlib
 import logging
 import time
 import uuid
@@ -292,6 +293,14 @@ class TracePublisher:
         self.reporter.add(published=len(self._batch))
         self._batch.clear()
         return True
+
+    async def sent(self) -> None:
+        """Waits until `run_forever` has sent everything offered so far, for a limited time."""
+        with contextlib.suppress(TimeoutError):
+            async with asyncio.timeout(self._timeout):
+                # The queue has no "empty" event, and this is short.
+                while self._queue.qsize() or self._batch:  # noqa: ASYNC110
+                    await asyncio.sleep(0.01)
 
     async def drain(self, redis: Redis) -> None:
         """On shutdown: one last try to send what is left, for a limited time."""
