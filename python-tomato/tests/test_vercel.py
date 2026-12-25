@@ -68,6 +68,19 @@ def test_vercel_headers_match_the_proxy() -> None:
         assert headers[source] == [{"key": "Cache-Control", "value": "no-store"}]
 
 
+def test_each_part_has_its_own_image_stage() -> None:
+    dockerfile = (BACKEND / "Dockerfile").read_text(encoding="utf-8")
+    parts = [part for part in VERCEL["services"].values() if part.get("runtime") == "container"]
+    stages = {
+        part["entrypoint"].partition("#")[2] for part in [*parts, *VERCEL["daemons"].values()]
+    }
+    assert stages == {"gateway", "control", "refund_agent", "workers"}
+    for stage in stages:
+        assert f'FROM app AS {stage}\nCMD ["bash", "vercel.sh", "{stage}"]\n' in dockerfile
+    # Compose and CI build the last stage, which must not start a part by itself.
+    assert "Choose a service" in dockerfile.rpartition("\nFROM ")[2]
+
+
 def test_both_vercel_setups_install_the_web_app_alike() -> None:
     alone = json.loads((BACKEND.parent / "web-tomato" / "vercel.json").read_text(encoding="utf-8"))
     assert VERCEL["services"]["web"]["installCommand"] == alone["installCommand"]
@@ -80,8 +93,6 @@ def test_the_workers_stay_off_until_someone_turns_them_on() -> None:
 @pytest.mark.skipif(sys.platform == "win32", reason="needs bash, as in the image")
 @pytest.mark.parametrize("part", ["gateway", "control", "refund_agent", "workers"])
 def test_each_part_starts_with_only_its_own_secrets(part: str, tmp_path: Path) -> None:
-    parts = [*VERCEL["services"].values(), *VERCEL["daemons"].values()]
-    assert ["bash", "vercel.sh", part] in [p.get("command") for p in parts]
     modules = {"workers": {"apps.trace_worker", "apps.eval_worker"}}.get(part, {f"apps.{part}"})
     started = tmp_path / "started"
     started.mkdir()
