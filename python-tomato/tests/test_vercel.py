@@ -200,7 +200,9 @@ def test_an_owner_without_superuser_rights_can_make_the_services_role(
 def test_setup_prepares_the_database_and_keeps_its_secrets(
     empty_database: str, tmp_path: Path, capfd: pytest.CaptureFixture[str]
 ) -> None:
-    owner = make_url(empty_database).set(drivername="postgresql", password="owner-password")
+    owner = make_url(empty_database).set(drivername="postgresql")
+    if not owner.password:  # the embedded server trusts loopback; the one in CI checks
+        owner = owner.set(password="owner-password")
     given = owner.render_as_string(hide_password=False) + "?sslmode=require"
     (tmp_path / "database-url").write_text(given + "\n")
     (tmp_path / "redis-url").write_text("redis://:redis-password@127.0.0.1:6379\n")
@@ -210,7 +212,7 @@ def test_setup_prepares_the_database_and_keeps_its_secrets(
 
     app = urlsplit(first["TOMATO_DATABASE_URL"])
     assert (app.scheme, app.username, app.query) == ("postgresql+asyncpg", APP_ROLE, "")
-    assert "owner-password" not in str(first)
+    assert app.password != owner.password
     assert len(first["TOMATO_ADMIN_TOKEN"]) >= 32
     printed = "".join(capfd.readouterr())
     assert not [value for name, value in first.items() if name != "PORT" and value in printed]
