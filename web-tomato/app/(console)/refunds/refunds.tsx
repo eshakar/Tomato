@@ -3,6 +3,7 @@
 import { type FormEvent, useState } from "react";
 
 import { ActionResult } from "@/components/action-result";
+import { Glass } from "@/components/glass";
 import { usePlatform } from "@/components/shell";
 import { Button, ChangeButton, Empty, Notice, PageHead, SectionHead, ui } from "@/components/ui";
 import { control, read, refunds, type RefundSchemas, type Schemas, shop } from "@/lib/api/client";
@@ -122,8 +123,8 @@ function Shop({ customer, again }: { customer: Schemas["DemoCustomer"]; again: (
   };
 
   return (
-    <div className={styles.columns}>
-      <div className={styles.stack}>
+    <Glass className={styles.columns}>
+      <div>
         <section>
           <SectionHead title="Conversation">
             {talk && (
@@ -274,6 +275,6 @@ function Shop({ customer, again }: { customer: Schemas["DemoCustomer"]; again: (
           </Empty>
         )}
       </section>
-    </div>
+    </Glass>
   );
 }

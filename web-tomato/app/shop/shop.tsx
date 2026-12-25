@@ -2,6 +2,8 @@
 
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 
+import { Glass } from "@/components/glass";
+import { Button } from "@/components/ui";
 import { ApiError, messageOf, read, type RefundSchemas, shop } from "@/lib/api/client";
 import { clock, day, inr } from "@/lib/format";
 
@@ -114,9 +116,9 @@ function SignIn({ signedIn }: { signedIn: (customer: Customer) => void }) {
             {error}
           </p>
         )}
-        <button type="submit" className={styles.primary} disabled={busy || !code.trim()}>
+        <Button type="submit" tone="primary" busy={busy} disabled={!code.trim()}>
           Sign in
-        </button>
+        </Button>
       </form>
     </main>
   );
@@ -254,156 +256,158 @@ function Desk({ customer, signedOut }: { customer: Customer; signedOut: () => vo
   const thinking = waiting !== null && waiting !== "confirm" && waiting !== "decline";
 
   return (
-    <main className={styles.desk}>
-      <section className={styles.orders} aria-labelledby="orders">
-        <h1 id="orders" className={styles.title}>
-          Your orders
-        </h1>
-        {orders === null ? (
-          <p className={styles.quiet}>Loading your orders</p>
-        ) : orders.length === 0 ? (
-          <p className={styles.quiet}>You have no orders yet.</p>
-        ) : (
-          <ul className={styles.orderList}>
-            {orders.map((order) => (
-              <li key={order.id} data-refunded={order.refunded || undefined}>
-                <div className={styles.orderHead}>
-                  <strong>{order.item}</strong>
-                  <span>{inr(order.price_inr)}</span>
-                </div>
-                <p className={styles.orderMeta}>
-                  <span className={styles.state} data-state={order.refunded ? "refunded" : order.status}>
-                    {status(order)}
-                  </span>
-                  {order.final_sale && <span className={styles.tag}>Final sale</span>}
-                </p>
-                <p className={styles.orderId}>Order {order.id}</p>
-                {!order.refunded && (
-                  <button type="button" className={styles.secondary} onClick={() => ask(order)}>
-                    Get help<span className={styles.srOnly}> with {order.item}</span>
-                  </button>
-                )}
+    <main>
+      <Glass className={styles.desk}>
+        <section className={styles.orders} aria-labelledby="orders">
+          <h1 id="orders" className={styles.title}>
+            Your orders
+          </h1>
+          {orders === null ? (
+            <p className={styles.quiet}>Loading your orders</p>
+          ) : orders.length === 0 ? (
+            <p className={styles.quiet}>You have no orders yet.</p>
+          ) : (
+            <ul className={styles.orderList}>
+              {orders.map((order) => (
+                <li key={order.id} data-refunded={order.refunded || undefined}>
+                  <div className={styles.orderHead}>
+                    <strong>{order.item}</strong>
+                    <span>{inr(order.price_inr)}</span>
+                  </div>
+                  <p className={styles.orderMeta}>
+                    <span className={styles.state} data-state={order.refunded ? "refunded" : order.status}>
+                      {status(order)}
+                    </span>
+                    {order.final_sale && <span className={styles.tag}>Final sale</span>}
+                  </p>
+                  <p className={styles.orderId}>Order {order.id}</p>
+                  {!order.refunded && (
+                    <button type="button" className={styles.secondary} onClick={() => ask(order)}>
+                      Get help<span className={styles.srOnly}> with {order.item}</span>
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section className={styles.chat} aria-labelledby="chat">
+          <div className={styles.chatHead}>
+            <h2 id="chat">Ask the shop</h2>
+            {talk && (
+              <button type="button" className={styles.link} onClick={startOver} disabled={waiting !== null}>
+                New conversation
+              </button>
+            )}
+          </div>
+
+          <ol className={styles.messages} aria-live="polite" aria-label="Conversation">
+            {!talk && !waiting && (
+              <li data-role="assistant">
+                Hello {customer.name.split(" ")[0]}. Tell me which order needs help and what went wrong, and I&apos;ll
+                check what the shop can do.
+              </li>
+            )}
+            {talk?.messages.map((message, index) => (
+              <li key={index} data-role={message.role}>
+                <span className={styles.srOnly}>{message.role === "user" ? "You: " : "Shop: "}</span>
+                {message.text}
               </li>
             ))}
-          </ul>
-        )}
-      </section>
+            {thinking && (
+              <>
+                <li data-role="user">{waiting}</li>
+                <li data-role="assistant" className={styles.pending}>
+                  Checking your order
+                </li>
+              </>
+            )}
+          </ol>
 
-      <section className={styles.chat} aria-labelledby="chat">
-        <div className={styles.chatHead}>
-          <h2 id="chat">Ask the shop</h2>
-          {talk && (
-            <button type="button" className={styles.link} onClick={startOver} disabled={waiting !== null}>
-              New conversation
-            </button>
-          )}
-        </div>
-
-        <ol className={styles.messages} aria-live="polite" aria-label="Conversation">
-          {!talk && !waiting && (
-            <li data-role="assistant">
-              Hello {customer.name.split(" ")[0]}. Tell me which order needs help and what went wrong, and I&apos;ll
-              check what the shop can do.
-            </li>
-          )}
-          {talk?.messages.map((message, index) => (
-            <li key={index} data-role={message.role}>
-              <span className={styles.srOnly}>{message.role === "user" ? "You: " : "Shop: "}</span>
-              {message.text}
-            </li>
-          ))}
-          {thinking && (
-            <>
-              <li data-role="user">{waiting}</li>
-              <li data-role="assistant" className={styles.pending}>
-                Checking your order
-              </li>
-            </>
-          )}
-        </ol>
-
-        {proposal && (
-          <div className={styles.offer} role="group" aria-labelledby="offer">
-            <p id="offer" className={styles.offerAmount}>
-              Refund {inr(proposal.amount_inr)} for {itemOf(proposal.order_id)}?
-            </p>
-            <p className={styles.quiet}>
-              Nothing is refunded until you confirm. This offer ends at {clock(proposal.expires_at, false)}.
-            </p>
-            <div className={styles.offerActions}>
-              <button
-                type="button"
-                className={styles.primary}
-                disabled={waiting !== null}
-                onClick={() => void answer(proposal, true)}
-              >
-                {waiting === "confirm" ? "Confirming" : `Confirm refund of ${inr(proposal.amount_inr)}`}
-              </button>
-              <button
-                type="button"
-                className={styles.secondary}
-                disabled={waiting !== null}
-                onClick={() => void answer(proposal, false)}
-              >
-                No thanks
-              </button>
+          {proposal && (
+            <div className={styles.offer} role="group" aria-labelledby="offer">
+              <p id="offer" className={styles.offerAmount}>
+                Refund {inr(proposal.amount_inr)} for {itemOf(proposal.order_id)}?
+              </p>
+              <p className={styles.quiet}>
+                Nothing is refunded until you confirm. This offer ends at {clock(proposal.expires_at, false)}.
+              </p>
+              <div className={styles.offerActions}>
+                <button
+                  type="button"
+                  className={styles.primary}
+                  disabled={waiting !== null}
+                  onClick={() => void answer(proposal, true)}
+                >
+                  {waiting === "confirm" ? "Confirming" : `Confirm refund of ${inr(proposal.amount_inr)}`}
+                </button>
+                <button
+                  type="button"
+                  className={styles.secondary}
+                  disabled={waiting !== null}
+                  onClick={() => void answer(proposal, false)}
+                >
+                  No thanks
+                </button>
+              </div>
             </div>
-          </div>
-        )}
+          )}
 
-        {paid && (
-          <div className={styles.receipt} role="status" data-testid="refund">
-            <p className={styles.offerAmount}>
-              {paid.refund.already_confirmed ? "Already refunded" : "Refund confirmed"}: {inr(paid.refund.amount_inr)}{" "}
-              for {paid.item}
+          {paid && (
+            <div className={styles.receipt} role="status" data-testid="refund">
+              <p className={styles.offerAmount}>
+                {paid.refund.already_confirmed ? "Already refunded" : "Refund confirmed"}: {inr(paid.refund.amount_inr)}{" "}
+                for {paid.item}
+              </p>
+              <p>
+                Reference {paid.refund.refund_id.slice(0, 8)}. This is a demo, so no money moved.
+              </p>
+            </div>
+          )}
+
+          {talk?.person_asked && (
+            <p className={styles.note} role="status">
+              This needs a person to decide, so the assistant has passed it on.
             </p>
-            <p>
-              Reference {paid.refund.refund_id.slice(0, 8)}. This is a demo, so no money moved.
+          )}
+
+          {error && (
+            <p className={styles.problem} role="alert">
+              {error}
             </p>
-          </div>
-        )}
+          )}
+          <div ref={end} />
 
-        {talk?.person_asked && (
-          <p className={styles.note} role="status">
-            This needs a person to decide, so the assistant has passed it on.
+          <form className={styles.write} onSubmit={(event) => void send(event)}>
+            <label htmlFor="message" className={styles.srOnly}>
+              Your message
+            </label>
+            <textarea
+              id="message"
+              ref={box}
+              rows={2}
+              value={text}
+              maxLength={2000}
+              placeholder="Which order, and what went wrong?"
+              onChange={(event) => setText(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && !event.shiftKey) {
+                  event.preventDefault();
+                  event.currentTarget.form?.requestSubmit();
+                }
+              }}
+            />
+            <button type="submit" className={styles.primary} disabled={waiting !== null || !text.trim()}>
+              Send
+            </button>
+          </form>
+          <p className={styles.small}>
+            The assistant can look up your orders and suggest a refund. The shop&apos;s rules decide, and only your
+            confirmation issues one.
           </p>
-        )}
-
-        {error && (
-          <p className={styles.problem} role="alert">
-            {error}
-          </p>
-        )}
-        <div ref={end} />
-
-        <form className={styles.write} onSubmit={(event) => void send(event)}>
-          <label htmlFor="message" className={styles.srOnly}>
-            Your message
-          </label>
-          <textarea
-            id="message"
-            ref={box}
-            rows={2}
-            value={text}
-            maxLength={2000}
-            placeholder="Which order, and what went wrong?"
-            onChange={(event) => setText(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && !event.shiftKey) {
-                event.preventDefault();
-                event.currentTarget.form?.requestSubmit();
-              }
-            }}
-          />
-          <button type="submit" className={styles.primary} disabled={waiting !== null || !text.trim()}>
-            Send
-          </button>
-        </form>
-        <p className={styles.small}>
-          The assistant can look up your orders and suggest a refund. The shop&apos;s rules decide, and only your
-          confirmation issues one.
-        </p>
-      </section>
+        </section>
+      </Glass>
     </main>
   );
 }

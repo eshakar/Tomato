@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { ActionResult } from "@/components/action-result";
 import { Drawer } from "@/components/drawer";
+import { Glass } from "@/components/glass";
 import { usePlatform } from "@/components/shell";
 import { Button, ChangeButton, Data, Empty, Field, Meter, PageHead, Scroller, SectionHead, State, ui } from "@/components/ui";
 import { control, read, type Schemas } from "@/lib/api/client";
@@ -50,34 +51,38 @@ function TeamList() {
             <p>There are no teams yet. A team holds a budget, and its keys are what callers use.</p>
           </Empty>
         ) : (
-          <Scroller label="Teams">
-            <table className={ui.table}>
-              <thead>
-                <tr>
-                  <th scope="col">Team</th>
-                  <th scope="col">State</th>
-                  <th scope="col">Route</th>
-                  <th scope="col" className={ui.number}>Requests a minute</th>
-                  <th scope="col" className={ui.number}>Monthly budget</th>
-                </tr>
-              </thead>
-              <tbody>
-                {list.map((team) => (
-                  <tr key={team.id}>
-                    <th scope="row">
-                      <Button tone="quiet" onClick={() => set({ team: team.id })}>
-                        {team.name}
-                      </Button>
-                    </th>
-                    <td><State is={team.active ? "good" : "off"}>{team.active ? "On" : "Off"}</State></td>
-                    <td>{words(team.config.route_strategy ?? "")}</td>
-                    <td className={ui.number}>{count(team.config.rpm ?? 0)}</td>
-                    <td className={ui.number}>{inr(team.config.monthly_budget_inr ?? 0)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </Scroller>
+          <Glass>
+            <section>
+              <Scroller label="Teams">
+                <table className={ui.table}>
+                  <thead>
+                    <tr>
+                      <th scope="col">Team</th>
+                      <th scope="col">State</th>
+                      <th scope="col">Route</th>
+                      <th scope="col" className={ui.number}>Requests a minute</th>
+                      <th scope="col" className={ui.number}>Monthly budget</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {list.map((team) => (
+                      <tr key={team.id}>
+                        <th scope="row">
+                          <Button tone="quiet" onClick={() => set({ team: team.id })}>
+                            {team.name}
+                          </Button>
+                        </th>
+                        <td><State is={team.active ? "good" : "off"}>{team.active ? "On" : "Off"}</State></td>
+                        <td>{words(team.config.route_strategy ?? "")}</td>
+                        <td className={ui.number}>{count(team.config.rpm ?? 0)}</td>
+                        <td className={ui.number}>{inr(team.config.monthly_budget_inr ?? 0)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </Scroller>
+            </section>
+          </Glass>
         )
       }
     </Data>
@@ -139,8 +144,8 @@ function Team({ id }: { id: string }) {
       {(data) => (
         <>
           <Name team={data} onChange={team.refresh} />
-          <div className={styles.columns}>
-            <div className={styles.stack}>
+          <Glass className={styles.columns}>
+            <div>
               <section>
                 <SectionHead title="Budget this month" />
                 <Data of={usage} label="Loading the budget">
@@ -157,12 +162,12 @@ function Team({ id }: { id: string }) {
                 }}
               />
             </div>
-            <div className={styles.stack}>
+            <div>
               <Keys team={id} />
               <Cache team={id} />
               <Activity team={id} version={data.config_version} />
             </div>
-          </div>
+          </Glass>
         </>
       )}
     </Data>

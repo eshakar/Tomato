@@ -2,11 +2,13 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { Component, type ReactNode, useState } from "react";
+import { useState } from "react";
 
+import { Glass } from "@/components/glass";
 import { usePlatform } from "@/components/shell";
 import { TraceTable } from "@/components/trace-table";
 import { Button, Data, Empty, Loading, Notice, PageHead, Scroller, SectionHead, State, ui } from "@/components/ui";
+import { NoWebGl } from "@/components/vine";
 import { control, read, type Schemas } from "@/lib/api/client";
 import { PROVIDERS } from "@/lib/explain";
 import { clock, count, ms, percent, plural, words } from "@/lib/format";
@@ -45,7 +47,7 @@ export function Providers() {
             ? `${paused.map((model) => model.model).join(", ")} kept failing, so requests skip ${paused.length === 1 ? "it" : "them"} for now and use the next model on the team's route.`
             : "Every model is taking calls. If one keeps failing it is paused, and the next model on the team's route answers instead.")}
       </PageHead>
-      <div className={styles.columns}>
+      <Glass className={styles.columns}>
         <div>
           <Data of={providers} label="Loading providers">
             {(data) => (
@@ -81,14 +83,14 @@ export function Providers() {
             </Data>
           </section>
         </div>
-      </div>
+      </Glass>
     </>
   );
 }
 
 function Provider({ name, models }: { name: string; models: Schemas["ProviderView"][] }) {
   return (
-    <section className={styles.provider}>
+    <section>
       <SectionHead title={PROVIDERS[name] ?? name} />
       <Scroller label={`Models of ${PROVIDERS[name] ?? name}`}>
         <table className={`${ui.table} ${styles.models}`}>
@@ -143,7 +145,7 @@ function Picture({ models }: { models: Schemas["ProviderView"][] }) {
   if (models.length === 0) return null;
   const total = models.reduce((sum, model) => sum + model.calls, 0);
   return (
-    <section className={styles.provider}>
+    <section>
       <SectionHead title="The route as a picture">
         <Button tone="quiet" aria-expanded={open} onClick={() => setOpen(!open)}>
           {open ? "Hide 3D view" : "Show 3D view"}
@@ -151,7 +153,13 @@ function Picture({ models }: { models: Schemas["ProviderView"][] }) {
       </SectionHead>
       {open ? (
         <>
-          <NoWebGl>
+          <NoWebGl
+            fallback={
+              <Notice>
+                <p>This browser can&apos;t draw the 3D view. The tables hold the same facts.</p>
+              </Notice>
+            }
+          >
             <div className={styles.scene} role="img" aria-label="The gateway joined to each provider and its models. The tables on this page hold the same facts.">
               <Topology models={models} />
             </div>
@@ -167,21 +175,4 @@ function Picture({ models }: { models: Schemas["ProviderView"][] }) {
       )}
     </section>
   );
-}
-
-class NoWebGl extends Component<{ children: ReactNode }, { failed: boolean }> {
-  override state = { failed: false };
-
-  static getDerivedStateFromError() {
-    return { failed: true };
-  }
-
-  override render() {
-    if (!this.state.failed) return this.props.children;
-    return (
-      <Notice>
-        <p>This browser can&apos;t draw the 3D view. The tables hold the same facts.</p>
-      </Notice>
-    );
-  }
 }

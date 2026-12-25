@@ -1,8 +1,12 @@
 "use client";
 
+import { motion, MotionConfig } from "framer-motion";
 import { type FormEvent, type ReactNode, useCallback, useEffect, useState, useSyncExternalStore } from "react";
 
+import { Glass } from "@/components/glass";
 import { LatencyChart } from "@/components/latency-chart";
+import { Button } from "@/components/ui";
+import { Vine } from "@/components/vine";
 import { ApiError, client, messageOf, read, type Schemas } from "@/lib/api/client";
 import { count, day, inr, moment, ms, percent, plural, words } from "@/lib/format";
 import { useData } from "@/lib/use-data";
@@ -121,9 +125,9 @@ function SignIn({ signedIn }: { signedIn: (team: Signed) => void }) {
             {error}
           </p>
         )}
-        <button type="submit" className={styles.primary} disabled={busy || !key.trim()}>
+        <Button type="submit" tone="primary" busy={busy} disabled={!key.trim()}>
           Sign in
-        </button>
+        </Button>
       </form>
     </main>
   );
@@ -170,90 +174,100 @@ function Dashboard({ team, signedOut }: { team: Signed; signedOut: () => void })
   const spend = useData(key, () => load(client.GET("/api/client/spend", params)), { keep: true });
 
   return (
-    <main className={styles.main}>
+    <main>
       <h1 className={styles.srOnly}>{team.team_name}: API usage and settings</h1>
-      {usage.data ? <Month usage={usage.data} /> : <Pending of={usage} label="This month" />}
+      {usage.data ? <Month usage={usage.data} team={team.team_name} /> : <Pending of={usage} label="This month" />}
 
-      <div className={styles.rangeRow}>
-        <h2 className={styles.section}>Requests</h2>
-        <div className={styles.ranges} role="group" aria-label="Show the last">
-          {RANGES.map((r) => (
-            <button
-              key={r.name}
-              type="button"
-              aria-pressed={range === r.name}
-              onClick={() => setRange(r.name)}
-            >
-              {r.name}
-            </button>
-          ))}
-        </div>
-      </div>
+      <Glass className={styles.sheet}>
+        <section aria-labelledby="requests" className={styles.full}>
+          <div className={styles.rangeRow}>
+            <h2 id="requests" className={styles.section}>
+              Requests
+            </h2>
+            <MotionConfig reducedMotion="user">
+              <div className={styles.ranges} role="group" aria-label="Show the last">
+                {RANGES.map((r) => (
+                  <button
+                    key={r.name}
+                    type="button"
+                    aria-pressed={range === r.name}
+                    onClick={() => setRange(r.name)}
+                  >
+                    {/* One marker that slides to the chosen range. */}
+                    {range === r.name && (
+                      <motion.span layoutId="range" className={styles.chosen} transition={{ duration: 0.2, ease: "easeOut" }} />
+                    )}
+                    <span>{r.name}</span>
+                  </button>
+                ))}
+              </div>
+            </MotionConfig>
+          </div>
 
-      {summary.data ? (
-        <dl className={styles.figures} aria-busy={summary.pending}>
-          <Figure name="Requests" value={count(summary.data.requests)}>
-            {summary.data.failed > 0
-              ? `${plural(summary.data.failed, "failure")}, ${percent(summary.data.error_rate)}`
-              : "None failed"}
-          </Figure>
-          <Figure name="Typical answer" value={ms(summary.data.total_ms.p50)}>
-            Slowest 1 in 20: {ms(summary.data.total_ms.p95)}
-          </Figure>
-          <Figure name="First words, streamed" value={ms(summary.data.first_token_ms.p50)}>
-            {plural(summary.data.first_token_ms.count, "stream")}
-          </Figure>
-          <Figure name="Answered from cache" value={percent(summary.data.cache_hit_rate)}>
-            {plural(summary.data.cache_hits, "answer")} at no cost
-          </Figure>
-          <Figure name="Moved to another model" value={count(summary.data.fallbacks)}>
-            When the first choice was down or busy
-          </Figure>
-        </dl>
-      ) : (
-        <Pending of={summary} label="Request figures" />
-      )}
-      {summary.data && Object.keys(summary.data.error_codes).length > 0 && (
-        <p className={styles.codes}>
-          Why requests did not get an answer:{" "}
-          {Object.entries(summary.data.error_codes)
-            .map(([code, times]) => `${words(code)} (${count(times)})`)
-            .join(", ")}
-        </p>
-      )}
-
-      <section aria-labelledby="speed" className={styles.block}>
-        <h2 id="speed" className={styles.section}>
-          How long answers took
-        </h2>
-        {series.data ? (
-          series.data.buckets.some((b) => b.requests > 0) ? (
-            <LatencyChart series={series.data} />
+          {summary.data ? (
+            <dl className={styles.figures} aria-busy={summary.pending}>
+              <Figure name="Requests" value={count(summary.data.requests)}>
+                {summary.data.failed > 0
+                  ? `${plural(summary.data.failed, "failure")}, ${percent(summary.data.error_rate)}`
+                  : "None failed"}
+              </Figure>
+              <Figure name="Typical answer" value={ms(summary.data.total_ms.p50)}>
+                Slowest 1 in 20: {ms(summary.data.total_ms.p95)}
+              </Figure>
+              <Figure name="First words, streamed" value={ms(summary.data.first_token_ms.p50)}>
+                {plural(summary.data.first_token_ms.count, "stream")}
+              </Figure>
+              <Figure name="Answered from cache" value={percent(summary.data.cache_hit_rate)}>
+                {plural(summary.data.cache_hits, "answer")} at no cost
+              </Figure>
+              <Figure name="Moved to another model" value={count(summary.data.fallbacks)}>
+                When the first choice was down or busy
+              </Figure>
+            </dl>
           ) : (
-            <p className={styles.quiet}>No requests in the last {range}.</p>
-          )
-        ) : (
-          <Pending of={series} label="Answer times" />
-        )}
-      </section>
+            <Pending of={summary} label="Request figures" />
+          )}
+          {summary.data && Object.keys(summary.data.error_codes).length > 0 && (
+            <p className={styles.codes}>
+              Why requests did not get an answer:{" "}
+              {Object.entries(summary.data.error_codes)
+                .map(([code, times]) => `${words(code)} (${count(times)})`)
+                .join(", ")}
+            </p>
+          )}
+        </section>
 
-      <section aria-labelledby="spend" className={styles.block}>
-        <h2 id="spend" className={styles.section}>
-          Spending by day
-        </h2>
-        {spend.data ? <Days spend={spend.data} range={range} /> : <Pending of={spend} label="Spending" />}
-      </section>
+        <section aria-labelledby="speed" className={styles.wide}>
+          <h2 id="speed" className={styles.section}>
+            How long answers took
+          </h2>
+          {series.data ? (
+            series.data.buckets.some((b) => b.requests > 0) ? (
+              <LatencyChart series={series.data} />
+            ) : (
+              <p className={styles.quiet}>No requests in the last {range}.</p>
+            )
+          ) : (
+            <Pending of={series} label="Answer times" />
+          )}
+        </section>
 
-      <Requests query={query} rangeKey={key} load={load} />
+        <section aria-labelledby="spend" className={styles.narrow}>
+          <h2 id="spend" className={styles.section}>
+            Spending by day
+          </h2>
+          {spend.data ? <Days spend={spend.data} range={range} /> : <Pending of={spend} label="Spending" />}
+        </section>
 
-      <div className={styles.pair}>
+        <Requests query={query} rangeKey={key} load={load} />
+
         <Keys load={load} changed={usage.refresh} />
         <Start />
-      </div>
 
-      <TeamSettings load={load} changed={usage.refresh} />
+        <TeamSettings load={load} changed={usage.refresh} />
 
-      <SpendAlerts load={load} />
+        <SpendAlerts load={load} />
+      </Glass>
     </main>
   );
 }
@@ -286,7 +300,7 @@ function Figure({ name, value, children }: { name: string; value: string; childr
 }
 
 /** The month as one strip: spent, held for calls in progress, and what is left. */
-function Month({ usage }: { usage: Usage }) {
+function Month({ usage, team }: { usage: Usage; team: string }) {
   const budget = Number(usage.budget_inr);
   const spent = Number(usage.spent_inr);
   const held = Number(usage.reserved_inr);
@@ -296,40 +310,43 @@ function Month({ usage }: { usage: Usage }) {
   const state = used >= 1 ? "full" : used >= 0.8 ? "high" : "fine";
   return (
     <section className={styles.month} aria-labelledby="month" data-level={state}>
-      <h2 id="month" className={styles.monthTitle}>
-        <span className={styles.left}>{inr(usage.remaining_inr)}</span> left of {inr(budget)} this
-        month
-      </h2>
-      <div
-        className={styles.strip}
-        role="meter"
-        aria-label="Share of this month's budget used or held"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={Math.round(used * 100)}
-      >
-        <span className={styles.spent} style={{ width: `${share(spent) * 100}%` }} />
-        <span className={styles.held} style={{ width: `${(share(spent + held) - share(spent)) * 100}%` }} />
+      <Vine kind="one" fruits={[{ name: team, used, size: 1, note: "" }]} className={styles.fruit} />
+      <div>
+        <h2 id="month" className={styles.monthTitle}>
+          <span className={styles.left}>{inr(usage.remaining_inr)}</span> left of {inr(budget)} this
+          month
+        </h2>
+        <div
+          className={styles.strip}
+          role="meter"
+          aria-label="Share of this month's budget used or held"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(used * 100)}
+        >
+          <span className={styles.spent} style={{ width: `${share(spent) * 100}%` }} />
+          <span className={styles.held} style={{ width: `${(share(spent + held) - share(spent)) * 100}%` }} />
+        </div>
+        <ul className={styles.legend}>
+          <li>
+            <i className={styles.keySpent} aria-hidden="true" />
+            Spent {inr(spent)}
+          </li>
+          <li>
+            <i className={styles.keyHeld} aria-hidden="true" />
+            Held for calls in progress {inr(held)}
+          </li>
+          <li>Resets {resets}</li>
+        </ul>
+        <p className={styles.limits}>
+          {count(usage.rpm)} requests a minute.{" "}
+          {usage.token_cap
+            ? `${count(usage.spent_tokens)} of ${count(usage.token_cap)} tokens this month.`
+            : `${count(usage.spent_tokens)} tokens this month.`}
+          {state === "full" && " New requests are refused until the budget resets or is raised."}
+          {state === "high" && " Over 80% is used or held."}
+        </p>
       </div>
-      <ul className={styles.legend}>
-        <li>
-          <i className={styles.keySpent} aria-hidden="true" />
-          Spent {inr(spent)}
-        </li>
-        <li>
-          <i className={styles.keyHeld} aria-hidden="true" />
-          Held for calls in progress {inr(held)}
-        </li>
-        <li>Resets {resets}</li>
-      </ul>
-      <p className={styles.limits}>
-        {count(usage.rpm)} requests a minute.{" "}
-        {usage.token_cap
-          ? `${count(usage.spent_tokens)} of ${count(usage.token_cap)} tokens this month.`
-          : `${count(usage.spent_tokens)} tokens this month.`}
-        {state === "full" && " New requests are refused until the budget resets or is raised."}
-        {state === "high" && " Over 80% is used or held."}
-      </p>
     </section>
   );
 }
@@ -445,7 +462,7 @@ function Requests({
   };
 
   return (
-    <section aria-labelledby="recent" className={styles.block}>
+    <section aria-labelledby="recent" className={styles.full}>
       <h2 id="recent" className={styles.section}>
         Recent requests
       </h2>
@@ -528,7 +545,7 @@ function Start() {
     () => "https://your-tomato-host",
   );
   return (
-    <section aria-labelledby="start">
+    <section aria-labelledby="start" className={styles.wide}>
       <h2 id="start" className={styles.section}>
         Calling the API
       </h2>

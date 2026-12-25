@@ -29,7 +29,7 @@ export function SpendAlerts({ load }: { load: Load }) {
   const [secret, setSecret] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   return (
-    <section aria-labelledby="alerts" className={styles.block}>
+    <section aria-labelledby="alerts" className={styles.full}>
       <h2 id="alerts" className={styles.section}>
         Alerts
       </h2>

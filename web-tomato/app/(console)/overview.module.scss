@@ -1,32 +1,70 @@
-.top {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 340px;
-  gap: 32px 48px;
+@use "../../styles/kit";
 
-  @media (max-width: 1100px) {
-    grid-template-columns: minmax(0, 1fr);
+// The headline and the vine share one place: beside each other when wide, stacked when not.
+.wire {
+  display: grid;
+  min-height: 276px;
+  margin-top: -8px;
+
+  > * {
+    grid-area: 1 / 1;
+  }
+
+  header {
+    z-index: 1;
+    max-width: 25rem;
+    margin: 10px 8px 14px;
+  }
+
+  @media (max-width: 1000px) {
+    grid-template-rows: auto 164px;
+    margin-bottom: 8px;
+
+    > * {
+      grid-area: auto;
+    }
+
+    header {
+      max-width: none;
+      margin-bottom: 0;
+    }
   }
 }
 
-.side {
-  display: grid;
-  align-content: start;
-  gap: 28px;
+.sheet {
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+
+  .chart,
+  .spend {
+    grid-column: span 8;
+  }
+
+  // Beside both of them, so a long list of budgets leaves no empty glass.
+  .side {
+    grid-area: 1 / 9 / span 2 / -1;
+  }
+
+  .latest {
+    grid-column: 1 / -1;
+  }
+
+  @media (max-width: 1100px) {
+    .chart,
+    .side,
+    .spend,
+    .latest {
+      grid-area: auto / 1 / auto / -1;
+    }
+  }
 
   @media (min-width: 680px) and (max-width: 1100px) {
-    grid-template-columns: 1fr 1fr;
-    gap: 40px;
-  }
-}
+    .side {
+      flex-direction: row;
 
-.bottom {
-  display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 8fr);
-  gap: 40px 48px;
-  margin-top: 44px;
-
-  @media (max-width: 1100px) {
-    grid-template-columns: minmax(0, 1fr);
+      > * {
+        flex: 1;
+      }
+    }
   }
 }
 
@@ -36,8 +74,15 @@
   list-style: none;
 
   li {
-    padding: 9px 0;
-    border-bottom: 1px solid var(--rule);
+    padding: 8px 0;
+
+    + li {
+      border-top: 1px solid var(--rule);
+    }
+
+    &:first-child {
+      padding-top: 0;
+    }
   }
 
   p {
@@ -55,7 +100,7 @@
   > :first-child {
     min-width: 0;
     overflow: hidden;
-    font-weight: 600;
+    font-weight: 640;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -66,24 +111,26 @@
 }
 
 // Team names can be long and unbroken, such as an eval run's ID. Letting them break keeps the
-// table inside its column instead of running into the next one.
+// table inside its pane instead of running into the next one.
 .spenders tbody th {
   overflow-wrap: anywhere;
   white-space: normal;
 }
 
 .total {
+  @include kit.display;
+
   margin: 0;
-  font-size: 1.0625rem;
-  font-weight: 680;
+  font-size: 1.5rem;
+  line-height: 1;
 }
 
 .share {
   display: block;
   height: 8px;
-  margin-top: 5px;
-  border-radius: 0 4px 4px 0;
-  background: var(--tomato);
+  margin-top: 6px;
+  border-radius: 4px;
+  background: var(--leaf);
 }
 
 .rows .alertLine {

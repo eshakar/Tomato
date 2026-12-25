@@ -1,3 +1,5 @@
+@use "../styles/kit";
+
 $narrow: 900px;
 
 .shell {
@@ -16,7 +18,8 @@ $narrow: 900px;
   z-index: 3;
   top: 8px;
   left: 8px;
-  padding: 8px 14px;
+  padding: 10px 18px;
+  border-radius: 21px;
   background: var(--ink);
   color: var(--canvas);
 
@@ -31,29 +34,36 @@ $narrow: 900px;
   display: flex;
   flex-direction: column;
   height: 100dvh;
-  padding: 20px 12px 20px 24px;
-  border-right: 1px solid var(--rule);
+  padding: 20px 12px;
+  overflow-y: auto;
 
   @media (max-width: $narrow) {
-    position: static;
+    position: relative;
     height: auto;
-    padding: 12px 20px 0;
-    border-right: 0;
-    border-bottom: 1px solid var(--rule);
+    padding: 12px 16px 0;
+    overflow: visible;
   }
 }
 
 .brand {
+  @include kit.display;
+
+  align-self: flex-start;
+  padding: 0 12px;
   color: var(--tomato);
-  font-size: 1.375rem;
-  font-stretch: 118%;
-  font-weight: 740;
-  letter-spacing: -0.035em;
+  font-size: 1.75rem;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1.2;
   text-decoration: none;
+
+  @media (max-width: $narrow) {
+    padding: 0 4px;
+  }
 }
 
 .nav {
-  margin-top: 28px;
+  margin-top: 24px;
 
   ul {
     display: grid;
@@ -65,11 +75,16 @@ $narrow: 900px;
 
   a {
     position: relative;
-    display: block;
-    padding: 6px 0 6px 18px;
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    min-height: 42px;
+    padding: 8px 12px;
+    border-radius: 12px;
     color: var(--ink-soft);
     font-weight: 560;
     text-decoration: none;
+    white-space: nowrap;
 
     &:hover {
       color: var(--ink);
@@ -79,51 +94,47 @@ $narrow: 900px;
       color: var(--ink);
       font-weight: 680;
 
-      // The fruit on the vine marks where you are.
-      &::before {
-        content: "";
-        position: absolute;
-        top: calc(50% - 5px);
-        left: 0;
-        width: 10px;
-        height: 10px;
-        border-radius: 50%;
-        background: var(--tomato);
+      svg {
+        color: var(--tomato);
       }
     }
+  }
+
+  // Above the pane that slides behind them.
+  svg,
+  span {
+    position: relative;
+    flex: none;
   }
 
   @media (max-width: $narrow) {
     // Every page stays visible and one tap away, so there is no menu to open.
     overflow-x: auto;
-    margin: 6px -20px 0;
-    padding: 0 20px 6px;
+    margin: 8px -16px 0;
+    padding: 0 16px 6px;
+    scrollbar-width: none;
 
     ul {
       display: flex;
-      gap: 18px;
+      width: max-content;
     }
 
     a {
-      padding: 8px 0;
-      white-space: nowrap;
-
-      &[aria-current="page"] {
-        text-decoration: underline;
-        text-decoration-color: var(--tomato);
-        text-decoration-thickness: 3px;
-        text-underline-offset: 7px;
-
-        &::before {
-          display: none;
-        }
-      }
+      gap: 8px;
     }
   }
 }
 
+.nav .here {
+  position: absolute;
+  inset: 0;
+  border-radius: 12px;
+  background: linear-gradient(118deg, var(--sheen), transparent 60%) var(--canvas);
+}
+
 .foot {
   margin-top: auto;
+  padding: 16px 12px 0;
   color: var(--ink-soft);
   font-size: 0.875rem;
 
@@ -134,11 +145,13 @@ $narrow: 900px;
 
   @media (max-width: $narrow) {
     position: absolute;
-    top: 12px;
+    top: 16px;
     right: 20px;
     display: flex;
+    align-items: baseline;
     gap: 12px;
     max-width: 60%;
+    padding: 0;
 
     p:not(.readOnly) {
       display: none;
@@ -154,9 +167,8 @@ $narrow: 900px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 20px;
-  padding: 12px clamp(20px, 2.6vw, 40px);
-  border-bottom: 1px solid var(--rule);
+  gap: 8px 16px;
+  padding: 16px 24px 8px 14px;
 
   label {
     display: flex;
@@ -170,13 +182,18 @@ $narrow: 900px;
   select {
     min-width: 0;
     max-width: 15rem;
-    min-height: 34px;
-    padding: 4px 8px;
-    border: 1px solid var(--rule-strong);
-    border-radius: 6px;
-    background: #fff;
+    min-height: 38px;
+    padding: 6px 12px;
+    border: 0;
+    border-radius: 19px;
+    background: var(--canvas);
     color: var(--ink);
     font-size: 0.9375rem;
+    font-weight: 600;
+  }
+
+  @media (max-width: $narrow) {
+    padding: 8px 20px;
   }
 
   @media (max-width: 480px) {
@@ -195,6 +212,7 @@ $narrow: 900px;
 
 .mode {
   margin: 0 0 0 auto;
+  color: var(--ink-soft);
   font-size: 0.875rem;
 
   @media (max-width: $narrow) {
@@ -203,10 +221,15 @@ $narrow: 900px;
 }
 
 .main {
-  max-width: 1360px;
-  padding: 28px clamp(20px, 2.6vw, 40px) 80px;
+  max-width: 1480px;
+  padding: 16px 20px 72px 6px;
 
   &:focus {
     outline: none;
+    box-shadow: none;
+  }
+
+  @media (max-width: $narrow) {
+    padding: 12px 12px 72px;
   }
 }

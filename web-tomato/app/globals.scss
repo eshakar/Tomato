@@ -1,20 +1,60 @@
+// Two looks of one greenhouse. The device's own setting picks one, and nothing is stored.
 :root {
-  --canvas: #fdfaf7;
-  --shade: #f5ede8;
-  --ink: #2a1512;
-  --ink-soft: #6e5650;
-  --tomato: #c9281b;
-  --tomato-deep: #a51d12;
-  --leaf: #2c6a3c;
-  --rule: #eaddd6;
-  --rule-strong: #cdb9af;
+  color-scheme: light dark;
+  accent-color: var(--tomato);
+
+  // The air behind the glass.
+  --mist: #dbe7e1;
+  --mist-deep: #c9dad1;
+
+  // The glass, and what is drawn on it.
+  --canvas: #f5faf7;
+  --shade: #e6efea;
+  --field: #fff;
+  --ink: #10291e;
+  --ink-soft: #48604f;
+  --tomato: #cf2617;
+  --tomato-deep: #a81a0e;
+  --on-tomato: #fff;
+  --leaf: #2b6a43;
+  --rule: #c2d3ca;
+  --rule-strong: #74907f;
+  --blossom: #f4c21b;
+  --sheen: rgb(255 255 255 / 75%);
+  --glow: rgb(244 194 27 / 75%);
+  --added: #d3ebd8;
+  --removed: #fbdcd6;
 
   // Chart series. Checked for colour blindness and contrast on --canvas.
-  --series-p50: #3a6ea5;
-  --series-p95: #c25a12;
+  --series-p50: #2a6ca6;
+  --series-p95: #b4500f;
 
-  --nav: 184px;
-  --gap: 24px;
+  --nav: 208px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --mist: #0f2a20;
+    --mist-deep: #0a2018;
+    --canvas: #17382b;
+    --shade: #0f2a20;
+    --field: #0f2a20;
+    --ink: #e9f4ed;
+    --ink-soft: #a9c4b5;
+    --tomato: #ff7a63;
+    --tomato-deep: #ff9583;
+    --on-tomato: #2a0904;
+    --leaf: #7fc793;
+    --rule: #2b5041;
+    --rule-strong: #64907b;
+    --blossom: #ffd34a;
+    --sheen: rgb(255 255 255 / 3%);
+    --glow: rgb(255 211 74 / 45%);
+    --added: #1f5236;
+    --removed: #5a2a23;
+    --series-p50: #7db9ec;
+    --series-p95: #f3a15c;
+  }
 }
 
 *,
@@ -23,13 +63,14 @@
   box-sizing: border-box;
 }
 
+// Always there, so a page does not shift when it grows. An empty gutter would show as a pale strip.
 html {
-  scrollbar-gutter: stable;
+  overflow-y: scroll;
 }
 
 body {
   margin: 0;
-  background: var(--canvas);
+  background: linear-gradient(var(--mist), var(--mist-deep)) fixed var(--mist);
   color: var(--ink);
   font-family: "Archivo Variable", system-ui, sans-serif;
   font-size: 1rem;
@@ -38,9 +79,11 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+// Yellow alone is too pale on glass by day, so an ink line runs inside it.
 :focus-visible {
-  outline: 2px solid var(--ink);
+  outline: 3px solid var(--blossom);
   outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--ink);
 }
 
 a {
@@ -59,6 +102,11 @@ select,
 textarea {
   font: inherit;
   color: inherit;
+}
+
+::placeholder {
+  color: var(--ink-soft);
+  opacity: 1;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -91,7 +91,7 @@ export function Keys({ load, changed }: { load: Load; changed: () => void }) {
   };
 
   return (
-    <section aria-labelledby="keys">
+    <section aria-labelledby="keys" className={styles.narrow}>
       <div className={styles.sectionRow}>
         <h2 id="keys" className={styles.section}>
           Keys
@@ -233,7 +233,7 @@ function NewKey({ issued, close }: { issued: Issued; close: () => void }) {
 export function TeamSettings({ load, changed }: { load: Load; changed: () => void }) {
   const settings = useData("settings", () => load(client.GET("/api/client/settings")));
   return (
-    <section aria-labelledby="settings" className={styles.block}>
+    <section aria-labelledby="settings" className={styles.full}>
       <h2 id="settings" className={styles.section}>
         Settings
       </h2>

@@ -17,8 +17,8 @@
 .key {
   flex: none;
   width: 18px;
-  height: 2px;
-  border-radius: 1px;
+  height: 4px;
+  border-radius: 2px;
   background: var(--series);
 }
 
@@ -46,7 +46,7 @@
 .line {
   fill: none;
   stroke: var(--series);
-  stroke-width: 2;
+  stroke-width: 2.5;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
@@ -74,9 +74,9 @@
   top: 0;
   min-width: 150px;
   padding: 8px 12px;
-  border: 1px solid var(--rule-strong);
-  border-radius: 6px;
-  background: #fff;
+  border-radius: 14px;
+  background: var(--field);
+  box-shadow: 0 0 0 1.5px var(--rule-strong);
   font-size: 0.875rem;
   pointer-events: none;
 

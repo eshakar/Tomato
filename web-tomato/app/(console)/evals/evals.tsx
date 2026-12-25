@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 
 import { ActionResult } from "@/components/action-result";
+import { Glass } from "@/components/glass";
 import { usePlatform } from "@/components/shell";
 import { TeamNeeded } from "@/components/team-needed";
 import { Button, ChangeButton, Data, Empty, Field, Notice, PageHead, Scroller, SectionHead, State, ui } from "@/components/ui";
@@ -39,8 +40,8 @@ function TeamEvals({ team }: { team: string }) {
   );
   const shown = chosen ?? runs.data?.[0]?.id;
   return (
-    <div className={styles.columns}>
-      <div className={styles.stack}>
+    <Glass className={styles.columns}>
+      <div>
         <Launch
           team={team}
           onStarted={(run) => {
@@ -87,7 +88,7 @@ function TeamEvals({ team }: { team: string }) {
           </Empty>
         )
       )}
-    </div>
+    </Glass>
   );
 }
 
@@ -273,7 +274,7 @@ function Run({ team, id, onEnd }: { team: string; id: string; onEnd: () => void 
     <div>
       <Data of={run} label="Loading the run">
         {(data) => (
-          <div className={styles.stack}>
+          <div>
             <section>
               <SectionHead title={`${data.prompt} on ${data.dataset}, version ${data.dataset_version}`}>
                 <RunState run={data} />

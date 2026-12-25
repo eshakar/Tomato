@@ -1,4 +1,5 @@
-import "@fontsource-variable/archivo/wdth.css";
+import "@fontsource-variable/archivo";
+import "@fontsource-variable/gabarito";
 import "./globals.scss";
 
 import type { Metadata } from "next";

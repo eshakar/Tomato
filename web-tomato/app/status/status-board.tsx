@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 
+import { Glass } from "@/components/glass";
 import { type CheckState, type Component, fetchSystemStatus, type SystemStatus } from "@/lib/status";
 
 import styles from "./status-board.module.scss";
@@ -117,7 +118,7 @@ export function StatusBoard() {
         )}
       </header>
 
-      <div className={styles.vine} data-stale={error !== null}>
+      <Glass className={styles.vine} data-stale={error !== null}>
         {GROUPS.map((group) => (
           <section key={group.title} className={styles.group}>
             <div>
@@ -141,7 +142,7 @@ export function StatusBoard() {
             </ul>
           </section>
         ))}
-      </div>
+      </Glass>
 
       {status && status.not_implemented.length > 0 && (
         <section className={styles.planned}>

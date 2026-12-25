@@ -1,6 +1,14 @@
 "use client";
 
-import { AnimatePresence, MotionConfig } from "framer-motion";
+import EvalsIcon from "@hugeicons/core-free-icons/TestTube01Icon";
+import OverviewIcon from "@hugeicons/core-free-icons/DashboardSpeed01Icon";
+import PromptsIcon from "@hugeicons/core-free-icons/NoteEditIcon";
+import ProvidersIcon from "@hugeicons/core-free-icons/ServerStack01Icon";
+import RefundsIcon from "@hugeicons/core-free-icons/ReturnRequestIcon";
+import TeamsIcon from "@hugeicons/core-free-icons/UserGroupIcon";
+import TracesIcon from "@hugeicons/core-free-icons/Route01Icon";
+import { HugeiconsIcon } from "@hugeicons/react";
+import { AnimatePresence, motion, MotionConfig } from "framer-motion";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, type ReactNode, useContext, useState } from "react";
@@ -16,13 +24,13 @@ import { TraceDrawer } from "./trace-drawer";
 import { Button } from "./ui";
 
 const PAGES = [
-  ["/", "Overview"],
-  ["/traces", "Traces"],
-  ["/teams", "Teams"],
-  ["/providers", "Providers"],
-  ["/prompts", "Prompts"],
-  ["/evals", "Evals"],
-  ["/refunds", "Refunds"],
+  ["/", "Overview", OverviewIcon],
+  ["/traces", "Traces", TracesIcon],
+  ["/teams", "Teams", TeamsIcon],
+  ["/providers", "Providers", ProvidersIcon],
+  ["/prompts", "Prompts", PromptsIcon],
+  ["/evals", "Evals", EvalsIcon],
+  ["/refunds", "Refunds", RefundsIcon],
 ] as const;
 
 interface Platform {
@@ -75,13 +83,18 @@ export function Shell({ children }: { children: ReactNode }) {
             </Link>
             <nav className={styles.nav} aria-label="Pages">
               <ul>
-                {PAGES.map(([target, name]) => (
+                {PAGES.map(([target, name, icon]) => (
                   <li key={target}>
                     <Link
                       href={scope.href(target)}
                       aria-current={path === target ? "page" : undefined}
                     >
-                      {name}
+                      {/* One pane that slides to the page you are on. */}
+                      {path === target && (
+                        <motion.span layoutId="here" className={styles.here} transition={{ duration: 0.25, ease: "easeOut" }} />
+                      )}
+                      <HugeiconsIcon icon={icon} size={20} strokeWidth={1.7} aria-hidden="true" />
+                      <span>{name}</span>
                     </Link>
                   </li>
                 ))}

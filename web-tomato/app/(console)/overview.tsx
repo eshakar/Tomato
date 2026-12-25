@@ -4,10 +4,12 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { CountUp } from "@/components/count-up";
+import { Glass } from "@/components/glass";
 import { LatencyChart } from "@/components/latency-chart";
 import { usePlatform } from "@/components/shell";
 import { TraceTable } from "@/components/trace-table";
 import { Data, Empty, Meter, PageHead, SectionHead, State, ui } from "@/components/ui";
+import { type Fruit, Vine } from "@/components/vine";
 import { control, messageOf, read, type Schemas } from "@/lib/api/client";
 import { PROVIDERS } from "@/lib/explain";
 import { count, day, inr, ms, percent, percents, plural, short, words } from "@/lib/format";
@@ -49,12 +51,18 @@ export function Overview() {
 
   return (
     <>
-      <PageHead question="Are answers fast, and is there budget left?">
-        {summary.data && <Answer summary={summary.data} />}
-      </PageHead>
+      <div className={styles.wire}>
+        <PageHead question="Are answers fast, and is there budget left?">
+          {summary.data && <Answer summary={summary.data} />}
+        </PageHead>
+        {/* After the figures, never before them. */}
+        {summary.data && series.data && budgets.data && (
+          <Vine kind="row" fruits={fruitsOf(budgets.data, team)} className={styles.vine} />
+        )}
+      </div>
 
-      <div className={styles.top}>
-        <section>
+      <Glass className={styles.sheet}>
+        <section className={styles.chart}>
           <SectionHead title={`Response time, ${RANGES[range].label.toLowerCase()}`} />
           <Data of={series} label="Loading response times">
             {(data) =>
@@ -92,10 +100,7 @@ export function Overview() {
             </Data>
           </section>
         </div>
-      </div>
-
-      <div className={styles.bottom}>
-        <section>
+        <section className={styles.spend}>
           <SectionHead title="Who spends the most">
             {spend.data && (
               <p className={styles.total}>
@@ -107,7 +112,7 @@ export function Overview() {
             {(data) => <Spend spend={data} />}
           </Data>
         </section>
-        <section>
+        <section className={styles.latest}>
           <SectionHead title="Latest requests">
             <Link className={ui.small} href={scope.href("/traces")}>
               Search all requests
@@ -128,9 +133,25 @@ export function Overview() {
             }
           </Data>
         </section>
-      </div>
+      </Glass>
     </>
   );
+}
+
+/** The teams closest to their limit. Each fruit is as ripe as its budget is used, and grows with what was spent. */
+function fruitsOf(budgets: Schemas["BudgetsView"], team: string | undefined): Fruit[] {
+  const shown = budgetsOf(budgets, team, 5);
+  const most = Math.max(...shown.map((item) => Number(item.spent_inr)), 1e-9);
+  return shown.map((item) => ({
+    name: item.team_name,
+    used: item.used,
+    size: Number(item.spent_inr) / most,
+    note: `${inr(item.remaining_inr)} left`,
+  }));
+}
+
+function budgetsOf(budgets: Schemas["BudgetsView"], team: string | undefined, most: number) {
+  return team ? budgets.teams.filter((item) => item.team_id === team) : budgets.teams.slice(0, most);
 }
 
 function Answer({ summary }: { summary: Schemas["SummaryView"] }) {
@@ -188,7 +209,7 @@ function Budgets({
   changed: () => void;
 }) {
   const { href } = useScope();
-  const shown = team ? budgets.teams.filter((item) => item.team_id === team) : budgets.teams.slice(0, 4);
+  const shown = budgetsOf(budgets, team, 4);
   if (shown.length === 0) {
     return (
       <Empty>

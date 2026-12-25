@@ -1,18 +1,9 @@
 .columns {
-  display: grid;
   grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
-  gap: 44px 56px;
 
   @media (max-width: 1100px) {
     grid-template-columns: minmax(0, 1fr);
   }
-}
-
-.stack {
-  display: grid;
-  align-content: start;
-  gap: 40px;
-  min-width: 0;
 }
 
 .top {
@@ -20,7 +11,7 @@
   flex-wrap: wrap;
   align-items: end;
   gap: 12px 16px;
-  margin-bottom: 28px;
+  margin: 0 8px 20px;
 
   > div:first-child {
     flex: 0 1 320px;
@@ -88,8 +79,8 @@
   max-height: 420px;
   margin: 0 0 16px;
   overflow: auto;
-  border-top: 1px solid var(--rule);
-  border-bottom: 1px solid var(--rule);
+  border-radius: 14px;
+  background: var(--shade);
   font-size: 0.875rem;
   line-height: 1.55;
   overflow-wrap: anywhere;
@@ -97,14 +88,14 @@
 
   div {
     min-height: 1.55em;
-    padding: 0 10px;
+    padding: 0 14px;
 
     &[data-kind="added"] {
-      background: #e6f1e6;
+      background: var(--added);
     }
 
     &[data-kind="removed"] {
-      background: #fbe3df;
+      background: var(--removed);
     }
 
     &[data-kind="place"] {

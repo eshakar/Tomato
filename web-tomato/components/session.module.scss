@@ -1,30 +1,63 @@
+@use "../styles/kit";
+
 .page {
+  position: relative;
   display: grid;
   align-content: center;
-  justify-items: center;
   min-height: 100dvh;
-  padding: 32px 20px;
+  overflow: hidden;
+  padding: 40px clamp(20px, 9vw, 150px);
+}
+
+.page > .fruit,
+.page > .drops {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
 }
 
 .panel {
-  width: min(100%, 25rem);
+  position: relative;
+  width: min(100%, 27rem);
+
+  @media (max-width: 700px) {
+    padding-top: 150px;
+  }
 }
 
-.title {
-  margin: 0 0 6px;
-  font-size: 2.5rem;
-  font-stretch: 118%;
-  font-weight: 720;
-  letter-spacing: -0.035em;
+.brand {
+  @include kit.display;
+
+  margin: 0 0 28px;
+  color: var(--tomato);
+  font-size: 1.75rem;
+  font-weight: 800;
+  letter-spacing: -0.04em;
   line-height: 1;
 }
 
+.title {
+  @include kit.display;
+
+  margin: 0 0 14px;
+  font-size: clamp(2.1rem, 4.4vw, 3.4rem);
+  letter-spacing: -0.03em;
+  line-height: 1;
+  text-wrap: balance;
+}
+
 .lead {
-  margin: 0 0 28px;
+  margin: 0 0 24px;
   color: var(--ink-soft);
 }
 
 .form {
   display: grid;
   gap: 18px;
+  justify-items: start;
+
+  > :not(button) {
+    width: 100%;
+  }
 }
