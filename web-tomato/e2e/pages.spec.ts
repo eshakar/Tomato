@@ -54,6 +54,23 @@ test("the chart can be read with the keyboard and as a table", async ({ page, pl
   await expect(page.getByRole("region", { name: "Response times" }).getByRole("row")).not.toHaveCount(1);
 });
 
+test("the overview's vine never touches the headline or widens the page", async ({ page }) => {
+  await signIn(page, "/");
+  const vine = page.locator('[data-kind="row"]');
+  for (const width of [390, 1000, 1101, 1200, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect(vine).toBeVisible();
+    const [text, picture] = [await page.locator("main header").first().boundingBox(), await vine.boundingBox()];
+    if (!text || !picture) throw new Error("the headline or the vine is not on the page");
+    const apart = picture.x >= text.x + text.width || picture.y >= text.y + text.height;
+    expect(apart, `at ${width} pixels`).toBe(true);
+  }
+
+  // Until the vine has measured a window that just shrank, its labels are where the wide one had them.
+  await vine.locator("span").first().evaluate((label) => (label.style.left = "3000px"));
+  await expectNoOverflow(page);
+});
+
 test("the overview shows its figures while the 3D code is still on its way", async ({ page, platform }) => {
   const team = await busyTeam(platform);
   await signIn(page, "/refunds");

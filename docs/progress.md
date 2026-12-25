@@ -15,6 +15,25 @@
 - [x] Phase 12: Deployment and evaluator walkthrough (built and checked locally; deployment, public checks and live checks pending)
 - [ ] Phase 13: Optional extensions (A, Hindi redaction; B, read-only MCP metrics; C, A/B experiments; D, shadow traffic: built and measured; CI passed. E, spend alerts: built and measured locally; CI pending)
 
+## The overview's vine no longer touches the headline, 25 December 2026
+
+Found on the running app at 1,200 pixels; the redesign had been looked at only at 390, 768 and 1,440. The headline has a fixed width, but the vine started at 40% of the page, so they met on narrower windows. The vine now has a column of its own, and moves under the headline at 1,100 pixels and below.
+
+CI then failed once ([run 51812192644](https://github.com/eshakar/Tomato/actions/runs/51812192644)): "the page scrolls sideways", by 92 pixels, just after a test shrank the window. Until the vine has measured the new size, its labels stay where they were, and one stuck out past the page. The vine now clips them. The redesign had this fault too; it showed only when the check ran in that moment.
+
+Changed files: `overview.module.scss`, `components/vine-scene.tsx`, `components/vine.module.scss`, `e2e/pages.spec.ts` and this file.
+
+| Check | Result |
+|---|---|
+| New browser test at 390, 1000, 1101, 1200 and 1440 pixels | failed before the fix at 1101, passes now |
+| The same test with a label forced far outside | failed before the clipping, by 2,265 pixels; passes now |
+| The test that failed in CI, six more times | 6 of 6 |
+| All browser tests, separate native stack, fixture providers, `TOMATO_EVAL_ENABLED=true` | 31 of 31 |
+| Lint, typecheck, production build | passed |
+| Overview looked at by day at the same widths and at 1920 | no overlap |
+
+Pending: CI for this fix.
+
 ## Glasshouse: a new design for the whole web app, 25 December 2026
 
 The user asked for a full redesign with React Bits, React Three Fiber, GSAP, Framer Motion, Aceternity UI and ThreeUI, saw a mockup and approved it. The design is in [superpowers/specs/2026-12-25-glasshouse-design.md](superpowers/specs/2026-12-25-glasshouse-design.md). No API, sign-in flow or figure changed.
@@ -36,7 +55,9 @@ One rule changed: 3D code used to wait for a click everywhere. Now the tomatoes 
 
 An earlier run of the browser tests failed 7 of 30 by timeouts. The cause was in this change: three.js built the reflections on the main thread. They are now painted on a small canvas, and the first frame waits until the shaders are ready.
 
-Pending: CI, Safari and Firefox, a real phone, and a screen reader. The platform that was already running on port 8080 ignored `X-Tomato-Chaos`, so the fallback test fails there with the old pages too.
+CI passed on the pull request ([run 51808833322](https://github.com/eshakar/Tomato/actions/runs/51808833322)) and on `main` ([run 51809426544](https://github.com/eshakar/Tomato/actions/runs/51809426544)).
+
+Pending: Safari and Firefox, a real phone, and a screen reader. The platform that was already running on port 8080 ignored `X-Tomato-Chaos`, so the fallback test fails there with the old pages too.
 
 ## Semantic cache fix: "that" in a question, 24 December 2026
 

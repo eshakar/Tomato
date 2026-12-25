@@ -28,6 +28,7 @@ const TALL = 7;
 const AWAY = 60;
 const FOV = (Math.atan(TALL / 2 / AWAY) * 360) / Math.PI;
 
+/** A scene lower than this, in pixels, gets short stalks. */
 const LOW = 200;
 
 type Kind = "row" | "one" | "huge";
@@ -121,17 +122,15 @@ function hang(kind: Kind, fruits: Fruit[], width: number, height: number): { hun
       })),
     };
   }
-  // On a wide page the headline is on the left, so the vine starts beside it. Under the headline it is lower.
-  const narrow = height < LOW;
-  const left = narrow ? -wide / 2 : -wide * 0.1;
-  const step = (wide / 2 - left) / fruits.length;
+  const left = -wide / 2;
+  const step = wide / fruits.length;
   const scale = Math.min(1.25, step / 2.3) * 0.84;
   const top = TALL * 0.42;
   return {
     wire: [[left - 0.4, top, -0.2], [left + wide * 0.2, top - 0.04, -0.2], [left + wide * 0.4, top, -0.2], [wide / 2 + 1, top + 0.1, -0.2]],
     hung: fruits.map((fruit, index) => {
       const radius = scale * (0.7 + 0.4 * Math.sqrt(fruit.size));
-      const long = (0.75 + 0.55 * (((index * 37) % 5) / 5)) * (narrow ? 0.6 : 1);
+      const long = (0.75 + 0.55 * (((index * 37) % 5) / 5)) * (height < LOW ? 0.6 : 1);
       return {
         fruit,
         radius,
@@ -187,7 +186,7 @@ export default function VineScene({ kind, fruits }: { kind: Kind; fruits: Fruit[
                 style={{
                   left: size.width / 2 + at[0] * unit,
                   top: size.height / 2 - (at[1] + below - radius * 1.02) * unit + 6,
-                  width: Math.min(150, (size.width / plan.hung.length) * (size.height < LOW ? 0.96 : 0.58)),
+                  width: Math.min(150, (size.width / plan.hung.length) * 0.96),
                 }}
               >
                 <b>{fruit.name}</b>
