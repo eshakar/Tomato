@@ -27,7 +27,7 @@ from shared.config import ControlSettings
 from shared.contracts import CheckState, OverallState, ServiceName, ServiceStatus, SystemStatus
 from shared.dependencies import Dependencies
 from shared.heartbeat import read_service_statuses
-from shared.service import create_service, get_dependencies
+from shared.service import create_service, get_dependencies, system_certificates
 
 log = logging.getLogger(__name__)
 PROBE_SECONDS = 8  # a paused service may have to start first
@@ -35,7 +35,9 @@ PROBE_SECONDS = 8  # a paused service may have to start first
 
 async def _ask(name: ServiceName, url: str) -> ServiceStatus:
     try:
-        async with httpx.AsyncClient(timeout=PROBE_SECONDS, trust_env=False) as client:
+        async with httpx.AsyncClient(
+            timeout=PROBE_SECONDS, trust_env=False, verify=system_certificates()
+        ) as client:
             ready = (await client.get(f"{url.rstrip('/')}/readyz")).status_code == 200
     except httpx.HTTPError:
         log.warning("service_probe_failed name=%s", name.value, exc_info=True)

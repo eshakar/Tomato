@@ -15,6 +15,18 @@
 - [x] Phase 12: Deployment and evaluator walkthrough (built and checked locally; deployment, public checks and live checks pending)
 - [ ] Phase 13: Optional extensions (A, Hindi redaction; B, read-only MCP metrics; C, A/B experiments; D, shadow traffic: built and measured; CI passed. E, spend alerts: built and measured locally; CI pending)
 
+## Calls between services on Vercel, 26 December 2026
+
+With one image stage per part (`84d80e3`), the gateway, control API and refund agent run on Vercel. PostgreSQL and Redis answered, wrong keys got 401, and a first request took about 6 seconds. But `/api/health` could not reach the gateway or the refund agent (`ConnectError`).
+
+A throwaway preview showed why. Vercel signs calls between services with its own certificate and adds that to the system's list, `/etc/ssl/certs/ca-certificates.crt`. httpx only trusts the list it ships with (`CERTIFICATE_VERIFY_FAILED`). With the system's list the same call reached the gateway.
+
+Fix: the three clients that call another service (control API, refund agent, eval worker) use the system's list, `system_certificates` in `shared/service.py`. Certificates are still checked, and provider calls are unchanged.
+
+`tests/test_private_links.py` runs a real HTTPS server with a private certificate: 3 passed, and all 3 failed with the fix removed.
+
+Pending: this fix on Vercel, admin sign-in, streaming, pausing, the daemon, and a real chat.
+
 ## First deployment of the whole platform on Vercel, 26 December 2026
 
 The user created free Neon and Upstash databases, ran the setup and approved going live. `8ff07e6` built and deployed. The four public pages opened, but every `/api` and `/v1` request answered 500: Vercel ran the image's default command ("Choose a service") and not the `command` in `vercel.json`, although its docs and schema allow it there. The cause inside Vercel is unknown.

@@ -21,7 +21,7 @@ from shared.contracts import ServiceName
 from shared.dependencies import Dependencies
 from shared.models import Refund, RefundConversation, RefundCustomer, RefundProposal, RefundStep
 from shared.redaction import redact_text
-from shared.service import create_service
+from shared.service import create_service, system_certificates
 
 Text = Annotated[
     str,
@@ -299,7 +299,9 @@ def create_app(settings: RefundSettings) -> FastAPI:
     async def resources(app: FastAPI, deps: Dependencies) -> AsyncIterator[None]:
         # trust_env=False: a proxy setting must not send this anywhere but the gateway.
         http = httpx2.AsyncClient(
-            timeout=httpx2.Timeout(settings.refund_turn_seconds, connect=5), trust_env=False
+            timeout=httpx2.Timeout(settings.refund_turn_seconds, connect=5),
+            trust_env=False,
+            verify=system_certificates(),
         )
         async with AsyncOpenAI(
             base_url=f"{settings.refund_gateway_url.rstrip('/')}/v1",
