@@ -15,6 +15,20 @@
 - [x] Phase 12: Deployment and evaluator walkthrough (built and checked locally; deployment, public checks and live checks pending)
 - [ ] Phase 13: Optional extensions (A, Hindi redaction; B, read-only MCP metrics; C, A/B experiments; D, shadow traffic: built and measured; CI passed. E, spend alerts: built and measured locally; CI pending)
 
+## First deployment of the whole platform on Vercel, 26 December 2026
+
+The user created free Neon and Upstash databases, ran the setup and approved going live. `8ff07e6` built and deployed. The four public pages opened, but every `/api` and `/v1` request answered 500: Vercel ran the image's default command ("Choose a service") and not the `command` in `vercel.json`, although its docs and schema allow it there. The cause inside Vercel is unknown.
+
+Fix: `Dockerfile` has one stage per part with its own command, and `vercel.json` names the stage (`Dockerfile#gateway`). The default stage is unchanged, so Compose is too.
+
+| Check | Result |
+|---|---|
+| `vercel.json` against Vercel's schema, ruff, mypy | passed |
+| `tests/test_vercel.py`, without the setup test, on Windows | passed, 4 skipped (they need Linux) |
+| Gateway, control API and refund agent run on this PC with the demo's databases and a 10-second database limit | ready, no errors. With the normal 2 seconds the database check timed out: a new connection from here takes 1.7 seconds and a query 0.5 |
+
+Pending: the image build with stages (CI), this fix on Vercel, sign-in, streaming, pausing, the daemon, and a real chat.
+
 ## The whole platform on Vercel, as a demo, 25 December 2026
 
 The user chose a free Vercel demo for the backend. Prepared, not deployed: no database, Redis or variables exist yet. Setup and limits: [deployment.md](deployment.md#everything-on-vercel-demo).

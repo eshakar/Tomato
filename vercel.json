@@ -13,22 +13,12 @@
     "gateway": {
       "runtime": "container",
       "root": "python-tomato/",
-      "entrypoint": "Dockerfile",
-      "command": [
-        "bash",
-        "vercel.sh",
-        "gateway"
-      ]
+      "entrypoint": "Dockerfile#gateway"
     },
     "control": {
       "runtime": "container",
       "root": "python-tomato/",
-      "entrypoint": "Dockerfile",
-      "command": [
-        "bash",
-        "vercel.sh",
-        "control"
-      ],
+      "entrypoint": "Dockerfile#control",
       "bindings": [
         {
           "type": "service",
@@ -47,12 +37,7 @@
     "refund-agent": {
       "runtime": "container",
       "root": "python-tomato/",
-      "entrypoint": "Dockerfile",
-      "command": [
-        "bash",
-        "vercel.sh",
-        "refund_agent"
-      ],
+      "entrypoint": "Dockerfile#refund_agent",
       "bindings": [
         {
           "type": "service",
@@ -66,12 +51,7 @@
   "daemons": {
     "workers": {
       "root": "python-tomato/",
-      "entrypoint": "Dockerfile",
-      "command": [
-        "bash",
-        "vercel.sh",
-        "workers"
-      ],
+      "entrypoint": "Dockerfile#workers",
       "instances": {
         "iad1": 0
       },
