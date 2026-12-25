@@ -31,7 +31,7 @@ Changed files: `python-tomato/apps/gateway/questions.py`, `apps/gateway/cache.py
 | Restarted native gateway, fixture providers | 9 of 9 as expected: the repeated question and "What's the gas..." hit, three different questions missed, three pointing "that" bypassed. "That is hunted" scored 0.914 against "that hunts" and was refused for wording |
 | `scripts\smoke.ps1` | passed |
 
-Not repeated: the encoder and vector search timings, because neither changed. Pending: CI on the latest commit.
+Not repeated: the encoder and vector search timings, because neither changed. CI passed on the pull request (`d4e83a3`: 1018 Python tests, 29 of 29 browser tests, load step with 1,886 of 1,886 traces) and on `main` after the merge (`8d33b1a`).
 
 The first CI run failed in the load step, for an older reason: `devtools/load_test.py` stopped waiting for traces at the number of sampled requests (1,731), while the ledger held 1,882 calls, so it counted 1,847 traces too early. It now waits for every call in the ledger. The comparisons are unchanged. A local run found 1,858 of 1,858.
 
