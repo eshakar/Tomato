@@ -113,6 +113,47 @@ How it fits together:
 
 The evaluator deployment needs its own Vercel project, pointing at its own server.
 
+## Everything on Vercel (demo)
+
+For showing the platform without a server. It is not meant to run all month: see the limits below. [vercel.json](../vercel.json) at the top of the repository describes one Vercel project:
+
+| Part | Runs as |
+|---|---|
+| Web app | a Next.js service |
+| Gateway, control API, refund agent | container services from [python-tomato/Dockerfile](../python-tomato/Dockerfile), started by [vercel.sh](../python-tomato/vercel.sh) |
+| Trace worker and eval worker | one daemon with 1 GiB, **off** until you turn it on |
+| PostgreSQL and Redis | hosted elsewhere, such as Neon and Upstash |
+
+Vercel Services, container images and Daemons are all in beta.
+
+What differs from a server:
+
+- **Paused between requests.** Vercel pauses an API process when its last request ends. So the gateway finishes its ledger, cache and trace work before a reply ends (`TOMATO_FINISH_BEFORE_REPLY`), reads each key from the database every time, and has shadow traffic off. The status page asks the gateway and refund agent directly, because a paused process sends no heartbeats.
+- **Secrets.** Everything in a Vercel project is given all of its variables. `vercel.sh` drops those a part may not have before it starts, so the refund agent's process never holds a provider key. The web app cannot be limited this way: it does not read the secrets, but they are in its environment. Use separate provider keys for the demo, with a spending limit at the provider.
+- **Always real.** It runs as `production` with real providers and no evaluator hooks, so chat requests can cost money.
+
+### Setting up the demo
+
+1. Make a PostgreSQL 17 database near `iad1` (Washington, D.C.) and a Redis database with TLS. Make them at the provider, not through a Vercel integration: an integration would put the database owner's address in the project.
+2. Put the database owner's **direct** address (not the pooled one) in `.local\vercel\database-url` and the `rediss://` address in `.local\vercel\redis-url`. Git ignores this folder.
+3. Run the setup. It applies the migrations, makes the services' limited role and the refund agent's team, and writes `.local\vercel\project.env`. It prints no secret, and keeps what it made if you run it again.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\vercel-setup.ps1
+```
+
+4. In the Vercel project's settings, import `project.env` as **Production** variables only, add `GROQ_API_KEY` and `GEMINI_API_KEY`, and remove `TOMATO_API_ORIGIN`. Previews get no secrets, so their APIs do not start.
+5. Clear **Root Directory**, so that Vercel reads the top `vercel.json`, then redeploy `main`.
+6. Sign in on `/` with `TOMATO_ADMIN_TOKEN` from `project.env`.
+
+### Showing it, and stopping it
+
+In the project, open **Daemons**, choose `workers`, and scale `iad1` to 1. Scale it back to 0 afterwards. While it is off, chat and spending still work, but traces wait in Redis, spend alerts and eval runs do not happen, and `/status` reports the workers as down.
+
+Limits on the free plans, read on 25 December 2026: Vercel daemons get 420 GB-hours a month, about 17 days for this one ([Vercel](https://vercel.com/docs/daemons/limits)). Neon's free database runs 400 hours a month at its smallest size ([Neon](https://neon.com/docs/introduction/plans)), and the workers keep it awake. Check your Redis provider's command limit as well: the workers poll it all the time.
+
+Migrations are not run by a deployment here. Before deploying a release with a new one, run step 3 again.
+
 ## Updates and rollback
 
 Every migration is compatible with the release before it, and readiness accepts a newer schema, so the previous image runs on the new schema.

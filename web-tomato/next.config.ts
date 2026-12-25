@@ -3,8 +3,10 @@ import type { NextConfig } from "next";
 // On Vercel the APIs run on their own server (docs/deployment.md). The browser still calls
 // /api and /v1 on this origin, so the HttpOnly session cookies stay first-party, and these
 // rewrites forward them there. Elsewhere the proxy in front routes them, and this is unset.
+// TOMATO_API_BESIDE=1 (the root vercel.json) means the APIs are in the same Vercel project, and
+// Vercel routes to them.
 const api = process.env.TOMATO_API_ORIGIN;
-if (process.env.VERCEL === "1" && !api) {
+if (process.env.VERCEL === "1" && !api && process.env.TOMATO_API_BESIDE !== "1") {
   throw new Error("Set TOMATO_API_ORIGIN, the API server's https origin, in the Vercel project.");
 }
 if (api && !/^https?:\/\/[a-z0-9.-]+(:\d+)?$/.test(api)) {

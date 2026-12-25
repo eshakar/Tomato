@@ -1,8 +1,10 @@
 """Control API: /api/admin/*, /api/eval/* and the public health summary."""
 
+import asyncio
 import logging
 from datetime import UTC, datetime
 
+import httpx
 from fastapi import FastAPI, Request, Response
 from starlette.responses import JSONResponse
 
@@ -28,9 +30,27 @@ from shared.heartbeat import read_service_statuses
 from shared.service import create_service, get_dependencies
 
 log = logging.getLogger(__name__)
+PROBE_SECONDS = 8  # a paused service may have to start first
 
 
-async def _services(deps: Dependencies) -> list[ServiceStatus]:
+async def _ask(name: ServiceName, url: str) -> ServiceStatus:
+    try:
+        async with httpx.AsyncClient(timeout=PROBE_SECONDS, trust_env=False) as client:
+            ready = (await client.get(f"{url.rstrip('/')}/readyz")).status_code == 200
+    except httpx.HTTPError:
+        log.warning("service_probe_failed name=%s", name.value, exc_info=True)
+        return ServiceStatus(name=name, state=CheckState.FAILED, detail="Not reachable")
+    if not ready:
+        return ServiceStatus(name=name, state=CheckState.FAILED, detail="Running, not ready")
+    return ServiceStatus(name=name, state=CheckState.OK, detail="Process ready")
+
+
+async def _services(deps: Dependencies, urls: dict[ServiceName, str]) -> list[ServiceStatus]:
+    asked = {s.name: s for s in await asyncio.gather(*(_ask(n, u) for n, u in urls.items()))}
+    return [asked.get(status.name, status) for status in await _heartbeats(deps)]
+
+
+async def _heartbeats(deps: Dependencies) -> list[ServiceStatus]:
     try:
         return await read_service_statuses(deps.redis)
     except Exception:
@@ -45,6 +65,11 @@ async def _services(deps: Dependencies) -> list[ServiceStatus]:
 def create_app(settings: ControlSettings) -> FastAPI:
     app = create_service(ServiceName.CONTROL, settings)
     catalog = load_catalog(settings.catalog_path)
+    probed = {
+        ServiceName.GATEWAY: settings.gateway_url,
+        ServiceName.REFUND_AGENT: settings.refund_agent_url,
+    }
+    urls = {name: url for name, url in probed.items() if url}
     app.include_router(
         create_admin_router(
             create_admin_check(settings),
@@ -83,7 +108,7 @@ def create_app(settings: ControlSettings) -> FastAPI:
         """Public, deliberately coarse: component states only, no hosts, versions or errors."""
         deps = get_dependencies(request)
         dependencies = await deps.check()
-        services = await _services(deps)
+        services = await _services(deps, urls)
         states = [d.state for d in dependencies] + [s.state for s in services]
         ok = all(state is CheckState.OK for state in states)
         response.status_code = 200 if ok else 503

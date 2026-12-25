@@ -19,6 +19,7 @@ COPY alembic.ini ./
 COPY migrations ./migrations
 COPY shared ./shared
 COPY apps ./apps
+COPY vercel.sh ./
 USER tomato
 EXPOSE 8000
 # No default command: Compose names one entrypoint per service.

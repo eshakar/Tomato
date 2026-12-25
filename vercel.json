@@ -1,0 +1,160 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "regions": [
+    "iad1"
+  ],
+  "services": {
+    "web": {
+      "root": "web-tomato/",
+      "framework": "nextjs",
+      "installCommand": "npx --yes pnpm@12.30.1 install --frozen-lockfile",
+      "buildCommand": "TOMATO_API_BESIDE=1 next build"
+    },
+    "gateway": {
+      "runtime": "container",
+      "root": "python-tomato/",
+      "entrypoint": "Dockerfile",
+      "command": [
+        "bash",
+        "vercel.sh",
+        "gateway"
+      ]
+    },
+    "control": {
+      "runtime": "container",
+      "root": "python-tomato/",
+      "entrypoint": "Dockerfile",
+      "command": [
+        "bash",
+        "vercel.sh",
+        "control"
+      ],
+      "bindings": [
+        {
+          "type": "service",
+          "service": "gateway",
+          "format": "url",
+          "env": "TOMATO_GATEWAY_URL"
+        },
+        {
+          "type": "service",
+          "service": "refund-agent",
+          "format": "url",
+          "env": "TOMATO_REFUND_AGENT_URL"
+        }
+      ]
+    },
+    "refund-agent": {
+      "runtime": "container",
+      "root": "python-tomato/",
+      "entrypoint": "Dockerfile",
+      "command": [
+        "bash",
+        "vercel.sh",
+        "refund_agent"
+      ],
+      "bindings": [
+        {
+          "type": "service",
+          "service": "gateway",
+          "format": "url",
+          "env": "TOMATO_REFUND_GATEWAY_URL"
+        }
+      ]
+    }
+  },
+  "daemons": {
+    "workers": {
+      "root": "python-tomato/",
+      "entrypoint": "Dockerfile",
+      "command": [
+        "bash",
+        "vercel.sh",
+        "workers"
+      ],
+      "instances": {
+        "iad1": 0
+      },
+      "resources": {
+        "requests": {
+          "memory": "1Gi"
+        }
+      },
+      "bindings": [
+        {
+          "type": "service",
+          "service": "gateway",
+          "format": "url",
+          "env": "TOMATO_EVAL_GATEWAY_URL"
+        }
+      ]
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/v1/(.*)",
+      "destination": {
+        "service": "gateway"
+      }
+    },
+    {
+      "source": "/api/refunds/(.*)",
+      "destination": {
+        "service": "refund-agent"
+      }
+    },
+    {
+      "source": "/api/(.*)",
+      "destination": {
+        "service": "control"
+      }
+    },
+    {
+      "source": "/(.*)",
+      "destination": {
+        "service": "web"
+      }
+    }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        },
+        {
+          "key": "X-Frame-Options",
+          "value": "DENY"
+        },
+        {
+          "key": "Strict-Transport-Security",
+          "value": "max-age=31536000"
+        }
+      ]
+    },
+    {
+      "source": "/api/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
+        }
+      ]
+    },
+    {
+      "source": "/v1/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
+        }
+      ]
+    }
+  ]
+}
