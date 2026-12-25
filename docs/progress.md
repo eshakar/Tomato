@@ -15,6 +15,21 @@
 - [x] Phase 12: Deployment and evaluator walkthrough (built and checked locally; deployment, public checks and live checks pending)
 - [ ] Phase 13: Optional extensions (A, Hindi redaction; B, read-only MCP metrics; C, A/B experiments; D, shadow traffic: built and measured; CI passed. E, spend alerts: built and measured locally; CI pending)
 
+## First Vercel build: the install step, 25 December 2026
+
+The user asked for the web pages alone on Vercel, with no API server yet. The Vercel project `tomato` (free plan) has `TOMATO_API_ORIGIN=https://api.invalid`, a reserved name nobody can own, so the pages open and say that the API can't answer. Nobody can sign in there.
+
+The first build failed: Vercel reported no `packageManager` in `package.json` and used its own pnpm, which stopped with `ERR_PNPM_BROKEN_LOCKFILE`. `ENABLE_EXPERIMENTAL_COREPACK=1` did not help, so the deployment guide no longer asks for it. `vercel.json` now names pnpm 12.30.1 in the install command and runs `next build` directly.
+
+Changed files: `web-tomato/vercel.json`, `python-tomato/tests/test_proxy_routes.py` (the version must match `package.json`), `docs/deployment.md` and this file.
+
+| Check | Result |
+|---|---|
+| The new install and build commands in a clean clone, on Windows, with the placeholder address | passed |
+| `tests/test_proxy_routes.py`, lint and format of the test file | passed |
+
+Pending: the build on Vercel itself, and CI.
+
 ## The overview's vine no longer touches the headline, 25 December 2026
 
 Found on the running app at 1,200 pixels; the redesign had been looked at only at 390, 768 and 1,440. The headline has a fixed width, but the vine started at 40% of the page, so they met on narrower windows. The vine now has a column of its own, and moves under the headline at 1,100 pixels and below.
@@ -32,7 +47,7 @@ Changed files: `overview.module.scss`, `components/vine-scene.tsx`, `components/
 | Lint, typecheck, production build | passed |
 | Overview looked at by day at the same widths and at 1920 | no overlap |
 
-Pending: CI for this fix.
+CI passed on the pull request ([run 51815774547](https://github.com/eshakar/Tomato/actions/runs/51815774547)) and on `main` ([run 51816320183](https://github.com/eshakar/Tomato/actions/runs/51816320183)).
 
 ## Glasshouse: a new design for the whole web app, 25 December 2026
 

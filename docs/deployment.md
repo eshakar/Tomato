@@ -106,8 +106,8 @@ How it fits together:
 ### Setting it up
 
 1. Deploy the server as in [First deployment](#first-deployment), with `TOMATO_WEB_ORIGIN` filled in before `-Action up`. `-Action check` refuses an origin with a path or a trailing slash, or one equal to `TOMATO_DOMAIN`.
-2. In Vercel, import the GitHub repository and set **Root Directory** to `web-tomato`. Vercel reads the Node version from `engines.node` (24) and runs `pnpm install --frozen-lockfile` from `vercel.json`.
-3. Add these environment variables to the project, for Production and Preview: `TOMATO_API_ORIGIN=https://<TOMATO_DOMAIN>`, and `ENABLE_EXPERIMENTAL_COREPACK=1`, so Vercel uses the pnpm version pinned in `package.json`. The build stops if `TOMATO_API_ORIGIN` is missing. No secret goes to Vercel: the web app holds none.
+2. In Vercel, import the GitHub repository and set **Root Directory** to `web-tomato`. Vercel reads the Node version from `engines.node` (24), and `vercel.json` sets the install and build commands. The install command names the pnpm version itself: on the first try Vercel did not find `packageManager` in this folder, and its own pnpm could not read the lockfile.
+3. Add these environment variables to the project, for Production and Preview: `TOMATO_API_ORIGIN=https://<TOMATO_DOMAIN>`. The build stops if `TOMATO_API_ORIGIN` is missing. No secret goes to Vercel: the web app holds none.
 4. Add the web domain to the Vercel project, then deploy.
 5. Check, from your own machine: `/api/health` on the Vercel domain answers with `Cache-Control: no-store`, signing in on `/client` and `/shop` works, and the refund chat on `/shop` streams. These are the parts Vercel's forwarding must carry, and they were only tested locally through Next.js's own forwarding.
 

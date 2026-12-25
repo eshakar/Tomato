@@ -1,6 +1,7 @@
 """The real proxy and its Docker-free stand-in must route identically."""
 
 import asyncio
+import json
 import re
 import threading
 from collections.abc import AsyncIterator, Iterator
@@ -67,6 +68,13 @@ def test_the_api_only_proxy_serves_every_api_route_and_sends_the_rest_to_vercel(
     assert "redir {$TOMATO_WEB_ORIGIN}{uri} 308" in public
     assert "header ?Cache-Control no-store" in public, "Vercel never keeps an API answer"
     assert 'respond "ok" 200' in sites["http://:8080 "], "the container's health check"
+
+
+def test_vercel_installs_with_the_pnpm_that_wrote_the_lockfile() -> None:
+    web = INFRA.parent / "web-tomato"
+    pinned = json.loads((web / "package.json").read_text(encoding="utf-8"))["packageManager"]
+    install = json.loads((web / "vercel.json").read_text(encoding="utf-8"))["installCommand"]
+    assert pinned in install.split()
 
 
 def test_the_api_routes_are_all_routes_but_the_web_app() -> None:
