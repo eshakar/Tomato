@@ -9,6 +9,8 @@
 .scene {
   position: absolute;
   inset: 0;
+  // For a moment after the window shrinks, the labels are still where they were.
+  overflow-x: clip;
 }
 
 .tag {

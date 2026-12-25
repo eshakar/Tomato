@@ -19,11 +19,15 @@
 
 Found on the running app at 1,200 pixels; the redesign had been looked at only at 390, 768 and 1,440. The headline has a fixed width, but the vine started at 40% of the page, so they met on narrower windows. The vine now has a column of its own, and moves under the headline at 1,100 pixels and below.
 
-Changed files: `overview.module.scss`, `components/vine-scene.tsx`, `e2e/pages.spec.ts` and this file.
+CI then failed once ([run 51812192644](https://github.com/eshakar/Tomato/actions/runs/51812192644)): "the page scrolls sideways", by 92 pixels, just after a test shrank the window. Until the vine has measured the new size, its labels stay where they were, and one stuck out past the page. The vine now clips them. The redesign had this fault too; it showed only when the check ran in that moment.
+
+Changed files: `overview.module.scss`, `components/vine-scene.tsx`, `components/vine.module.scss`, `e2e/pages.spec.ts` and this file.
 
 | Check | Result |
 |---|---|
 | New browser test at 390, 1000, 1101, 1200 and 1440 pixels | failed before the fix at 1101, passes now |
+| The same test with a label forced far outside | failed before the clipping, by 2,265 pixels; passes now |
+| The test that failed in CI, six more times | 6 of 6 |
 | All browser tests, separate native stack, fixture providers, `TOMATO_EVAL_ENABLED=true` | 31 of 31 |
 | Lint, typecheck, production build | passed |
 | Overview looked at by day at the same widths and at 1920 | no overlap |
