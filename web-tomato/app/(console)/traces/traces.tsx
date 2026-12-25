@@ -4,6 +4,7 @@ import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 
 import styles from "@/components/filters.module.scss";
+import { Glass } from "@/components/glass";
 import { TraceTable } from "@/components/trace-table";
 import { Button, Data, Empty, Field, Notice, PageHead, ui } from "@/components/ui";
 import { control, read } from "@/lib/api/client";
@@ -80,29 +81,33 @@ export function Traces() {
           <p>Only requests made by agent run {run.slice(0, 8)}.</p>
         </Notice>
       )}
-      <Data of={traces} label="Loading requests">
-        {(data) => (
-          <>
-            {data.items.length > 0 ? (
-              <TraceTable traces={data.items} label="Requests" withDate={scope.range !== "1h"} />
-            ) : (
-              <Empty>
-                <p>
-                  {filtered
-                    ? "No request in this period matches these filters."
-                    : "No requests in this period. Choose a longer one above."}
-                </p>
-              </Empty>
+      <Glass>
+        <section>
+          <Data of={traces} label="Loading requests">
+            {(data) => (
+              <>
+                {data.items.length > 0 ? (
+                  <TraceTable traces={data.items} label="Requests" withDate={scope.range !== "1h"} />
+                ) : (
+                  <Empty>
+                    <p>
+                      {filtered
+                        ? "No request in this period matches these filters."
+                        : "No requests in this period. Choose a longer one above."}
+                    </p>
+                  </Empty>
+                )}
+                <div className={ui.actions} style={{ marginTop: 16 }}>
+                  {cursor && <Button onClick={() => setPage({ filter, cursor: null })}>Newest</Button>}
+                  {data.next_cursor && (
+                    <Button onClick={() => setPage({ filter, cursor: data.next_cursor })}>Older</Button>
+                  )}
+                </div>
+              </>
             )}
-            <div className={ui.actions} style={{ marginTop: 16 }}>
-              {cursor && <Button onClick={() => setPage({ filter, cursor: null })}>Newest</Button>}
-              {data.next_cursor && (
-                <Button onClick={() => setPage({ filter, cursor: data.next_cursor })}>Older</Button>
-              )}
-            </div>
-          </>
-        )}
-      </Data>
+          </Data>
+        </section>
+      </Glass>
     </>
   );
 }

@@ -188,9 +188,18 @@ importers:
       '@fontsource-variable/archivo':
         specifier: 5.3.1
         version: 5.3.1
+      '@fontsource-variable/gabarito':
+        specifier: 5.3.1
+        version: 5.3.1
       '@gsap/react':
         specifier: 2.1.2
         version: 2.1.2(gsap@3.15.1)(react@19.3.1)
+      '@hugeicons/core-free-icons':
+        specifier: 4.5.1
+        version: 4.5.1
+      '@hugeicons/react':
+        specifier: 1.1.11
+        version: 1.1.11(react@19.3.1)
       '@react-three/fiber':
         specifier: 9.8.2
         version: 9.8.2(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0)
@@ -382,11 +391,22 @@ packages:
   '@fontsource-variable/archivo@5.3.1':
     resolution: {integrity: sha512-kslyKExv7f1/M2puYDcNKh7cqWIBkkjKguP4cX2luuXuAW4Ogzz9DFvm6g8p92sozdTBUaxum0KNyrLvZt+DYg==}
 
+  '@fontsource-variable/gabarito@5.3.1':
+    resolution: {integrity: sha512-jQLTDOGzJ/45XxKIVjtjzznNn9Q2f5X8LAYkFTrjP0jPd9BYL6RAxTkbLUCQ6r5S0z0Ebmvjqw9654qzN96EHQ==}
+
   '@gsap/react@2.1.2':
     resolution: {integrity: sha512-JqliybO1837UcgH2hVOM4VO+38APk3ECNrsuSM4MuXp+rbf+/2IG2K1YJiqfTcXQHH7XlA0m3ykniFYstfq0Iw==}
     peerDependencies:
       gsap: ^3.12.5
       react: '>=17'
+
+  '@hugeicons/core-free-icons@4.5.1':
+    resolution: {integrity: sha512-tufgZAhqSRbGedE6mFWB1lCWwsYa+qnKty6k78H8wJ/fNaAlY64YqP5i8eT9Mnm1I/JJGNRg93ILRmgsgKEMYA==}
+
+  '@hugeicons/react@1.1.11':
+    resolution: {integrity: sha512-Y5Ric97LUUqLG90nGruzqRtmZqid1V2QvvCaTZ7bHRs8ahmHLBCVBPc01mhwNaGSiyuAwv33DMd9kkuKmHut3Q==}
+    peerDependencies:
+      react: '>=16.0.0'
 
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
@@ -2593,9 +2613,17 @@ snapshots:
 
   '@fontsource-variable/archivo@5.3.1': {}
 
+  '@fontsource-variable/gabarito@5.3.1': {}
+
   '@gsap/react@2.1.2(gsap@3.15.1)(react@19.3.1)':
     dependencies:
       gsap: 3.15.1
+      react: 19.3.1
+
+  '@hugeicons/core-free-icons@4.5.1': {}
+
+  '@hugeicons/react@1.1.11(react@19.3.1)':
+    dependencies:
       react: 19.3.1
 
   '@humanfs/core@0.19.2':

@@ -1,0 +1,132 @@
+// The Glasshouse design, shared by every page. See docs/superpowers/specs/2026-12-25-glasshouse-design.md.
+
+// Headlines, large figures and the brand. Everything else is Archivo, from the body.
+@mixin display {
+  font-family: "Gabarito Variable", "Archivo Variable", system-ui, sans-serif;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+// One sheet of glass. Its panes are split by bars, which are the page showing through.
+@mixin sheet {
+  display: grid;
+  gap: 8px;
+  overflow: clip;
+  border-radius: 26px;
+}
+
+@mixin pane {
+  min-width: 0;
+  margin: 0;
+  padding: 20px clamp(16px, 2vw, 24px) 22px;
+  border-radius: 5px;
+  background: linear-gradient(118deg, var(--sheen), transparent 34%) var(--canvas);
+}
+
+@mixin button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 8px 18px;
+  border: 1.5px solid var(--rule-strong);
+  border-radius: 21px;
+  background: none;
+  font-weight: 620;
+  line-height: 1.3;
+  text-decoration: none;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    border-color: currentcolor;
+  }
+
+  &:active:not(:disabled) {
+    transform: scale(0.98);
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+}
+
+@mixin button-primary {
+  border-color: var(--tomato);
+  background: var(--tomato);
+  color: var(--on-tomato);
+
+  &:hover:not(:disabled) {
+    border-color: var(--tomato-deep);
+    background: var(--tomato-deep);
+  }
+}
+
+@mixin link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--rule-strong);
+  text-underline-offset: 3px;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    text-decoration-color: currentcolor;
+  }
+}
+
+@mixin input {
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1.5px solid var(--rule-strong);
+  border-radius: 14px;
+  background: var(--field);
+  color: var(--ink);
+}
+
+@mixin notice {
+  margin: 0;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: var(--shade);
+  box-shadow: inset 0 0 0 1.5px var(--edge, transparent);
+}
+
+// The customer's words are on the right in vine green, the shop's on the left.
+@mixin bubbles {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    align-self: flex-start;
+    max-width: min(85%, 56ch);
+    padding: 11px 17px;
+    border-radius: 20px 20px 20px 5px;
+    background: var(--shade);
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+
+  li[data-role="user"] {
+    align-self: flex-end;
+    border-radius: 20px 20px 5px;
+    background: var(--leaf);
+    color: var(--canvas);
+  }
+}
+
+@mixin sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

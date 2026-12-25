@@ -559,11 +559,17 @@ Each animated element belongs to one library.
 
 | Library | Used for |
 |---|---|
-| Framer Motion | Drawers and boxes, and the total that counts up |
-| GSAP | Replaying the attempts of one request, when asked |
-| React Three Fiber | The provider picture. Its code is fetched only after a click, and the tables beside it hold the same facts |
+| Framer Motion | Drawers and boxes, the total that counts up, and the markers that slide in the menu and the client page's period buttons |
+| GSAP | Growing the tomatoes once, and replaying the attempts of one request, when asked |
+| React Three Fiber | The tomatoes at the sign-in, on the overview and on the client page, and the provider picture |
 
-With reduced motion, nothing moves by itself. The counting figure is adapted from React Bits. See `web-tomato/THIRD_PARTY_LICENSES.md`.
+With reduced motion, nothing moves by itself. The counting figure is adapted from React Bits and the water drops at the sign-in from ThreeUI. See `web-tomato/THIRD_PARTY_LICENSES.md`.
+
+### The design
+
+The pages share one design, Glasshouse, described in [superpowers/specs/2026-12-25-glasshouse-design.md](superpowers/specs/2026-12-25-glasshouse-design.md). Colours are variables in `app/globals.scss`, once for day and once for night, and the device setting picks one. Shared shapes are mixins in `styles/_kit.scss`. `components/glass.tsx` turns every section inside it into a pane.
+
+**When 3D code is fetched** (changed on 25 December 2026). It used to be fetched only after a click. Now `components/vine.tsx` also fetches it for the tomatoes, after the page has loaded and the browser is idle, and on the overview only once the figures are in. A browser test holds the 3D code back and checks that the figures still appear. The provider picture still waits for a click. The tomatoes are hidden from screen readers, because the page says the same in text, and without WebGL they are left out. A tomato is drawn only while something moves.
 
 ### States
 

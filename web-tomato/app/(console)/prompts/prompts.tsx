@@ -6,6 +6,7 @@ import { useState } from "react";
 
 import { ActionResult } from "@/components/action-result";
 import { Drawer } from "@/components/drawer";
+import { Glass } from "@/components/glass";
 import { TeamNeeded } from "@/components/team-needed";
 import { Button, ChangeButton, Data, Empty, Field, PageHead, SectionHead, State, ui } from "@/components/ui";
 import { control, read, type Schemas } from "@/lib/api/client";
@@ -178,7 +179,7 @@ function Prompt({ team, name }: { team: string; name: string }) {
         const newest = data.versions[0]?.number ?? null;
         const base = data.versions.find((version) => version.number === (start ?? newest));
         return (
-          <div className={styles.columns}>
+          <Glass className={styles.columns}>
             <Editor
               key={`${base?.number ?? "new"}`}
               team={team}
@@ -189,7 +190,7 @@ function Prompt({ team, name }: { team: string; name: string }) {
                 refresh();
               }}
             />
-            <div className={styles.stack}>
+            <div>
               <section>
                 <SectionHead title="Versions">
                   {data.active_version !== null && (releases.data?.length ?? 0) > 1 && (
@@ -288,7 +289,7 @@ function Prompt({ team, name }: { team: string; name: string }) {
                 </Drawer>
               )}
             </AnimatePresence>
-          </div>
+          </Glass>
         );
       }}
     </Data>

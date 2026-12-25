@@ -94,7 +94,7 @@ export function Editor({
     });
 
   return (
-    <div className={styles.stack}>
+    <div>
       <section>
         <SectionHead title={base ? `Edit from version ${base.number}` : "Write the first version"} />
         <p className={ui.hint} style={{ marginBottom: 14 }}>

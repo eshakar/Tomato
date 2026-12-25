@@ -1,18 +1,11 @@
+@use "../../../styles/kit";
+
 .columns {
-  display: grid;
   grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
-  gap: 44px 56px;
 
   @media (max-width: 1100px) {
     grid-template-columns: minmax(0, 1fr);
   }
-}
-
-.stack {
-  display: grid;
-  align-content: start;
-  gap: 36px;
-  min-width: 0;
 }
 
 .orders {
@@ -35,27 +28,9 @@
 }
 
 .chat {
-  display: grid;
-  gap: 12px;
-  margin: 0 0 16px;
-  padding: 0;
-  list-style: none;
+  @include kit.bubbles;
 
-  li {
-    max-width: 85%;
-    padding: 10px 14px;
-    border-radius: 10px 10px 10px 2px;
-    background: var(--shade);
-    overflow-wrap: anywhere;
-    white-space: pre-wrap;
-
-    &[data-role="user"] {
-      justify-self: end;
-      border-radius: 10px 10px 2px;
-      background: var(--ink);
-      color: var(--canvas);
-    }
-  }
+  margin-bottom: 16px;
 }
 
 .write {
@@ -71,16 +46,19 @@
 
 .proposal {
   margin-bottom: 16px;
-  padding: 16px;
-  border: 2px solid var(--tomato);
-  border-radius: 8px;
+  padding: 18px 20px;
+  border-radius: 16px;
+  box-shadow: inset 0 0 0 2px var(--tomato);
 
   p {
     margin: 0 0 12px;
   }
 
   strong {
-    font-size: 1.25rem;
+    @include kit.display;
+
+    font-size: 1.6rem;
+    line-height: 1.1;
   }
 }
 
@@ -133,6 +111,7 @@
 
 // Sits right under the page heading, so it takes no extra space above it.
 .start {
+  margin: -10px 8px 0;
   color: var(--ink-soft);
 
   p {

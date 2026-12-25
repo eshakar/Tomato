@@ -3,6 +3,7 @@
 import { type ButtonHTMLAttributes, type ReactNode, useId } from "react";
 
 import { clock } from "@/lib/format";
+import { ripeness } from "@/lib/ripeness";
 import type { Loaded } from "@/lib/use-data";
 
 import { useSession } from "./session";
@@ -10,14 +11,21 @@ import styles from "./ui.module.scss";
 
 type Tone = "primary" | "danger" | "quiet";
 
+/** `busy` turns a small wheel beside the words, for work that somebody waits for. */
 export function Button({
   tone,
   type = "button",
   className = "",
+  busy = false,
+  disabled,
+  children,
   ...rest
-}: ButtonHTMLAttributes<HTMLButtonElement> & { tone?: Tone }) {
+}: ButtonHTMLAttributes<HTMLButtonElement> & { tone?: Tone; busy?: boolean }) {
   return (
-    <button type={type} data-tone={tone} className={`${styles.button} ${className}`} {...rest} />
+    <button type={type} data-tone={tone} className={`${styles.button} ${className}`} disabled={disabled || busy} {...rest}>
+      {busy && <span className={styles.spinner} aria-hidden="true" />}
+      {children}
+    </button>
   );
 }
 
@@ -159,14 +167,13 @@ export function Meter({ used, label }: { used: number; label: string }) {
   return (
     <span
       className={styles.meter}
-      data-level={share >= 1 ? "full" : share >= 0.8 ? "high" : "fine"}
       role="meter"
       aria-label={label}
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={Math.round(share * 100)}
     >
-      <span style={{ width: `${share * 100}%` }} />
+      <span style={{ width: `${share * 100}%`, background: ripeness(share) }} />
     </span>
   );
 }

@@ -28,6 +28,7 @@
   position: relative;
   height: 10px;
   margin: 6px 0;
+  border-radius: 5px;
   background: var(--shade);
 }
 
@@ -36,7 +37,7 @@
   top: 0;
   bottom: 0;
   min-width: 3px;
-  border-radius: 0 4px 4px 0;
+  border-radius: 5px;
   background: var(--tomato);
   transform-origin: left;
 

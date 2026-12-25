@@ -15,6 +15,29 @@
 - [x] Phase 12: Deployment and evaluator walkthrough (built and checked locally; deployment, public checks and live checks pending)
 - [ ] Phase 13: Optional extensions (A, Hindi redaction; B, read-only MCP metrics; C, A/B experiments; D, shadow traffic: built and measured; CI passed. E, spend alerts: built and measured locally; CI pending)
 
+## Glasshouse: a new design for the whole web app, 25 December 2026
+
+The user asked for a full redesign with React Bits, React Three Fiber, GSAP, Framer Motion, Aceternity UI and ThreeUI, saw a mockup and approved it. The design is in [superpowers/specs/2026-12-25-glasshouse-design.md](superpowers/specs/2026-12-25-glasshouse-design.md). No API, sign-in flow or figure changed.
+
+Changed files: everything that draws a page in `web-tomato/app` and `web-tomato/components`; new `components/glass.tsx`, `vine.tsx`, `vine-scene.tsx`, `condensation.tsx`, `lib/ripeness.ts`, `styles/_kit.scss`; `package.json` (Gabarito, `@hugeicons/react`, `@hugeicons/core-free-icons`); `e2e/pages.spec.ts`; `THIRD_PARTY_LICENSES.md`, `CLAUDE.md`, `docs/architecture.md`, the design document and this file. Nothing in `python-tomato` changed.
+
+One rule changed: 3D code used to wait for a click everywhere. Now the tomatoes fetch it too, after the page has loaded. The provider picture still waits for a click. The old test for that signed in on the overview, so it now starts after the sign-in. A new test holds the 3D code back and checks that the overview's figures appear without it.
+
+| Check | Result |
+|---|---|
+| Lint, generated API types, typecheck, production build | passed |
+| Browser tests on a separate native stack, fixture providers, `TOMATO_EVAL_ENABLED=true` | 30 of 30 (29 before, plus the new one), including axe A and AA and no sideways scrolling at 390, 768 and 1440 pixels, by day |
+| After a last change to the vine's layout at tablet width | 30 of 30 again |
+| The same axe and overflow check by night, 11 pages at 390 and 1440 pixels | 22 of 22 clean |
+| Text contrast worked out from the colour values, day and night | at least 4.5, and 3 for control borders |
+| Pages looked at as pictures, day and night | done; faults found this way were fixed |
+| Longest stop of the page while the sign-in tomato loads (one run each, headless Edge, Intel graphics) | 1,921 ms at first, 163 ms now |
+| `devtools.secret_scan` | 0 findings |
+
+An earlier run of the browser tests failed 7 of 30 by timeouts. The cause was in this change: three.js built the reflections on the main thread. They are now painted on a small canvas, and the first frame waits until the shaders are ready.
+
+Pending: CI, Safari and Firefox, a real phone, and a screen reader. The platform that was already running on port 8080 ignored `X-Tomato-Chaos`, so the fallback test fails there with the old pages too.
+
 ## Semantic cache fix: "that" in a question, 24 December 2026
 
 "What is the gas that plants absorb?" bypassed the cache as `personal_context`, because any "that" was refused. A "that" which joins a clause directly after "what/who is the X" is now allowed. Every other "that" is still refused.

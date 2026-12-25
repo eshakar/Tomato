@@ -1,18 +1,19 @@
 "use client";
 
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { CanvasTexture, type Group, type Mesh, SRGBColorSpace, Vector3 } from "three";
 
 import type { Schemas } from "@/lib/api/client";
 import { PROVIDERS } from "@/lib/explain";
 
-const INK = "#2a1512";
-const TOMATO = "#c9281b";
-const LEAF = "#2c6a3c";
-const SOFT = "#6e5650";
+// The page's own colours, which a canvas can't read from the style sheet by itself.
+const DAY = { ink: "#10291e", tomato: "#cf2617", leaf: "#2b6a43", soft: "#48604f" };
+const NIGHT = { ink: "#e9f4ed", tomato: "#ff7a63", leaf: "#7fc793", soft: "#a9c4b5" };
+const Colours = createContext(DAY);
 const CENTRE = new Vector3(0, 0, 0);
 const REDUCED = "(prefers-reduced-motion: reduce)";
+const DARK = "(prefers-color-scheme: dark)";
 
 type Model = Schemas["ProviderView"];
 interface Node {
@@ -22,9 +23,11 @@ interface Node {
 }
 
 function subscribe(change: () => void) {
-  const query = window.matchMedia(REDUCED);
-  query.addEventListener("change", change);
-  return () => query.removeEventListener("change", change);
+  const queries = [REDUCED, DARK].map((query) => window.matchMedia(query));
+  for (const query of queries) query.addEventListener("change", change);
+  return () => {
+    for (const query of queries) query.removeEventListener("change", change);
+  };
 }
 
 /** Puts each provider on its own side, and its models in a fan behind it. */
@@ -49,6 +52,7 @@ function layout(models: Model[]): Node[] {
 
 export default function Topology({ models }: { models: Model[] }) {
   const still = useSyncExternalStore(subscribe, () => window.matchMedia(REDUCED).matches);
+  const dark = useSyncExternalStore(subscribe, () => window.matchMedia(DARK).matches);
   return (
     // Without motion, a frame is drawn only when something changes.
     <Canvas
@@ -60,7 +64,9 @@ export default function Topology({ models }: { models: Model[] }) {
     >
       <ambientLight intensity={1.6} />
       <directionalLight position={[4, 6, 5]} intensity={1.8} />
-      <Scene nodes={layout(models)} still={still} />
+      <Colours value={dark ? NIGHT : DAY}>
+        <Scene nodes={layout(models)} still={still} />
+      </Colours>
     </Canvas>
   );
 }
@@ -69,6 +75,7 @@ function Scene({ nodes, still }: { nodes: Node[]; still: boolean }) {
   const group = useRef<Group>(null);
   const dragging = useRef(false);
   const { gl, invalidate } = useThree();
+  const colours = useContext(Colours);
 
   useEffect(() => {
     const canvas = gl.domElement;
@@ -102,12 +109,12 @@ function Scene({ nodes, still }: { nodes: Node[]; still: boolean }) {
 
   return (
     <group ref={group} rotation={[0.12, 0.35, 0]}>
-      <Ball at={CENTRE} size={0.42} color={TOMATO} />
+      <Ball at={CENTRE} size={0.42} color={colours.tomato} />
       <Label at={new Vector3(0, 0.76, 0)} text="Gateway" />
       {nodes.map((node) => (
         <group key={node.name}>
           <Stem from={CENTRE} to={node.at} />
-          <Ball at={node.at} size={0.2} color={INK} />
+          <Ball at={node.at} size={0.2} color={colours.ink} />
           <Label at={node.at.clone().add(new Vector3(0, 0.46, 0))} text={node.name} />
           {node.models.map(({ model, at, size }) => (
             <group key={model.model}>
@@ -115,7 +122,7 @@ function Scene({ nodes, still }: { nodes: Node[]; still: boolean }) {
               <Ball
                 at={at}
                 size={size}
-                color={model.breaker === "open" ? TOMATO : model.breaker === "closed" ? LEAF : SOFT}
+                color={model.breaker === "open" ? colours.tomato : model.breaker === "closed" ? colours.leaf : colours.soft}
                 hollow={model.breaker === "open"}
               />
               <Label at={at.clone().add(new Vector3(0, size + 0.24, 0))} text={model.model} small />
@@ -139,6 +146,7 @@ function Ball({ at, size, color, hollow = false }: { at: Vector3; size: number; 
 
 function Stem({ from, to }: { from: Vector3; to: Vector3 }) {
   const mesh = useRef<Mesh>(null);
+  const { leaf } = useContext(Colours);
   useEffect(() => {
     // A cylinder stands upright, so its own up is turned towards the end of the stem.
     mesh.current?.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), to.clone().sub(from).normalize());
@@ -146,25 +154,27 @@ function Stem({ from, to }: { from: Vector3; to: Vector3 }) {
   return (
     <mesh ref={mesh} position={from.clone().lerp(to, 0.5)}>
       <cylinderGeometry args={[0.022, 0.022, from.distanceTo(to), 8]} />
-      <meshStandardMaterial color={LEAF} />
+      <meshStandardMaterial color={leaf} />
     </mesh>
   );
 }
 
 function Pulse({ from, to }: { from: Vector3; to: Vector3 }) {
   const mesh = useRef<Mesh>(null);
+  const { tomato } = useContext(Colours);
   useFrame(({ clock }) => {
     mesh.current?.position.lerpVectors(from, to, (clock.elapsedTime * 0.45) % 1);
   });
   return (
     <mesh ref={mesh} position={from}>
       <sphereGeometry args={[0.055, 12, 8]} />
-      <meshStandardMaterial color={TOMATO} />
+      <meshStandardMaterial color={tomato} />
     </mesh>
   );
 }
 
 function Label({ at, text, small = false }: { at: Vector3; text: string; small?: boolean }) {
+  const { ink } = useContext(Colours);
   const { texture, ratio } = useMemo(() => {
     const canvas = document.createElement("canvas");
     const pen = canvas.getContext("2d") as CanvasRenderingContext2D;
@@ -173,13 +183,13 @@ function Label({ at, text, small = false }: { at: Vector3; text: string; small?:
     canvas.width = Math.ceil(pen.measureText(text).width) + 16;
     canvas.height = 60;
     pen.font = font;
-    pen.fillStyle = INK;
+    pen.fillStyle = ink;
     pen.textBaseline = "middle";
     pen.fillText(text, 8, 32);
     const made = new CanvasTexture(canvas);
     made.colorSpace = SRGBColorSpace;
     return { texture: made, ratio: canvas.width / canvas.height };
-  }, [text]);
+  }, [text, ink]);
   // Made by hand above, so it is freed by hand too. The rest is freed by React Three Fiber.
   useEffect(() => () => texture.dispose(), [texture]);
   const height = small ? 0.34 : 0.42;

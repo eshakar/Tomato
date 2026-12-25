@@ -1,9 +1,7 @@
 .columns {
-  display: grid;
   grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
-  gap: 44px 56px;
 
-  @media (max-width: 1100px) {
+  @media (max-width: 1200px) {
     grid-template-columns: minmax(0, 1fr);
   }
 }
@@ -27,12 +25,10 @@
   }
 }
 
-.provider {
-  margin-bottom: 32px;
-}
-
 .scene {
   height: 380px;
   margin-bottom: 12px;
+  overflow: hidden;
+  border-radius: 14px;
   background: var(--shade);
 }

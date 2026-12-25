@@ -54,16 +54,39 @@ test("the chart can be read with the keyboard and as a table", async ({ page, pl
   await expect(page.getByRole("region", { name: "Response times" }).getByRole("row")).not.toHaveCount(1);
 });
 
+test("the overview shows its figures while the 3D code is still on its way", async ({ page, platform }) => {
+  const team = await busyTeam(platform);
+  await signIn(page, "/refunds");
+  let release = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  let held = 0;
+  await page.route("**/*.js", async (route) => {
+    const response = await route.fetch();
+    if ((await response.text()).includes("WebGLRenderer")) {
+      held += 1;
+      await released;
+    }
+    await route.fulfill({ response });
+  });
+  await page.goto(`/?team=${team.id}`);
+  await expect(page.getByRole("group", { name: /Response time chart/ })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Latest requests" })).toBeVisible();
+  await expect.poll(() => held).toBeGreaterThan(0);
+  await expect(page.locator("canvas")).toHaveCount(0);
+  release();
+  await expect(page.locator("canvas")).toBeVisible();
+});
+
 test("the 3D view is fetched only when asked for", async ({ page, platform }) => {
   const team = await busyTeam(platform);
+  // The door and the overview draw tomatoes of their own, so only what comes after them counts.
+  await signIn(page, "/refunds");
   const scripts: string[] = [];
   const reads: Promise<void>[] = [];
   page.on("response", (response) => {
     if (!response.url().endsWith(".js")) return;
     reads.push(response.text().then((text) => void (text.includes("WebGLRenderer") && scripts.push(response.url())), () => {}));
   });
-  await signIn(page, `/?team=${team.id}`);
-  await expect(page.getByRole("region", { name: "Latest requests" })).toBeVisible();
   await page.goto(`/providers?team=${team.id}`);
   await expect(page.getByRole("region", { name: "Models of Groq" })).toBeVisible();
   await page.waitForLoadState("load");

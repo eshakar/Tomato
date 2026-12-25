@@ -13,8 +13,12 @@ import {
 import { control, messageOf, read, type Schemas, SIGNED_OUT } from "@/lib/api/client";
 import { useData } from "@/lib/use-data";
 
+import { Condensation } from "./condensation";
 import styles from "./session.module.scss";
 import { Button, Field, Loading, Notice, ui } from "./ui";
+import { type Fruit, Vine } from "./vine";
+
+const DOOR: Fruit[] = [{ name: "", used: 0.9, size: 1, note: "" }];
 
 type Session = Schemas["SessionView"] & { signOut: () => Promise<void> };
 
@@ -61,11 +65,20 @@ export function SessionGate({ children }: { children: ReactNode }) {
   if (session) {
     return <SessionContext value={{ ...session, signOut }}>{children}</SessionContext>;
   }
+  const checking = found.data === null && !found.error;
   return (
     <main className={styles.page}>
+      {/* Not while checking: somebody who is signed in goes straight on, and needs none of it. */}
+      {!checking && (
+        <>
+          <Vine kind="huge" fruits={DOOR} className={styles.fruit} />
+          <Condensation className={styles.drops} />
+        </>
+      )}
       <div className={styles.panel}>
-        <h1 className={styles.title}>Tomato</h1>
-        {found.data === null && !found.error ? (
+        <p className={styles.brand}>Tomato</p>
+        <h1 className={styles.title}>See what your AI requests cost, and who answered</h1>
+        {checking ? (
           <Loading label="Checking your session" />
         ) : (
           <SignIn problem={found.error} over={over} onSigned={signIn} />
@@ -135,7 +148,7 @@ function SignIn({
           <input type="checkbox" name="read_only" />
           <span>Only look, change nothing</span>
         </label>
-        <Button type="submit" tone="primary" disabled={busy}>
+        <Button type="submit" tone="primary" busy={busy}>
           {busy ? "Signing in" : "Sign in"}
         </Button>
       </form>

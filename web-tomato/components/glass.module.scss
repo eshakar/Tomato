@@ -1,0 +1,26 @@
+@use "../styles/kit";
+
+.sheet {
+  @include kit.sheet;
+
+  background: radial-gradient(260px at var(--x, -999px) var(--y, -999px), var(--glow), transparent);
+
+  section,
+  > :not(section, dialog, :has(section)),
+  div:has(> section) > p {
+    @include kit.pane;
+  }
+
+  // Whatever lies between the sheet and its panes, such as a column, only passes the grid on.
+  div:has(section) {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+
+    // The last pane takes what is left, so both columns end together.
+    > :last-child {
+      flex: 1;
+    }
+  }
+}

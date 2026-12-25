@@ -1,0 +1,40 @@
+@use "../styles/kit";
+
+.vine {
+  position: relative;
+  min-width: 0;
+  pointer-events: none;
+}
+
+.scene {
+  position: absolute;
+  inset: 0;
+}
+
+.tag {
+  position: absolute;
+  overflow: hidden;
+  font-size: 0.875rem;
+  line-height: 1.25;
+  text-align: center;
+  transform: translateX(-50%);
+
+  b {
+    @include kit.display;
+
+    display: block;
+    overflow: hidden;
+    font-size: 1.05rem;
+    font-weight: 650;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  @media (max-width: 700px) {
+    font-size: 0.75rem;
+
+    b {
+      font-size: 0.875rem;
+    }
+  }
+}
