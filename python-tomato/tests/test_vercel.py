@@ -32,7 +32,19 @@ SECRETS = {
     "TOMATO_REFUND_API_KEY": {"refund_agent"},
     "DATABASE_URL": set(),  # what a database integration adds: the owner's address
 }
-STUB = 'import os, sys; print(" ".join([sys.argv[1], *os.environ]))'
+# Stands in for a service: writes down its variables, then waits until every part has done so,
+# because vercel.sh stops the other worker as soon as one ends.
+STUB = """
+import os, pathlib, sys, time
+folder, wanted = pathlib.Path(sys.argv[1]), int(sys.argv[2])
+(folder / "writing").mkdir(exist_ok=True)
+new = folder / "writing" / sys.argv[4]
+new.write_text(" ".join(os.environ))
+new.rename(folder / sys.argv[4])
+end = time.monotonic() + 20
+while len(list(folder.glob("apps.*"))) < wanted and time.monotonic() < end:
+    time.sleep(0.01)
+"""
 
 
 def routed(path: str) -> str:
@@ -70,8 +82,13 @@ def test_the_workers_stay_off_until_someone_turns_them_on() -> None:
 def test_each_part_starts_with_only_its_own_secrets(part: str, tmp_path: Path) -> None:
     parts = [*VERCEL["services"].values(), *VERCEL["daemons"].values()]
     assert ["bash", "vercel.sh", part] in [p.get("command") for p in parts]
+    modules = {"workers": {"apps.trace_worker", "apps.eval_worker"}}.get(part, {f"apps.{part}"})
+    started = tmp_path / "started"
+    started.mkdir()
+    (tmp_path / "stub.py").write_text(STUB)
     stub = tmp_path / "python"
-    stub.write_text(f"#!/bin/sh\nshift\nexec {sys.executable} -c '{STUB}' \"$@\"\n")
+    command = f"{sys.executable} {tmp_path}/stub.py {started} {len(modules)}"
+    stub.write_text(f'#!/bin/sh\nexec {command} "$@"\n')
     stub.chmod(0o755)
     result = subprocess.run(
         ["bash", "vercel.sh", part],  # noqa: S607
@@ -81,12 +98,11 @@ def test_each_part_starts_with_only_its_own_secrets(part: str, tmp_path: Path) -
         text=True,
         timeout=30,
     )
-    started = [line.split() for line in result.stdout.splitlines()]
-    modules = {"workers": {"apps.trace_worker", "apps.eval_worker"}}.get(part, {f"apps.{part}"})
-    assert {line[0] for line in started} == modules, result.stderr
-    for line in started:
-        assert set(line) & set(SECRETS) == {name for name, who in SECRETS.items() if part in who}
-        assert {"PGSSLMODE", "TOMATO_ENV"} <= set(line)
+    assert {file.name for file in started.glob("apps.*")} == modules, result.stderr
+    for file in started.glob("apps.*"):
+        names = set(file.read_text().split())
+        assert names & set(SECRETS) == {name for name, who in SECRETS.items() if part in who}
+        assert {"PGSSLMODE", "TOMATO_ENV"} <= names
 
 
 async def test_a_reply_ends_only_after_the_work_is_finished() -> None:
