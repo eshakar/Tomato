@@ -22,6 +22,8 @@ export TOMATO_BIND_HOST=0.0.0.0 TOMATO_PORT="${PORT:-80}"
 export TOMATO_DATABASE_CONNECTIONS=5
 # The database is reached over the internet: encrypted, and only with a valid certificate.
 export PGSSLMODE=verify-full PGSSLROOTCERT=/etc/ssl/certs/ca-certificates.crt
+# Vercel adds its own certificate for calls between services to this same list.
+export SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
 
 if [[ $1 == gateway ]]; then
   # Vercel pauses the process when its last request ends.

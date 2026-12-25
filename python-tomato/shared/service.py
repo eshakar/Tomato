@@ -6,6 +6,7 @@ Contains no service-specific behaviour, so services share it without importing e
 import asyncio
 import contextlib
 import logging
+import ssl
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import AbstractAsyncContextManager
@@ -23,6 +24,12 @@ from shared.logs import configure_logging
 
 log = logging.getLogger(__name__)
 SERVICE_HEADER = "X-Tomato-Service"
+
+
+def system_certificates() -> ssl.SSLContext:
+    """For calls to another service. A host may sign those with its own certificate and add it to
+    the system's list, as Vercel does. httpx would only trust the list it ships with."""
+    return ssl.create_default_context()
 
 
 class IdentifyResponses:

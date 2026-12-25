@@ -41,19 +41,30 @@ BACKEND = Path(__file__).resolve().parent.parent
 
 
 def serve(
-    app: FastAPI, lifespan: Literal["on", "off"] = "on", *, server_header: bool = True
+    app: FastAPI,
+    lifespan: Literal["on", "off"] = "on",
+    *,
+    server_header: bool = True,
+    certificate: Path | None = None,
 ) -> tuple[uvicorn.Server, str]:
     """Runs an app on a real local port, for behaviour that in-process calls cannot show."""
     sock = socket.socket()
     sock.bind(("127.0.0.1", 0))
-    config = uvicorn.Config(app, log_level="error", lifespan=lifespan, server_header=server_header)
+    config = uvicorn.Config(
+        app,
+        log_level="error",
+        lifespan=lifespan,
+        server_header=server_header,
+        ssl_certfile=certificate,  # the file holds the key as well
+    )
     server = uvicorn.Server(config)
     threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True).start()
     deadline = time.monotonic() + 10
     while not server.started:
         assert time.monotonic() < deadline, "test server did not start"
         time.sleep(0.01)
-    return server, f"http://127.0.0.1:{sock.getsockname()[1]}"
+    scheme = "https" if certificate else "http"
+    return server, f"{scheme}://127.0.0.1:{sock.getsockname()[1]}"
 
 
 # Port 9 (discard) on loopback: nothing listens there in tests.
