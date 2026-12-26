@@ -21,7 +21,7 @@ The console, `/client` and `/shop` need an account: teams made this way cannot s
 
 ## Screenshots
 
-The operations console, which needs an admin sign-in. Taken on a local copy with a made-up team: the replies, times and amounts come from labelled test fixtures, not real models.
+The pages that need an account: four from the operations console, then the client dashboard and the customer page. Taken on a local copy with a made-up team and customer: the replies, times and amounts come from labelled test fixtures, not real models.
 
 **One request, explained.** Groq was made to fail, Gemini answered, and the ledger shows what was held and charged.
 
@@ -38,6 +38,14 @@ The operations console, which needs an admin sign-in. Taken on a local copy with
 **Prompts.** Versions never change once saved. Compare two, then promote one.
 
 ![The prompts page: editing a refund prompt, its two versions with version 1 live, and the difference between them](docs/images/console-prompts.png)
+
+**Client dashboard, `/client`.** A team signs in with its API key and sees only its own budget and requests. The start of the key is covered here.
+
+![The client dashboard: the budget left this month, a green tomato, and the team's requests, response times and spending by day](docs/images/client-dashboard.png)
+
+**Customer page, `/shop`.** The assistant can suggest a refund. The shop's rules decide, and only the customer's click issues it.
+
+![The customer page: made-up orders on the left, and a chat about a damaged kettle with a refund offer waiting for the customer to confirm](docs/images/shop-refund.png)
 
 ## Architecture
 

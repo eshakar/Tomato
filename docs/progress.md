@@ -42,6 +42,8 @@ Pending: seeing either fix handle a real reply on the live site, the workers wit
 
 The README now shows four console pages, for readers without an admin sign-in. The pictures are in `docs/images`, taken on the local app with fixture providers and a made-up team, and each was checked by eye for keys, tokens and names. The first try at the overview showed HTTP 500 in four panels: the control service's database calls had timed out just after a start on a busy PC. A second try had none; the cause was not looked into further.
 
+`/client` and `/shop` were added the same way. The start of the key on `/client` is covered in the picture, and that key was revoked afterwards (401).
+
 ## Calls between services on Vercel, 26 December 2026
 
 With one image stage per part (`84d80e3`), the gateway, control API and refund agent run on Vercel. PostgreSQL and Redis answered, wrong keys got 401, and a first request took about 6 seconds. But `/api/health` could not reach the gateway or the refund agent (`ConnectError`).
