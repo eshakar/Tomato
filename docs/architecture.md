@@ -213,7 +213,7 @@ A known requested model goes first if it passes the filters. The rest stay as fa
 2. When every model has failed, a retry waits about 0.25 s, then 0.5 s, 1 s and so on, with random variation. A provider's `Retry-After` is respected up to 5 s. If it asks for more, that model is not retried.
 3. It stops after 4 calls, or at the 300 s limit.
 
-Rate limits, server errors, timeouts, broken connections and malformed replies are handled this way. A bad key or unknown model moves on without a retry. A request the provider calls invalid is returned to the client at once.
+Rate limits, server errors, timeouts, broken connections and malformed replies are handled this way. A bad key or unknown model moves on without a retry. A request the provider calls invalid is returned to the client at once. Groq also answers 400 when its model wrote a broken tool call or broken JSON (`tool_use_failed`, `output_parse_failed`, `json_validate_failed`). Those count as malformed replies.
 
 **No repeated output.** All of this happens before the first byte reaches the client. Once output has started, a failure ends the stream with an error event.
 

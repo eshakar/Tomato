@@ -279,7 +279,8 @@ def _events(shop: Shop, count: int) -> list[Any]:
         client.close()
 
 
-def test_a_provider_can_fail_before_the_tool_call(shop: Shop) -> None:
+@pytest.mark.parametrize(("status", "code"), [(503, "down"), (400, "tool_use_failed")])
+def test_a_provider_can_fail_before_the_tool_call(shop: Shop, status: int, code: str) -> None:
     customer = shop.customer()
     order = customer.order("eligible")
     good = [tool_calls(("lookup_order", {"order_id": order})), says("Found it.")]
@@ -287,7 +288,7 @@ def test_a_provider_can_fail_before_the_tool_call(shop: Shop) -> None:
     def reply() -> Response:
         requests = shop.upstream.requests
         if requests[-1]["model"] == requests[0]["model"]:
-            return JSONResponse({"error": {"message": "down"}}, 503)
+            return JSONResponse({"error": {"code": code}}, status)
         return good.pop(0)
 
     shop.upstream.reply = reply

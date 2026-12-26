@@ -147,6 +147,8 @@ def parse_finish(raw: Any, has_tool_calls: bool) -> str | None:
 
 class CompatibleProvider:
     name: ProviderName
+    # Error codes that blame the model's own output, not the request. Another try may work.
+    model_faults: frozenset[str] = frozenset()
 
     def __init__(self, client: httpx.AsyncClient, response_timeout: float = 150) -> None:
         self._client = client
@@ -250,6 +252,10 @@ class CompatibleProvider:
 
     def _status_error(self, response: httpx.Response, body: bytes) -> ProviderError:
         status = response.status_code
+        try:
+            code = _safe_code(json.loads(body))
+        except ValueError:
+            code = None
         if status in (401, 403) or b"API_KEY_INVALID" in body or b"API key not valid" in body:
             kind = FailureKind.CREDENTIALS
         elif status == 404:
@@ -258,16 +264,14 @@ class CompatibleProvider:
             kind = FailureKind.TIMEOUT
         elif status == 429:
             kind = FailureKind.RATE_LIMITED
+        elif code in self.model_faults:
+            kind = FailureKind.INVALID_RESPONSE
         elif 400 <= status < 500:
             kind = FailureKind.REJECTED
         elif status >= 500:
             kind = FailureKind.UNAVAILABLE
         else:
             kind = FailureKind.INVALID_RESPONSE
-        try:
-            code = _safe_code(json.loads(body))
-        except ValueError:
-            code = None
         retry = response.headers.get("retry-after", "")
         return ProviderError(
             self.name,
