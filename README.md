@@ -17,7 +17,7 @@ $reply = Invoke-RestMethod "$site/v1/chat/completions" -Method Post -Headers @{ 
 $reply.choices[0].message.content
 ```
 
-Sign in at [/client](https://tomato-alpha-indol.vercel.app/client) with the same key (`$key | Set-Clipboard`) to see the team's spending and limits. After a quiet spell the first request takes several seconds. All teams made this way share INR 200 a month.
+The console, `/client` and `/shop` need an account: teams made this way cannot sign in there. After a quiet spell the first request takes several seconds. All teams made this way share INR 200 a month.
 
 ## Architecture
 
