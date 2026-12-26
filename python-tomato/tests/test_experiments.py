@@ -158,6 +158,11 @@ class Lab(Registry):
         return reply
 
 
+def new_session() -> str:
+    """For tests that wait for one variant. A fixed session may always get the other one."""
+    return f"session-{uuid.uuid4().hex}"
+
+
 async def new_lab(platform: Platform, *texts: str) -> Lab:
     made = await new_registry(platform)
     lab = Lab(platform, made.team, made.key)
@@ -245,7 +250,7 @@ async def test_rolling_back_sends_every_request_to_the_active_version(platform: 
     url = f"{lab.experiments}/{started['id']}"
 
     async def treated() -> bool:
-        return variant(await lab.in_session("session-0001")) == "brevity=brief"
+        return variant(await lab.in_session(new_session())) == "brevity=brief"
 
     await eventually(treated)
     await lab.start(409, name="another")  # one running experiment per prompt
@@ -341,7 +346,7 @@ async def test_the_cache_is_split_by_variant(
     firsts: list[str] = []
 
     async def in_experiment() -> bool:
-        reply = await lab.in_session("session-0001")
+        reply = await lab.in_session(new_session())
         if variant(reply) == "brevity=control":
             firsts.append(reply.headers["x-tomato-cache"].split(";")[0])
         return bool(firsts)
@@ -350,7 +355,7 @@ async def test_the_cache_is_split_by_variant(
     assert firsts[0] == "miss", "the same version's answer from outside the experiment is not used"
 
     async def hit_inside() -> bool:
-        reply = await lab.in_session("session-0002")
+        reply = await lab.in_session(new_session())
         return variant(reply) == "brevity=control" and reply.headers["x-tomato-cache"].startswith(
             "hit"
         )
