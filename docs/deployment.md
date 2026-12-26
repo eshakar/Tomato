@@ -1,6 +1,6 @@
 # Deployment
 
-**Not deployed yet.** Everything here was checked locally and in CI with test values. No server, domain or real provider key has been used. [Outstanding steps](#outstanding-external-steps) lists what is missing.
+**The Vercel demo is live** ([Everything on Vercel](#everything-on-vercel-demo)). The two-server deployment below is built and checked locally and in CI, but has not been carried out. [Outstanding steps](#outstanding-external-steps) lists what it needs.
 
 There are two deployments of the same code, each on its own server, because both need ports 80 and 443:
 
@@ -130,7 +130,7 @@ What differs from a server:
 
 - **Paused between requests.** Vercel pauses an API process when its last request ends. So the gateway finishes its ledger, cache and trace work before a reply ends (`TOMATO_FINISH_BEFORE_REPLY`), reads each key from the database every time, and has shadow traffic off. The status page asks the gateway and refund agent directly, because a paused process sends no heartbeats.
 - **Secrets.** Everything in a Vercel project is given all of its variables. `vercel.sh` drops those a part may not have before it starts, so the refund agent's process never holds a provider key. The web app cannot be limited this way: it does not read the secrets, but they are in its environment. Use separate provider keys for the demo, with a spending limit at the provider.
-- **Always real.** It runs as `production` with real providers and no evaluator hooks, so chat requests can cost money.
+- **Always real, and open to evaluators.** It runs as `evaluator` with real providers and the hooks on, so anyone can make a 24-hour team and chat costs money. All those teams share INR 200 a month (`TOMATO_EVAL_MONTHLY_BUDGET_INR` in `vercel.sh`). To close it, set `TOMATO_ENV=production` and `TOMATO_EVAL_ENABLED=false` there.
 
 ### Setting up the demo
 

@@ -2,7 +2,22 @@
 
 An OpenAI-compatible gateway with routing and fallback, guardrails, a semantic cache, rupee budgets, traces, prompt versions and evals, plus a refund agent built on top of it.
 
-**Status: Phases 00 to 12 built.** Everything is tested offline and in CI with labelled fixture providers or a synthetic load provider. **No live provider call has been made, and nothing is deployed.** [Deployment](docs/deployment.md#outstanding-external-steps) lists what that needs. Evidence for every phase is in [docs/progress.md](docs/progress.md), and [docs/requirements.md](docs/requirements.md) maps each requirement to its code, tests and evidence.
+**Live: https://tomato-alpha-indol.vercel.app** ([try it](#try-the-live-site)). Architecture on one page: [ARCHITECTURE.md](ARCHITECTURE.md).
+
+**Status: Phases 00 to 12 built and running on Vercel with real Groq and Gemini models.** CI uses labelled fixture providers and a synthetic load provider. Evidence for every phase, including the live runs, is in [docs/progress.md](docs/progress.md), and [docs/requirements.md](docs/requirements.md) maps each requirement to its code and tests.
+
+## Try the live site
+
+No sign-in needed. This makes a team that lasts 24 hours and asks one question:
+
+```powershell
+$site = 'https://tomato-alpha-indol.vercel.app'
+$key = (Invoke-RestMethod "$site/api/eval/team" -Method Post -ContentType application/json -Body '{"rpm":10,"budget_inr":5}').api_key
+$reply = Invoke-RestMethod "$site/v1/chat/completions" -Method Post -Headers @{ Authorization = "Bearer $key" } -ContentType application/json -Body '{"model":"auto","messages":[{"role":"user","content":"Reply with OK"}]}'
+$reply.choices[0].message.content
+```
+
+Sign in at [/client](https://tomato-alpha-indol.vercel.app/client) with the same key (`$key | Set-Clipboard`) to see the team's spending and limits. After a quiet spell the first request takes several seconds. All teams made this way share INR 200 a month.
 
 ## Architecture
 
@@ -209,8 +224,10 @@ The comparison is 2 prompt versions × 2 models × 24 labelled cases (96 calls),
 
 | | `openai/gpt-oss-20b` | `gemini-3.5-flash-lite` |
 |---|---|---|
-| `refund-classifier` version 1 | Pending: live run not made | Pending |
-| `refund-classifier` version 2 | Pending | Pending |
+| `refund-classifier` version 1 | 62.5% (coverage 70.8%) | 83.3% (coverage 91.7%) |
+| `refund-classifier` version 2 | 50.0% (coverage 58.3%) | 95.8% (coverage 100%) |
+
+Accuracy from one live run, which cost INR 0.56. **19 of the 96 calls failed with `all_providers_unavailable`, 17 of them on Groq, and a failed call counts as wrong.** So the Groq column shows availability during that run as much as quality. Details: [progress](docs/progress.md).
 
 Fixture runs complete all four cells, but their answers are made up, so their scores are not results. A live run costs at most INR 14.64 at catalogue prices; it shows that figure and stops unless you give a budget:
 
@@ -244,8 +261,7 @@ powershell -ExecutionPolicy Bypass -File scripts\sdk.ps1 -Live -Provider gemini
 
 ## Limitations
 
-- **Not live.** No real provider call has been made, so provider behaviour, real latency, quotas and the eval matrix are unmeasured.
-- **Not deployed.** The deployment is built and checked in CI, but no public URL exists.
+- **A demo deployment.** The live site uses free plans, with the background workers normally off: traces and eval runs wait, and `/status` shows two parts down. Real latency and provider quotas are not measured.
 - One gateway process misses the 50 ms target under bursts; run several.
 - The cache's rules and encoder know English only. A wrong hit is still possible for differences the rules do not know; answers expire after an hour by default and an admin can clear a team's cache.
 - The summary and provider figures read every trace in a range: fine to about 100,000 a day, 1 to 4 s at a million.
@@ -257,6 +273,7 @@ More in [architecture](docs/architecture.md#limitations-today).
 
 ## Documents
 
+- [Architecture on one page](ARCHITECTURE.md)
 - [Architecture and decisions](docs/architecture.md)
 - [Metrics over MCP](docs/mcp.md)
 - [A/B experiments](docs/experiments.md)

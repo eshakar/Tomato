@@ -16,7 +16,10 @@ for name in $(compgen -e); do
   [[ $allowed == *" $name "* ]] || unset "$name"
 done
 
-export TOMATO_ENV=production TOMATO_PROVIDER_MODE=real TOMATO_EVAL_ENABLED=false
+# The evaluator deployment: anyone can make a team that lasts 24 hours, without signing in. All
+# those teams together can spend this much a month.
+export TOMATO_ENV=evaluator TOMATO_PROVIDER_MODE=real TOMATO_EVAL_ENABLED=true
+export TOMATO_EVAL_MONTHLY_BUDGET_INR=200
 export TOMATO_BIND_HOST=0.0.0.0 TOMATO_PORT="${PORT:-80}"
 # Several copies of a service can run at once, and a small database allows few connections.
 export TOMATO_DATABASE_CONNECTIONS=5

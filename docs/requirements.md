@@ -32,7 +32,7 @@ Status: **done** means built and passing its offline checks. **Partly** means a 
 | 09 | Refund agent: model suggests, policy decides, confirmation issues one refund, gateway only | `apps/refund_agent/`, `shared/refunds.py` | `test_refunds.py`, `test_refund_policy.py`, `scripts/refunds.ps1` | Phase 09 | Done offline. Live pending |
 | 10 | Console with HttpOnly session, no stored credential, accessible charts | `web-tomato/app/`, `web-tomato/components/`, `apps/control/sessions.py` | `test_sessions.py`, `web-tomato/e2e/*.spec.ts` | Phase 10, CI | Done |
 | 11 | Black-box evaluator, load test, outage drills, contract audit | `devtools/evaluator.py`, `load_test.py`, `outage_drills.py` | `test_load.py`, `scripts/evaluate.ps1`, `scripts/load.ps1`, `scripts/drills.ps1` | Phase 11, CI | Done. Target met with 4 gateways, not with 1 or in bursts |
-| 12 | TLS, SSE-friendly proxy, private Redis and PostgreSQL | `infra/Caddyfile.deploy`, `infra/compose.deploy.yaml`, `infra/routes.caddy` | `test_proxy_routes.py`, `test_compose.py`, CI `caddy validate` | Phase 12 | Built. **Not deployed** |
+| 12 | TLS, SSE-friendly proxy, private Redis and PostgreSQL | `infra/Caddyfile.deploy`, `infra/compose.deploy.yaml`, `infra/routes.caddy` | `test_proxy_routes.py`, `test_compose.py`, CI `caddy validate` | Phase 12 | Built. The Vercel demo is live; the two-server setup is **not deployed** |
 | 12 | Migration and rollback commands, separate database roles | `shared/migrate.py`, `shared/db_roles.py`, `scripts/deploy.ps1` | `test_migrate.py`, `test_db_roles.py` | Phase 12 | Done |
 | 12 | Secret injection, health checks, admin authentication | `shared/config.py` (`*_FILE`), `infra/compose.yaml` secrets, `apps/control/sessions.py` | `test_config.py`, `test_compose.py`, `test_sessions.py` | Phase 12 | Done |
 | 12 | Normal and evaluator configurations, hooks on the evaluator only | `infra/deploy/*.env.example`, `scripts/deploy.ps1` (`check`) | `test_compose.py::test_only_the_evaluator_deployment_has_the_hooks`, `test_config.py` | Phase 12 | Done |
@@ -41,4 +41,4 @@ Status: **done** means built and passing its offline checks. **Partly** means a 
 | 12 | Scan files and history for sensitive material | `devtools/secret_scan.py`, CI `secrets` job | `test_secret_scan.py` | Phase 12 | Done |
 | 12 | New public repository created after the unlock | | | GitHub: created 2026-12-21 05:31:38 UTC | **Unknown**: the unlock time is not recorded |
 | 12 | README, demo, walkthrough answers | `README.md`, [demo](demo.md), [walkthrough](walkthrough.md) | `scripts/demo.ps1` run end to end in fixture mode | Phase 12 | Done |
-| 12 | Rerun the public contract suite after deployment | | | | **Pending**: no deployment |
+| 12 | Rerun the public contract suite after deployment | | | | **Pending** on the Vercel demo |

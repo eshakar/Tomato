@@ -15,6 +15,14 @@
 - [x] Phase 12: Deployment and evaluator walkthrough (built and checked locally; deployment, public checks and live checks pending)
 - [ ] Phase 13: Optional extensions (A, Hindi redaction; B, read-only MCP metrics; C, A/B experiments; D, shadow traffic: built and measured; CI passed. E, spend alerts: built and measured locally; CI pending)
 
+## Ready to submit, 26 December 2026
+
+The live site became the evaluator deployment: `vercel.sh` sets `TOMATO_ENV=evaluator` and `TOMATO_EVAL_ENABLED=true`, with INR 200 a month for all evaluator teams together. Before this, `/api/eval/*` answered 404 there. `ARCHITECTURE.md` (new) is a one-page overview, and the README now has the live link, a way to try it without signing in, and the live eval figures from 23 December.
+
+First real chat on the live site, sent by the user: Groq, `openai/gpt-oss-20b`, first attempt, 84 tokens in and 80 out, INR 0.003973, settled from reported usage. The fix for calls between services, below, works there too.
+
+Pending: the evaluator routes on the live site, admin sign-in, streaming, a refund conversation, and Gemini there.
+
 ## Calls between services on Vercel, 26 December 2026
 
 With one image stage per part (`84d80e3`), the gateway, control API and refund agent run on Vercel. PostgreSQL and Redis answered, wrong keys got 401, and a first request took about 6 seconds. But `/api/health` could not reach the gateway or the refund agent (`ConnectError`).

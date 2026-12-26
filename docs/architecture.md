@@ -700,7 +700,7 @@ The waits in drills are shortened: idle timeout 1 s, breaker open 3 s, trace tak
 - Expired evaluator teams are retired only when `apps.control.cleanup` runs, daily from cron in a deployment. Their rows stay, on purpose.
 - `X-Tomato-Service` response headers reveal which process answered. Smoke tests use this to prove routing.
 - The database owner is also PostgreSQL's superuser in the official image. Only `migrate` and `backup` use it.
-- Nothing has been deployed, and no public URL has been checked.
+- The only deployment is the Vercel demo. The two-server deployment has not been carried out.
 - Image tags are pinned by version, not by digest.
 - A wrong cache hit is still possible when two questions differ in a way the rules do not know. Shorten the lifetime, raise the threshold, or clear the team's cache.
 - The summary, series and provider figures read every trace in the range. With a million traces in a day they take 1 to 4 seconds; up to 100,000 they stay under a quarter of a second. Summary tables would be needed above that.
