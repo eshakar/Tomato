@@ -19,6 +19,26 @@ $reply.choices[0].message.content
 
 The console, `/client` and `/shop` need an account: teams made this way cannot sign in there. After a quiet spell the first request takes several seconds. All teams made this way share INR 200 a month.
 
+## Screenshots
+
+The operations console, which needs an admin sign-in. Taken on a local copy with a made-up team: the replies, times and amounts come from labelled test fixtures, not real models.
+
+**One request, explained.** Groq was made to fail, Gemini answered, and the ledger shows what was held and charged.
+
+![A request's details: Groq failed in a chaos test, Gemini answered as the fallback, with each attempt, the ledger entries and how the route was chosen](docs/images/console-trace.png)
+
+**Overview.** Response times, spending, provider health and the budget left. The tomato ripens as a team spends its budget.
+
+![The overview page: response times, who spends the most, provider health, and the budget left for one team](docs/images/console-overview.png)
+
+**Providers.** Each model's state, and the latest requests that were rerouted.
+
+![The providers page: the state, calls and response times of each Groq and Gemini model, and four rerouted requests](docs/images/console-providers.png)
+
+**Prompts.** Versions never change once saved. Compare two, then promote one.
+
+![The prompts page: editing a refund prompt, its two versions with version 1 live, and the difference between them](docs/images/console-prompts.png)
+
 ## Architecture
 
 ```
