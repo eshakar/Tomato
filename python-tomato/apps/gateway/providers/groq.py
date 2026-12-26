@@ -13,6 +13,9 @@ from shared.providers import ProviderName
 
 class GroqProvider(CompatibleProvider):
     name = ProviderName.GROQ
+    # Groq answers 400 when the model wrote a broken tool call or broken JSON. Its examples retry.
+    # https://console.groq.com/docs/tool-use/local-tool-calling
+    model_faults = frozenset({"tool_use_failed", "output_parse_failed", "json_validate_failed"})
 
     def prepare(self, call: ProviderCall) -> dict[str, Any]:
         # gpt-oss returns its reasoning text unless told not to. The gateway never passes it on,

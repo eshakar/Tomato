@@ -209,6 +209,15 @@ async def test_sse_parsing_survives_awkward_chunk_boundaries() -> None:
             "INVALID_ARGUMENT",
         ),
         (400, {"error": {"message": "API key not valid."}}, FailureKind.CREDENTIALS, None),
+        *(
+            (
+                400,
+                {"error": {"code": code, "failed_generation": CANARY}},
+                FailureKind.INVALID_RESPONSE,
+                code,
+            )
+            for code in ("tool_use_failed", "output_parse_failed", "json_validate_failed")
+        ),
         (401, {"error": {"code": f"{CANARY} !"}}, FailureKind.CREDENTIALS, None),
         (404, "not json", FailureKind.MODEL_NOT_FOUND, None),
         (429, {}, FailureKind.RATE_LIMITED, None),

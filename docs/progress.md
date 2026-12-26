@@ -32,7 +32,11 @@ First real chat on the live site, sent by the user: Groq, `openai/gpt-oss-20b`, 
 
 Found there: replies showed Markdown bold as `**Confirm**`. The agent now removes the asterisks. `tests/test_refunds.py`: 30 passed, and the new test fails without the fix.
 
-Pending: this fix on the live site, the workers with real traffic, and other browsers and phones.
+That fix is live (`5efabc8`).
+
+The user then found "The assistant can't answer right now" on `/shop`. The gateway's log showed Groq answering 400 with `tool_use_failed` once and `output_parse_failed` once: its model had written a broken reply. The gateway took that for a bad request, so it tried nothing else. It now counts these codes, and `json_validate_failed`, as malformed replies, which move to another model. Provider and routing tests: 89 passed. The refund test for a failing provider now covers this case too.
+
+Pending: this second fix on the live site, a corrected reply seen there, the workers with real traffic, and other browsers and phones. Whether Groq bills for such a reply is not documented where we looked. The ledger records no charge.
 
 ## Calls between services on Vercel, 26 December 2026
 
