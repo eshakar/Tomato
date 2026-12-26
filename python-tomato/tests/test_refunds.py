@@ -595,6 +595,14 @@ def test_text_the_database_cannot_store_is_cleaned(shop: Shop) -> None:
     assert customer.send(conversation, "bad \x00").status_code == 422
 
 
+def test_replies_are_plain_text(shop: Shop) -> None:
+    customer = shop.customer()
+    conversation = customer.start()
+    shop.script(says("Press the **Confirm** button."))
+    reply = customer.send(conversation)
+    assert reply.json()["messages"][-1]["text"] == "Press the Confirm button."
+
+
 # Access and setup
 
 

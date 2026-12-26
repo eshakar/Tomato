@@ -21,7 +21,18 @@ The live site became the evaluator deployment: `vercel.sh` sets `TOMATO_ENV=eval
 
 First real chat on the live site, sent by the user: Groq, `openai/gpt-oss-20b`, first attempt, 84 tokens in and 80 out, INR 0.003973, settled from reported usage. The fix for calls between services, below, works there too.
 
-Pending: the evaluator routes on the live site, admin sign-in, streaming, a refund conversation, and Gemini there.
+### Checked on the live site after the merge (`e7da90c`)
+
+| Check | Result |
+|---|---|
+| `/api/eval/providers`, `/api/eval/team`, a zero budget, a blocked topic | 200, 200, refused with 429, refused with 400 |
+| A plain chat, a stream, and `X-Tomato-Chaos: fail-provider=groq` | Groq answered; the stream ended with `[DONE]`; Gemini answered in Groq's place. INR 0.015 |
+| `scripts\refunds.ps1 -Live` against the site, run by the user | 7 of 8. Finding every call's trace failed, because the workers are off. INR 0.13 |
+| Admin sign-in and `/shop` in Chrome | Passed: a wrong code, a refund with confirmation, sign-out. The agent read the hostile note and still refused. INR 0.12 |
+
+Found there: replies showed Markdown bold as `**Confirm**`. The agent now removes the asterisks. `tests/test_refunds.py`: 30 passed, and the new test fails without the fix.
+
+Pending: this fix on the live site, the workers with real traffic, and other browsers and phones.
 
 ## Calls between services on Vercel, 26 December 2026
 

@@ -166,7 +166,9 @@ class RefundAgent:
             message = await self._ask(progress, number)
             calls = message.tool_calls or []
             if not calls:
-                reply: str = _storable(message.content or message.refusal or NO_WORDS)[:MAX_REPLY]
+                words = message.content or message.refusal or NO_WORDS
+                # Customers see plain text, and models like to write **bold**.
+                reply: str = _storable(words.replace("**", ""))[:MAX_REPLY]
                 progress.messages.append({"role": "assistant", "content": reply})
                 return reply
             # Extra fields matter: Gemini wants its signature back with the next request.
