@@ -86,6 +86,12 @@ def test_both_vercel_setups_install_the_web_app_alike() -> None:
     assert VERCEL["services"]["web"]["installCommand"] == alone["installCommand"]
 
 
+def test_what_strangers_can_spend_is_limited() -> None:
+    script = (BACKEND / "vercel.sh").read_text(encoding="utf-8")
+    assert "TOMATO_ENV=evaluator TOMATO_PROVIDER_MODE=real TOMATO_EVAL_ENABLED=true" in script
+    assert "export TOMATO_EVAL_MONTHLY_BUDGET_INR=200\n" in script
+
+
 def test_the_workers_stay_off_until_someone_turns_them_on() -> None:
     assert VERCEL["daemons"]["workers"]["instances"] == {"iad1": 0}
 

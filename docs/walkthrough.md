@@ -91,6 +91,6 @@ Ten times 50 open streams is 500, about 380 requests a second at this stream len
 2. **Then PostgreSQL connections.** 20 gateways of 15 connections need 300, above PostgreSQL's default of 100, and at this rate each gateway's pool is already where the cache run showed 219 ms waits. A pooler such as PgBouncer in transaction mode would be needed; the notification listener needs a session connection and would bypass it.
 3. **Encoder threads**, if many requests are cacheable. Lookups that time out become paid provider calls.
 4. **A hot team's row.** All reservations for one team update one row. The lane keeps that from stopping other teams, but the team itself queues. The evaluator pool is one such row for all evaluator teams.
-5. **Provider quotas: not measured.** No live call has been made. The 429 drill shows what happens when one provider refuses: its breaker opens and requests move to the other. If both refuse, requests fail with 429 or 503.
+5. **Provider quotas: not measured.** Groq returned 429 during the live runs of 23 December 2026 ([progress](progress.md)), but its limits were not measured. The 429 drill shows what happens when one provider refuses: its breaker opens and requests move to the other. If both refuse, requests fail with 429 or 503.
 
 **The first change to test:** more gateway processes, each with a pool sized for its share of the database, behind PgBouncer. Measure it with `hot_path_lab` and `scripts\load.ps1 -Gateways 4` on a separate database server, watching pool wait and lane wait, before changing any code.
